@@ -42,8 +42,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - `docs/criterio.md`: documento único del criterio que afecta a las cifras, con la tabla de valores, los datos, las fórmulas, los nombres de la interfaz y los fallos conocidos (0.8).
 - `tests/test_criterio.py`: 16 pruebas que comparan la tabla de valores de `docs/criterio.md` con `config.toml` (0.8).
 - Decisión 0023 (criterio en un único documento, con prueba contra `config.toml`) (0.8).
+- Sello de ejecución en el `userMetadata` de cada commit de Delta, con el JSON de versión, ejecución, origen, commit, fase, trimestres y versiones de entrada (0.4).
+- Tabla `data/ejecuciones`, con tabla y versión escritas por cada ejecución, también si falla o se interrumpe (0.4).
+- Procedencia de cada tabla en la interfaz, con «sin sello» cuando falta (0.4).
+- `scripts/comparar_tablas.py`: compara tablas por lotes, sin Spark, con las comprobaciones «empates», «acotar», «agregada» y «senales» (0.4).
+- Paquete de demo `datos-demo-v3` (0.4).
+- Decisión 0024 (sello en el `userMetadata` del commit de Delta, con tabla de ejecuciones) (0.4).
 
 ### Cambiado
+- Los scripts que escriben tablas exigen el lanzador. Los que se lanzan fuera salen con código 2 (0.4).
+- Las lecturas de tablas Delta fijan la versión con `versionAsOf` (0.4).
+- La imagen Docker descarga `datos-demo-v3` (0.4).
+- `scripts/comprobar_interfaz.py` exige el aviso de causalidad y la procedencia de las tablas (0.4).
 - Los comandos del pipeline se lanzan con el lanzador, según CLAUDE.md (0.3).
 - Las pruebas locales se lanzan con `pytest tests/ -q`. El CI sigue con `-v` (0.13).
 - `exigir_bitacora.py` reconoce el cierre de sesión solo si el mensaje empieza por la marca (0.13).
@@ -76,6 +86,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Comentarios que describían mal el código, solo texto y sin cambio de comportamiento: empate en la deduplicación de `curar_demo.py`, roles del sospechoso en `curar_drug.py`, N de España y d en `analisis_geografico.py`, d en `prr_ror.py` y `tests/test_prr_ror.py`, y secciones `[senal]`, `[interfaz]` y `[listados]` y `min_casos_global` en `config.toml` (0.8).
 
 ### Seguridad
+- Validación estricta del sello antes de mostrarlo: `fullmatch`, sin rutas absolutas ni «..», porque el sello viaja en el paquete público (0.4).
 - anyio 4.14.2, GitPython 3.1.60 y urllib3 2.8.0, que corrigen 10 vulnerabilidades conocidas (0.12).
 - Candado del lanzador con `O_NOFOLLOW` y comprobación de dueño, tipo y permisos de fichero y carpeta; si falla, código 2 (0.3).
 - Logs del lanzador con permisos 0600 (0.3).
