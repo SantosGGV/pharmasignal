@@ -36,6 +36,7 @@ import consultas_explorador as ce
 # Se usa "~" para generar rutas globales independientemente desde el usuario que se ejecute
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
 
 PLATA = config.RUTAS_PLATA
 ORO = config.RUTAS_ORO
@@ -578,6 +579,84 @@ st.sidebar.caption(
       f"[Source code]({config.PROYECTO_URL_CODIGO}) · "
       f"[License: AGPL-3.0-only]({config.PROYECTO_URL_LICENCIA}) · "
       "© 2026 Santos Gómez Gómez"))
+
+
+# Procedencia de los datos (0.4): de qué ejecución y de qué commit salen las
+# tablas que lee la interfaz. Se lee del sello de cada tabla con deltalake, sin
+# Spark, y sello.leer() solo devuelve sellos que pasan la validación: el paquete
+# de la demo es público y no se pinta nada que no tenga el formato esperado.
+@st.cache_data(show_spinner=False)
+def procedencia():
+    rutas = []
+    if os.path.isdir(ORO):
+        rutas = sorted(p for p in Path(ORO).iterdir()
+                       if (p / "_delta_log").is_dir() and not p.name.startswith("_"))
+    trad = Path(PLATA) / "trad_terminos"
+    if (trad / "_delta_log").is_dir():
+        rutas.append(trad)
+    filas = []
+    for ruta in rutas:
+        try:
+            s = sello.leer(ruta)
+        except Exception:
+            s = None                     # una tabla ilegible cuenta como sin sello
+        filas.append({"tabla": ruta.name, "sello": s})
+    return filas
+
+
+def texto_trimestres(trimestres):
+    if not trimestres:
+        return t("desconocidos", "unknown")
+    if len(trimestres) == 1:
+        return trimestres[0]
+    return f"{trimestres[0]}–{trimestres[-1]} ({len(trimestres)})"
+
+
+def enlace_commit(sha):
+    if not sha:
+        return t("commit desconocido", "unknown commit")
+    return f"commit [{sha[:7]}]({config.PROYECTO_URL_CODIGO}/commit/{sha})"
+
+
+def pie_procedencia(filas):
+    """Una línea para el pie: la ejecución y el commit, o un resumen si hay varios."""
+    selladas = [f["sello"] for f in filas if f["sello"]]
+    sin_sello = len(filas) - len(selladas)
+    if not selladas:
+        return t("Datos sin sello de ejecución.", "Data without a run stamp.")
+    ejecuciones = sorted({s["ejecucion"] for s in selladas})
+    commits = {(s["commit"], s["sucio"]) for s in selladas}
+    if len(ejecuciones) == 1 and len(commits) == 1:
+        s = selladas[0]
+        texto = t(f"Datos: ejecución {s['ejecucion']} · ", f"Data: run {s['ejecucion']} · ")
+        texto += enlace_commit(s["commit"])
+        if s["sucio"]:
+            texto += t(" (con cambios sin commitear)", " (with uncommitted changes)")
+    else:
+        texto = t(f"Datos de {len(ejecuciones)} ejecuciones y {len(commits)} commits",
+                  f"Data from {len(ejecuciones)} runs and {len(commits)} commits")
+    if sin_sello:
+        texto += t(f" · {sin_sello} tabla(s) sin sello", f" · {sin_sello} table(s) without a stamp")
+    return texto + "."
+
+
+_procedencia = procedencia()
+st.sidebar.caption(pie_procedencia(_procedencia))
+with st.sidebar.expander(t("Procedencia de los datos", "Data provenance")):
+    st.caption(t("Cada tabla guarda la ejecución del pipeline que la escribió, el commit "
+                 "del código, los trimestres de FAERS y la versión de cada tabla que leyó.",
+                 "Each table stores the pipeline run that wrote it, the code commit, the "
+                 "FAERS quarters and the version of every table it read."))
+    st.dataframe(pd.DataFrame([{
+        t("Tabla", "Table"): f["tabla"],
+        t("Versión", "Version"): f["sello"]["version_tabla"] if f["sello"] else None,
+        t("Ejecución", "Run"): f["sello"]["ejecucion"] if f["sello"] else t("sin sello", "no stamp"),
+        "Commit": ((f["sello"]["commit"] or "?")[:7] + ("*" if f["sello"]["sucio"] else ""))
+                  if f["sello"] else "",
+        t("Trimestres", "Quarters"): texto_trimestres(f["sello"]["trimestres"]) if f["sello"] else "",
+        t("Entradas", "Inputs"): len(f["sello"]["entradas"]) if f["sello"] else None,
+    } for f in _procedencia]), hide_index=True, width='stretch')
+    st.caption(t("* con cambios sin commitear.", "* with uncommitted changes."))
 
 
 # ZONA 1 — INICIO

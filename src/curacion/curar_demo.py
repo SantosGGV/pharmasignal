@@ -19,6 +19,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-Curación-DEMO") \
@@ -36,7 +40,7 @@ BRONCE_PATH = config.RUTAS_BRONCE
 PLATA_PATH = config.RUTAS_PLATA
 
 # Cargamos DEMO desde Delta Lake
-demo = spark.read.format("delta").load(f"{BRONCE_PATH}/demo")
+demo = ejecucion.leer_delta(spark, f"{BRONCE_PATH}/demo")
 total_inicial = demo.count()
 print(f"\nRegistros iniciales DEMO: {total_inicial:,}")
 
@@ -129,6 +133,7 @@ print(f"Reducción total respecto al original: "
 ruta_salida = f"{PLATA_PATH}/demo_curado"
 demo_fechas.write \
     .format("delta") \
+    .options(**ejecucion.opciones_escritura()) \
     .mode("overwrite") \
     .option("overwriteSchema", "true") \
     .save(ruta_salida)

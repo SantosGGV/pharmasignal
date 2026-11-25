@@ -28,6 +28,8 @@ RUTAS_ORO = str(BASE / _cfg["rutas"]["oro"])
 RUTAS_DICCIONARIOS = str(BASE / _cfg["rutas"]["diccionarios"])
 RUTAS_OUTPUTS = str(BASE / _cfg["rutas"]["outputs"])
 RUTAS_LOGS = str(BASE / _cfg["rutas"]["logs"])
+RUTAS_EJECUCIONES = str(BASE / _cfg["rutas"]["ejecuciones"])
+RUTAS_COMPARACIONES = str(BASE / _cfg["rutas"]["comparaciones"])
 
 SENAL_PRR_MIN = _cfg["senal"]["prr_min"]
 SENAL_CASOS_MIN = _cfg["senal"]["casos_min"]
@@ -53,6 +55,10 @@ GEOGRAFIA_TRIMESTRES_RECODIFICADOS = _cfg["geografia"]["trimestres_recodificados
 EXPLORADOR_MIN_REPORTES_FARMACO = _cfg["explorador"]["min_reportes_farmaco"]
 EXPLORADOR_MIN_CASOS_REACCION = _cfg["explorador"]["min_casos_reaccion"]
 EXPLORADOR_MIN_REPORTES_PAIS = _cfg["explorador"]["min_reportes_pais"]
+
+COMPARADOR_RTOL = _cfg["comparador"]["rtol"]
+COMPARADOR_FILAS_LOTE = _cfg["comparador"]["filas_lote"]
+COMPARADOR_CRUZAR_MAX_FILAS = _cfg["comparador"]["cruzar_max_filas"]
 
 LANZADOR_CANDADO = str(Path(_cfg["lanzador"]["candado"]).expanduser())
 LANZADOR_ESPACIO_MIN_GB = _cfg["lanzador"]["espacio_min_gb"]

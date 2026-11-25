@@ -50,6 +50,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-PRR-ROR") \
@@ -74,8 +78,8 @@ UMBRAL_CHI2 = config.SENAL_CHI2_MIN
 
 print("\nCargando datos curados...")
 
-drug = spark.read.format("delta").load(f"{PLATA_PATH}/drug_curado")
-reac = spark.read.format("delta").load(f"{PLATA_PATH}/reac_curado")
+drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
+reac = ejecucion.leer_delta(spark, f"{PLATA_PATH}/reac_curado")
 
 # Trabajamos únicamente con el fármaco sospechoso primario (PS),
 # que es el que la notificación señala como causa probable del evento.
@@ -281,6 +285,7 @@ senales.select(
     ) \
     .write \
     .format("delta") \
+    .options(**ejecucion.opciones_escritura()) \
     .mode("overwrite") \
     .option("overwriteSchema", "true") \
     .save(ruta_salida)

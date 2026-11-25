@@ -26,7 +26,7 @@ COPY src/app/ /app/src/app/
 # Configuracion comun de rutas y umbrales. config.py toma como base la raiz
 # del repositorio, que dentro de la imagen es /app.
 COPY config.toml /app/config.toml
-COPY src/__init__.py src/config.py /app/src/
+COPY src/__init__.py src/config.py src/sello.py /app/src/
 
 # Configuracion de tema de la interfaz. Sin este fichero Streamlit aplica su
 # paleta por defecto, con el color primario en rojo.
@@ -42,9 +42,10 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /app/
 # de construccion. De este modo la imagen puede construirse a partir de un clon
 # del repositorio, sin necesidad de haber ejecutado antes el pipeline para
 # generar las tablas.
-# datos-demo-v2 lleva la estructura por capas (0.11); datos-demo, la vieja, es
-# la de la imagen de v1.0-tfb y no se toca.
-ARG URL_DATOS=https://github.com/SantosGGV/pharmasignal/releases/download/datos-demo-v2/pharmasignal-datos-demo.tar.gz
+# datos-demo-v3 lleva las tablas selladas (0.4) y la tabla de ejecuciones;
+# datos-demo-v2, la estructura por capas (0.11) sin sello, y datos-demo, la
+# vieja, la imagen de v1.0-tfb. Ninguna de las anteriores se toca.
+ARG URL_DATOS=https://github.com/SantosGGV/pharmasignal/releases/download/datos-demo-v3/pharmasignal-datos-demo.tar.gz
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl && \
     rm -rf /var/lib/apt/lists/* && \

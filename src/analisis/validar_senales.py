@@ -24,6 +24,7 @@ from deltalake import DeltaTable
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
 
 ORO = config.RUTAS_ORO
 SALIDA = os.path.join(config.RUTAS_OUTPUTS, "validacion_senales.csv")
@@ -73,7 +74,16 @@ def evaluar(senales, farmaco, reaccion):
     }
 
 def main():
-    senales = DeltaTable(f"{ORO}/senales_prr_ror").to_pandas()
+    ruta = f"{ORO}/senales_prr_ror"
+    senales = DeltaTable(ruta).to_pandas()
+    # Procedencia de la tabla validada (0.4), solo en el log: el CSV no cambia.
+    s = sello.leer(ruta)
+    if s is None:
+        print("senales_prr_ror: sin sello")
+    else:
+        sucio = " (con cambios sin commitear)" if s["sucio"] else ""
+        print(f"senales_prr_ror: versión {s['version_tabla']}, ejecución {s['ejecucion']}, "
+              f"commit {s['commit'] or 'desconocido'}{sucio}")
     # La columna "A" incorpora la correccion de Haldane-Anscombe, medio caso por
     # casilla, que se descuenta para recuperar el recuento real.
     senales["casos"] = (senales["a"] - 0.5).round().astype(int)
