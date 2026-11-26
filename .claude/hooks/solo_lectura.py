@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hook PreToolUse (Bash) para los agentes revisores: Bash de solo lectura.
 
-Lo usan metodo, seguridad y calidad desde su frontmatter. Deja pasar las
+Lo usan metodo, seguridad, calidad, cientifico y jefe-proyecto desde su frontmatter. Deja pasar las
 órdenes de lectura, las pruebas y los escáneres; bloquea (código 2) lo que
 escribe, borra, instala o puede ejecutar otra orden; y obliga a preguntar a
 Santos ante lo que no reconoce. Sirve para evitar errores, no es una jaula:
@@ -132,6 +132,12 @@ def evaluar_pip(resto):
     return bloquear("pip, solo para show, list, freeze o check")
 
 
+def es_consulta(ruta):
+    """True si es scripts/ciencia/consulta.py del proyecto (relativa, con ./ o absoluta)."""
+    partes = os.path.normpath(ruta).split(os.sep)
+    return partes[-3:] == ["scripts", "ciencia", "consulta.py"] and "tests" not in partes
+
+
 def desenvolver(argumentos):
     """Quita envoltorios inofensivos (timeout, time, nice) y devuelve la orden de dentro."""
     argumentos = list(argumentos)
@@ -174,9 +180,11 @@ def evaluar(argumentos):
     if re.fullmatch(r"python3?(\.\d+)?", programa):
         if resto[:2] == ["-m", "pytest"]:
             return OK
+        if resto[:1] and es_consulta(resto[0]):
+            return OK  # consultas agregadas de solo lectura del cientifico (0.14)
         if resto[:2] == ["-m", "pip"]:
             return evaluar_pip(resto[2:])
-        return preguntar("python fuera de «python -m pytest»")
+        return preguntar("python fuera de «python -m pytest» y de scripts/ciencia/consulta.py")
     if programa in ("pip", "pip3"):
         return evaluar_pip(resto)
     if programa == "pre-commit":

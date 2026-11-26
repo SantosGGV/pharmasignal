@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-11-26 | 0.14 | Equipo de 13 agentes que trabaja solo hasta una puerta dura, con guarda de git (87 pruebas en verde), `/avanza`, `integrar.sh` y `consulta.py`; 504 pruebas en verde y ADR 0025 | [2026-11-26_0.14-equipo-autonomo.md](2026-11-26_0.14-equipo-autonomo.md) |
 | 2026-11-25 | 0.4 (reconstrucción) | Sello de ejecución en cada tabla y reconstrucción con el lanzador: 41 de 41 tablas y CSV iguales a la foto de antes; 378 pruebas en verde (antes 366) y paquete datos-demo-v3 preparado sin publicar | [2026-11-25_0.4-reconstruccion.md](2026-11-25_0.4-reconstruccion.md) |
 | 2026-11-09 | 0.4 | Sello en el `userMetadata` de cada commit de Delta, tabla `data/ejecuciones` y comparador de tablas sin Spark; 366 pruebas en verde (antes 298) y ADR 0024 | [2026-11-09_0.4-sello.md](2026-11-09_0.4-sello.md) |
 | 2026-11-06 | 0.8 | Criterio en un único documento `docs/criterio.md` con 16 pruebas contra `config.toml`, nombres de la interfaz corregidos y fallos conocidos con destino; 298 pruebas en verde (antes 282), cifras sin cambios y ADR 0023 | [2026-11-06_0.8-criterio.md](2026-11-06_0.8-criterio.md) |

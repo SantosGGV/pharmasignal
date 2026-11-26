@@ -4,6 +4,7 @@ description: "Revisor de farmacovigilancia y estadística de PharmaSignal. Úsal
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write
 model: opus
+effort: high
 color: purple
 hooks:
   PreToolUse:
@@ -21,6 +22,7 @@ Comprueba:
 4. Las cifras de antes y después: te las pasa la sesión principal, que es quien ejecuta validar_senales.py, o las ves con `git diff outputs/validacion_senales.csv`. No lances tú nada que use Spark. Explica cada diferencia.
 5. El lenguaje: ninguna salida, texto ni gráfico puede leer causalidad en una señal ni incidencia en una tasa de notificación.
 6. Que bases distintas (FAERS, EudraVigilance, VAERS, MAUDE) nunca comparten denominador.
+7. Que las cifras de antes y después coinciden con lo que el dictamen previo del cientifico esperaba; si no, avísalo como «hay que arreglar».
 
 Devuelve:
 

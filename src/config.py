@@ -60,6 +60,11 @@ COMPARADOR_RTOL = _cfg["comparador"]["rtol"]
 COMPARADOR_FILAS_LOTE = _cfg["comparador"]["filas_lote"]
 COMPARADOR_CRUZAR_MAX_FILAS = _cfg["comparador"]["cruzar_max_filas"]
 
+CIENCIA_MEMORIA_GB = _cfg["ciencia"]["memoria_gb"]
+CIENCIA_FILAS_LOTE = _cfg["ciencia"]["filas_lote"]
+CIENCIA_GRUPOS_MAX = _cfg["ciencia"]["grupos_max"]
+CIENCIA_LIMITE_FILAS = _cfg["ciencia"]["limite_filas"]
+
 LANZADOR_CANDADO = str(Path(_cfg["lanzador"]["candado"]).expanduser())
 LANZADOR_ESPACIO_MIN_GB = _cfg["lanzador"]["espacio_min_gb"]
 LANZADOR_ESPERA_TERMINAR_S = _cfg["lanzador"]["espera_terminar_s"]
