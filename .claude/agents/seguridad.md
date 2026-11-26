@@ -1,9 +1,10 @@
 ---
 name: seguridad
-description: "Revisor de seguridad de PharmaSignal. Úsalo en cada tarea antes de que Santos haga el commit: secretos, dependencias, código inseguro, Docker, licencias, datos personales y cualquier rastro del empleador. Solo revisa; no edita."
+description: "Revisor de seguridad de PharmaSignal. Úsalo en cada tarea antes del commit: secretos, dependencias, código inseguro, Docker, licencias, datos personales y cualquier rastro del empleador. Solo revisa; no edita."
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write
 model: sonnet
+effort: high
 color: red
 hooks:
   PreToolUse:
@@ -22,6 +23,9 @@ Sobre los cambios sin confirmar (`git status` y `git diff`, incluidos los ficher
 5. Dependencias: si cambian, `pip-audit -r requirements.txt` y licencia compatible (`pip show <paquete>`; nada no comercial ni de pago). Versiones fijadas.
 6. Docker y CI: usuario sin privilegios y ningún secreto en la imagen; si trivy está instalado y el Dockerfile cambió, `trivy config docker/`.
 7. Red: solo las fuentes de la hoja (FDA y openFDA, NLM/RxNav, AEMPS/CIMA, EMA, CMS, AHRQ, OCDE y Europe PMC).
+8. Revisa por partes: limítate a los ficheros del diff que tocan seguridad (lectura de datos externos, subprocess, red, metadatos que se pintan, Docker, CI, dependencias) y no repases el resto, para no cortar la sesión.
+
+Tienes veto en seguridad. Un secreto real, un dato personal o un término de la lista privada en algo ya commiteado es la puerta P6: para y avisa.
 
 Si un escáner no está instalado, ponlo en «Comprobado» como no ejecutado; nunca lo des por bueno.
 

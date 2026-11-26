@@ -1,5 +1,6 @@
 """Pruebas de las guardas de los agentes (tarea 0.13): dónde escriben y qué Bash pueden usar."""
 import json
+import os
 import pathlib
 import subprocess
 
@@ -163,3 +164,71 @@ def test_lo_desconocido_pregunta(orden):
 
 def test_guarda_de_bash_bloquea_si_no_entiende_la_entrada():
     assert lanzar(SOLO_LECTURA, "no es json").returncode == 2
+
+
+# --- Opciones de la 0.14: --excepto y --privado ---------------------------------------------
+
+def test_excepto_deja_fuera_una_subcarpeta(repo):
+    permitidos = ("docs/", "CHANGELOG.md", "README.md", "--excepto", "docs/ciencia/")
+    assert escribir(repo, str(repo / "docs" / "bitacora" / "x.md"), *permitidos) == 0
+    assert escribir(repo, str(repo / "README.md"), *permitidos) == 0
+    assert escribir(repo, str(repo / "docs" / "ciencia" / "0.5-dictamen.md"), *permitidos) == 2
+
+
+def test_excepto_de_ingeniero_datos(repo):
+    permitidos = ("scripts/", "tests/", "--excepto", "scripts/git/", "scripts/deps/")
+    assert escribir(repo, str(repo / "scripts" / "comparar_tablas.py"), *permitidos) == 0
+    assert escribir(repo, str(repo / "scripts" / "git" / "integrar.sh"), *permitidos) == 2
+    assert escribir(repo, str(repo / "scripts" / "deps" / "x.py"), *permitidos) == 2
+
+
+@pytest.fixture
+def privada(tmp_path):
+    carpeta = tmp_path / "privado"
+    carpeta.mkdir()
+    return carpeta
+
+
+def escribir_privado(repo, privada, ruta, *argumentos):
+    datos = {"cwd": str(repo), "tool_input": {"file_path": str(ruta)}}
+    entorno = dict(os.environ, PHARMASIGNAL_PRIVADO=str(privada))
+    return subprocess.run(["python3", str(SOLO_EN), *argumentos], input=json.dumps(datos),
+                          capture_output=True, text=True, env=entorno).returncode
+
+
+def test_privado_solo_los_ficheros_pedidos(repo, privada):
+    argumentos = ("--privado", "hoja_de_ruta.md", "estado.md")
+    assert escribir_privado(repo, privada, privada / "estado.md", *argumentos) == 0
+    assert escribir_privado(repo, privada, privada / "hoja_de_ruta.md", *argumentos) == 0
+    assert escribir_privado(repo, privada, privada / "otro.md", *argumentos) == 2
+    assert escribir_privado(repo, privada, privada / "cierres" / "estado.md", *argumentos) == 2
+    assert escribir_privado(repo, privada, repo / "tests" / "x.py", *argumentos) == 2
+
+
+def test_privado_nunca_la_lista_ni_las_horas(repo, privada):
+    for nombre in ("terminos_prohibidos.txt", "horas.csv", "horas_sesiones.csv"):
+        assert escribir_privado(repo, privada, privada / nombre, "--privado", nombre) == 2
+
+
+def test_privado_sin_variable_no_permite_nada(repo, privada):
+    datos = {"cwd": str(repo), "tool_input": {"file_path": str(privada / "estado.md")}}
+    entorno = {k: v for k, v in os.environ.items() if k != "PHARMASIGNAL_PRIVADO"}
+    resultado = subprocess.run(["python3", str(SOLO_EN), "--privado", "estado.md"], input=json.dumps(datos),
+                               capture_output=True, text=True, env=entorno)
+    assert resultado.returncode == 2
+
+
+@pytest.mark.parametrize("orden", [
+    "python scripts/ciencia/consulta.py oro/senales_prr_ror --agrupar es_senal",
+    "python3 ./scripts/ciencia/consulta.py plata/demo_curado --contar",
+])
+def test_cientifico_lanza_consulta(orden):
+    assert decision(orden) == "ok"
+
+
+@pytest.mark.parametrize("orden", [
+    "python tests/scripts/ciencia/consulta.py x", "python scripts/ciencia/otra.py",
+    "python scripts/ciencia/consulta.py x > salida.txt",
+])
+def test_cientifico_no_lanza_otra_cosa(orden):
+    assert decision(orden) in ("ask", "bloquear")

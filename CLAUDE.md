@@ -18,16 +18,41 @@
 
 ## Reglas de trabajo
 1. Una tarea de la hoja por rama: `faseN/<id>-<nombre-corto>`, por ejemplo `fase0/0.3-orden`. Nunca trabajes en `main` ni mezcles tareas en una rama.
-2. No hagas commit ni push. Santos revisa el diff y hace los commits; el id de la tarea entra solo en el mensaje.
-3. Las tareas se llevan con `/tarea <id>` (desde la 0.13): plan del arquitecto (o plan corto de la sesión principal en tareas solo de documentación o de menos de 2 h), «sí» explícito de Santos, implementación, revisores y documentador. Hasta entonces, plan corto y OK de Santos antes de editar. Sin plan aprobado no se toca código.
+2. **Commits en la rama, nunca en main.** Claude Code hace commit en la rama de la tarea tras cada paso en verde, con el prefijo `[<id>]`, sin `Co-Authored-By` ni `Claude-Session` y sin saltarse pre-commit. Integrar en main y publicar lo hace Santos con `scripts/git/integrar.sh`.
+3. **Autonomía.** Las tareas se llevan con `/avanza`. El equipo planifica, decide, implementa, revisa y documenta sin pedir validación a Santos. Cada decisión con alternativas queda en un ADR «aceptada (decidida por el equipo)». Solo se para en las puertas duras.
 4. Pasos pequeños y `pytest tests/ -q` después de cada cambio. Una tarea con pruebas en rojo no está terminada.
-5. Avisa antes de lanzar una fase completa del pipeline: tarda minutos y el pico de memoria llega a unos 15,7 GB. Nunca dos ejecuciones de Spark a la vez; en cuanto exista el lanzador con candado (0.3), se lanza siempre con él.
+5. Spark, siempre con el lanzador y su candado, y nunca dos ejecuciones a la vez: una fase completa tarda minutos y el pico de memoria llega a unos 15,7 GB. El equipo lo lanza sin esperar a Santos si hay memoria (ver «Spark sin esperar»).
 6. Nunca modifiques ni borres nada en `data/raw/`. Las tablas de datos solo se regeneran ejecutando su script.
 7. Conserva los comentarios del código tal cual, incluidas las grafías informales intencionadas («pandemos», «órden», «distringuir», «fronten»).
 8. Comentarios, mensajes, documentación y textos de la interfaz, en español. No renombres funciones, tablas ni columnas sin que lo pida la tarea.
 9. Umbrales y rutas, solo desde `config.toml` a través de `src/config.py`. Ni números mágicos ni rutas escritas a mano.
-10. Pide confirmación antes de instalar paquetes, cambiar versiones fijadas, borrar ficheros o tocar CI y `.claude/`.
-11. Al terminar, resume qué cambió, qué pruebas pasaron y las cifras de antes y después, con los hallazgos separados en «hay que arreglar sí o sí» y «opcional/menor». Nunca inventes una cifra: si no se midió, dilo.
+10. Pide confirmación antes de instalar paquetes nuevos o borrar ficheros. Los cambios en `.claude/` y en las reglas de CLAUDE.md son la puerta P7; CI y Docker los lleva devops.
+11. Al terminar, el «## Cierre de la tarea <id>» resume qué cambió, cifras de antes y después, pruebas, decisiones del equipo con su ADR, puertas abiertas y la orden de integrar. Nunca inventes una cifra: si no se midió, dilo.
+
+## Autonomía y puertas duras
+### Regla general
+**El equipo decide y documenta; no pregunta.** Cada decisión con alternativas reales acaba en un ADR con estado «aceptada (decidida por el equipo)», con las opciones, la elegida y por qué. Santos puede revisar y revertir cualquier ADR después. Una decisión que no es una puerta dura **no se le pregunta**.
+
+### Puertas duras: lo único que para el trabajo y le llega a Santos
+| # | Puerta | Ejemplos |
+| --- | --- | --- |
+| P1 | Publicar fuera del PC | `git push`, releases, etiquetas remotas, DOI, web pública, publicar paquetes de datos |
+| P2 | Irreversible | Reescribir historial; borrar `data/raw` o tablas que no se regeneran; VACUUM con retención por debajo de 7 días; borrar ramas sin fusionar |
+| P3 | Dinero, legal o empleador | Cualquier coste; licencias de datos o terminologías (MedDRA, UMLS…); cualquier cosa relacionada con el empleador de Santos |
+| P4 | Decisión cerrada del proyecto | Cambiar algo de «Método» o de los principios de CLAUDE.md fuera de una tarea de la hoja que lo pida explícitamente |
+| P5 | Fuera de la hoja | Una tarea nueva, o ampliar una más de un 25 % de su esfuerzo estimado |
+| P6 | Seguridad real | Un secreto real, un dato personal o un término de la lista privada en algo que ya está commiteado |
+| P7 | Las propias reglas | Cambiar `.claude/` (agentes, hooks, settings, skills) o las reglas de CLAUDE.md, salvo en una tarea de la hoja hecha para eso, como esta 0.14 |
+
+Al llegar a una puerta, el equipo deja hecho todo el trabajo preparatorio, escribe la decisión pendiente con las opciones y su recomendación, y para. Si puede, sigue con otra parte de la tarea que no dependa de esa puerta.
+
+### Cómo se resuelven los desacuerdos sin preguntar a Santos
+- Un revisor marca «hay que arreglar» → se arregla. Como mucho dos vueltas por revisor.
+- Si tras dos vueltas sigue el desacuerdo → **arbitra el arquitecto** y su decisión queda en un ADR.
+- En la validez científica del método, la última palabra es del **científico**; en seguridad, de **seguridad**. Los dos tienen veto en su área. Un veto solo llega a Santos si choca con una puerta dura.
+
+### Spark sin esperar
+El equipo puede lanzar el pipeline él mismo, pero solo con el lanzador y su candado. Antes comprueba que hay al menos 18 GB de memoria disponible (`free -g`, columna *available*) y que no hay otra ejecución en marcha. Si no hay memoria, espera y lo dice; nunca fuerza.
 
 ## Seguridad
 - El repositorio es público. En lo que se versiona no puede haber secretos, rutas personales, nombres de usuario, correos, horarios de trabajo ni nada del empleador. Lo privado vive en `$PHARMASIGNAL_PRIVADO`, fuera del repo.
@@ -40,17 +65,39 @@
 - Docker sin usuario root (tarea 3.6). La web futura, con CSP estricta y sin cookies de seguimiento.
 - Ante la duda, para y pregunta.
 
-## Equipo de agentes (`.claude/agents/`, desde la 0.13)
-| Agente | Modelo | Cuándo entra | Qué puede hacer |
-| --- | --- | --- | --- |
-| arquitecto | opus | Al empezar cada tarea: plan, riesgos y decisiones (no en las de solo documentación o de menos de 2 h) | Solo leer |
-| metodo | opus | Si el cambio toca `src/analisis`, umbrales de `config.toml` o cifras de señales | Leer; Bash de solo lectura |
-| calidad | sonnet | Si cambia código o configuración: pruebas, cifras de antes y después, reglas de este fichero | Leer; editar solo `tests/`; Bash de solo lectura |
-| seguridad | sonnet | En cada tarea, antes del commit | Leer; Bash de solo lectura (escáneres) |
-| documentador | haiku | Al cerrar: bitácora, índice, CHANGELOG, ADR y «Para contar» | Leer; editar solo `docs/` y `CHANGELOG.md` |
+## Equipo de agentes (`.claude/agents/`, 0.13 y 0.14)
+| Grupo | Agente | Modelo | Esfuerzo | Qué hace | Dónde escribe |
+| --- | --- | --- | --- | --- | --- |
+| Decisión | **arquitecto** | opus | xhigh | Plan, riesgos, nivel de la tarea, decisiones técnicas y arbitraje | Nada (solo lee) |
+| Decisión | **cientifico** | opus | xhigh | Validez científica de las decisiones de método: hipótesis, amenazas a la validez, falsación y bibliografía. Veto en método | `docs/ciencia/` |
+| Decisión | **metodo** | opus | high | Verifica fórmulas, cifras de antes y después y lenguaje (señal ≠ causalidad) | Nada (Bash de solo lectura) |
+| Construcción | **estadistico** | opus | high | Implementa los métodos estadísticos: PRR/ROR, BCPNN, MGPS, validación OMOP | `src/analisis/`, `tests/` |
+| Construcción | **ingeniero-datos** | sonnet | high | Spark, Delta, lanzador, sello, curación e ingesta; rendimiento y memoria | `src/ingesta/`, `src/curacion/`, `src/lanzador.py`, `src/sello.py`, `src/config.py`, `config.toml`, `scripts/` (salvo `scripts/git/` y `scripts/deps/`), `tests/` |
+| Construcción | **fuentes** | sonnet | medium | Fuentes nuevas: RxNorm, RxClass, CIMA, openFDA, Europe PMC; contratos de datos, sumas sha256 y licencias | `src/ingesta/fuentes/`, `data/diccionarios/`, `tests/` |
+| Construcción | **interfaz** | sonnet | medium | Streamlit hoy y la web definitiva después (2.9 y 3.9): accesibilidad, rendimiento y avisos | `src/app/`, `scripts/comprobar_interfaz.py`, `tests/` |
+| Construcción | **devops** | sonnet | medium | CI, Docker, pre-commit, dependencias y el paquete de la demo (sin publicarlo) | `.github/`, `docker/`, `requirements*.txt`, `.pre-commit-config.yaml`, `scripts/git/`, `scripts/deps/` |
+| Revisión | **calidad** | sonnet | medium | Pruebas, cifras de antes y después y reglas de CLAUDE.md | `tests/` |
+| Revisión | **seguridad** | sonnet | high | Secretos, lista privada, datos personales, código, dependencias, Docker y licencias. Veto en seguridad | Nada (Bash de solo lectura) |
+| Apoyo | **investigador** | sonnet | low | Documentación oficial, artículos y licencias en la web, con cita | Nada (solo lee) |
+| Apoyo | **jefe-proyecto** | sonnet | low | Elige la siguiente tarea por dependencias, lleva el estado y avisa de los retrasos | `$PHARMASIGNAL_PRIVADO/hoja_de_ruta.md` (solo la columna Estado) y `$PHARMASIGNAL_PRIVADO/estado.md` |
+| Apoyo | **documentador** | haiku | medium | Bitácora, índice, ADR, CHANGELOG, README y «Para contar» | `docs/` (salvo `docs/ciencia/`), `CHANGELOG.md`, `README.md` |
+
+
+Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al planificarla; en el nivel C, la sesión principal.
+
+| Nivel | Cuándo | Flujo |
+| --- | --- | --- |
+| **A · Crítica** | Toca el método, las cifras de señales, los datos de entrada, la seguridad o algo cercano a una puerta | arquitecto → cientifico (dictamen previo) → constructores → metodo, calidad y seguridad en paralelo → cientifico (dictamen final) → documentador |
+| **B · Normal** | Código o configuración sin tocar el método ni las cifras | arquitecto → constructores → calidad y seguridad en paralelo → documentador |
+| **C · Ligera** | Solo documentación, configuración pequeña o menos de 2 h | plan corto de la sesión principal → un constructor o la sesión principal → seguridad → documentador. Sin opus |
 
 - Los permisos los imponen hooks, no solo los prompts: `solo_en.py` limita dónde escribe cada agente y `solo_lectura.py` deja a los revisores un Bash de solo lectura. Solo corren en carpetas de confianza.
-- La sesión principal orquesta e implementa. Los revisores devuelven «hay que arreglar sí o sí» y «opcional/menor»; lo primero se corrige antes de cerrar, con dos vueltas de revisión como mucho.
+- La sesión principal va en sonnet y orquesta. Opus solo en arquitecto, cientifico, metodo y estadistico.
+- Nunca dos agentes de opus a la vez.
+- Búsquedas en el código con el agente integrado Explore, no leyendo ficheros enteros.
+- `guarda_git.py` (en `.claude/settings.json`, para la sesión principal y todos los agentes) bloquea el commit en main, el push, el merge en main, rebase, reset --hard, clean, tag, branch -D y cualquier forma de saltarse pre-commit.
+- Los avisos al móvil son los de Remote Control: en `/config`, «Push when Claude decides» y «Push when actions required».
+- La sesión principal implementa los pasos que el plan no da a un constructor. Los revisores devuelven «hay que arreglar sí o sí» y «opcional/menor»; lo primero se corrige antes de cerrar, con dos vueltas de revisión como mucho.
 - El límite de uso del plan es compartido: los revisores solo entran cuando cambia su área y nunca se lanzan agentes «por si acaso».
 - Varias tareas a la vez: una por worktree (`git worktree add ../pharmasignal-<id> -b faseN/<id>-<nombre>` y `claude` dentro). Los datos se comparten con `PHARMASIGNAL_BASE`; Spark, de uno en uno.
 
@@ -75,7 +122,7 @@
 
 ## Configuración
 - Umbrales y rutas en `config.toml`, leídos con `src/config.py`, que los expone con el prefijo de su sección (por ejemplo, `config.SENAL_PRR_MIN`). `PHARMASIGNAL_BASE` cambia la raíz de los datos (worktrees y Docker).
-- Secciones: `[rutas]` (raw, bronce, plata, oro, diccionarios, outputs, logs, ejecuciones y comparaciones; `curated` y `migrar_capas.py` se retiraron en la 0.9); `[senal]` (prr_min 2.0, casos_min 3, chi2_min 4.0 y ror_ic_inf_umbral 1.0; su significado, en `docs/criterio.md`); `[interfaz]` (min_casos_respaldo 20); `[proyecto]` (url_codigo y url_licencia, los enlaces del pie de la interfaz); `[listados]` (trivial_min_c 100 y trivial_min_reportes_farmaco 200); `[geografia]` (min_casos_es 5, min_casos_global 20, min_casos_divergencia 30, min_global_divergencia 150, min_reportes_pais 5000, último trimestre de España 2025q2 y trimestres recodificados 2025q3 y 2025q4); `[explorador]` (min_reportes_farmaco 5000, min_casos_reaccion 1000 y min_reportes_pais 10000); `[comparador]` (rtol 1e-9, filas_lote 1.000.000 y cruzar_max_filas 2.000.000, de `scripts/comparar_tablas.py`); `[lanzador]` (candado en `~/.cache/pharmasignal/pipeline.lock`, espacio_min_gb 25 en el disco con menos libre entre la base, la temporal y `discos_extra` (`/mnt/c`, el que se llena de verdad en WSL2), espera_terminar_s 30, las cinco `[[lanzador.fases]]` con sus scripts y claves de `[rutas]`, y `[[lanzador.fuera]]` con `traducir_terminos.py`).
+- Secciones: `[rutas]` (raw, bronce, plata, oro, diccionarios, outputs, logs, ejecuciones y comparaciones; `curated` y `migrar_capas.py` se retiraron en la 0.9); `[senal]` (prr_min 2.0, casos_min 3, chi2_min 4.0 y ror_ic_inf_umbral 1.0; su significado, en `docs/criterio.md`); `[interfaz]` (min_casos_respaldo 20); `[proyecto]` (url_codigo y url_licencia, los enlaces del pie de la interfaz); `[listados]` (trivial_min_c 100 y trivial_min_reportes_farmaco 200); `[geografia]` (min_casos_es 5, min_casos_global 20, min_casos_divergencia 30, min_global_divergencia 150, min_reportes_pais 5000, último trimestre de España 2025q2 y trimestres recodificados 2025q3 y 2025q4); `[explorador]` (min_reportes_farmaco 5000, min_casos_reaccion 1000 y min_reportes_pais 10000); `[comparador]` (rtol 1e-9, filas_lote 1.000.000 y cruzar_max_filas 2.000.000, de `scripts/comparar_tablas.py`); `[ciencia]` (memoria_gb 6, filas_lote 1.000.000, grupos_max 10.000 y limite_filas 50, de `scripts/ciencia/consulta.py`); `[lanzador]` (candado en `~/.cache/pharmasignal/pipeline.lock`, espacio_min_gb 25 en el disco con menos libre entre la base, la temporal y `discos_extra` (`/mnt/c`, el que se llena de verdad en WSL2), espera_terminar_s 30, las cinco `[[lanzador.fases]]` con sus scripts y claves de `[rutas]`, y `[[lanzador.fuera]]` con `traducir_terminos.py`).
 - Si esta sección no coincide con lo que dejó la tarea 0.2, manda el código: corrígela aquí.
 
 ## Comandos
@@ -84,6 +131,9 @@
 - Calidad antes del commit: `pre-commit run --all-files`
 - Pipeline, siempre con el lanzador (0.3): `python src/lanzador.py --lista` (plan, sin ejecutar), `todo`, `--desde <fase>` o `--solo <fase>`. Las fases, en su orden obligatorio, son `ingesta`, `curacion`, `validacion`, `analisis` y `control`, y se declaran en `config.toml`. Sobre la base del repositorio, las fases que escriben tablas piden `--confirmar`; para reconstruir sin pisar los datos, base aparte con `PHARMASIGNAL_BASE`. Logs en `outputs/logs/`. Códigos de salida: el del script que falle, 2 (uso o comprobaciones previas), 75 (candado ocupado) y 130 (interrumpido). Cada ejecución tiene un id que sella las tablas que escribe y queda anotada en `data/ejecuciones` (0.4); los scripts que escriben tablas salen con 2 si no los lanza el lanzador. `traducir_terminos.py` queda fuera: se ejecuta a mano con su propio venv (`requirements-traduccion.txt`) y sella como «manual».
 - Comparar tablas sin Spark (0.4), siempre con el candado: `python scripts/comparar_tablas.py foto --etiqueta <e>` antes y después de reconstruir y `comparar <antes.json> <después.json>`; `cruzar` (tablas pequeñas), `empates`, `acotar` (tablas grandes, por clave), `agregada` (tablas de oro por trimestre) y `senales`. Fotos en `outputs/comparaciones/`.
+- Avanzar: `/avanza` o `/avanza <id>` (`/tarea <id>` queda como alias). Estado: `/estado`.
+- Integrar una tarea (Santos): `scripts/git/integrar.sh faseN/<id>-<nombre>`. Pasa pruebas y pre-commit en la rama, pide `s/n`, avisa si falta publicar una release de datos, fusiona con `--no-ff`, sube y comprueba que main coincide con origin.
+- Consultas del cientifico, sin Spark y solo agregadas (0.14): `python scripts/ciencia/consulta.py <capa>/<tabla> [--version V] [--agrupar c…] [--filtro "c >= 5"] [--suma c…]` o `--esquema`. Coge el candado; código 3 si pasa el tope de memoria o de grupos.
 - Interfaz, comprobación: `python scripts/comprobar_interfaz.py` (12 recorridos con AppTest).
 - Interfaz: `streamlit run src/app/streamlit_app.py`
 - Docker, solo la interfaz: `docker build -f docker/Dockerfile -t pharmasignal:1.0 .` y `docker run --rm -p 8501:8501 pharmasignal:1.0`. Los datos de demo se descargan de la release `datos-demo-v3` de GitHub, con las tablas selladas y `data/ejecuciones` (0.4); `docker/preparar_demo.sh` regenera ese paquete y comprueba el sello. `datos-demo-v2` (capas sin sello) y `datos-demo` (estructura vieja, imagen de `v1.0-tfb`) no se borran. Cada cambio de datos publica una release con el número siguiente. El `.dockerignore` va en la raíz del repo.
@@ -94,9 +144,9 @@
 - `src/curacion` (12): un `curar_*.py` por tabla, `curar_geografia.py`, `traducir_terminos.py`, `validar_curacion.py` y dos diagnósticos de geografía.
 - `src/analisis` (8): `prr_ror.py`, `analisis_geografico.py`, `analisis_temporal.py`, `analisis_explorador.py`, `analisis_explorador_cruces.py`, `familias.py`, `validar_senales.py` y `medir_escalabilidad.py`.
 - `src/app` (2): `streamlit_app.py` y `consultas_explorador.py`.
-- `src/config.py` y `config.toml` (0.2); `src/lanzador.py` (0.3); `src/sello.py` y `scripts/comparar_tablas.py` (0.4); `scripts/deps/comprobar_bloqueo.py` y `scripts/comprobar_interfaz.py` (0.7); `LICENSE`, `THIRD_PARTY_NOTICES.md` y `scripts/deps/generar_avisos.py`, que regenera los avisos si cambia un bloqueo (0.10); `tests/` con `test_prr_ror.py`, `test_lanzador.py`, `test_capas.py`, `test_dependencias.py`, `test_repo_limpio.py` (0.9), `test_licencia.py` (0.10), `test_criterio.py` (0.8), `test_sello.py` y `test_comparar_tablas.py` (0.4) y las pruebas de los hooks (`test_hooks_commit.py`, `test_hooks_agentes.py` y `test_hooks_sesion.py`).
-- `docs/criterio.md` (0.8), `docs/bitacora`, `docs/decisiones` y `docs/img`; `CHANGELOG.md`.
-- `.claude/agents`, `.claude/skills/tarea` y `cerrar`, `.claude/hooks` y `.claude/settings.json`; `scripts/git` (hooks de pre-commit); `.pre-commit-config.yaml`.
+- `src/config.py` y `config.toml` (0.2); `src/lanzador.py` (0.3); `src/sello.py` y `scripts/comparar_tablas.py` (0.4); `scripts/deps/comprobar_bloqueo.py` y `scripts/comprobar_interfaz.py` (0.7); `scripts/git/integrar.sh` y `scripts/ciencia/consulta.py` (0.14); `LICENSE`, `THIRD_PARTY_NOTICES.md` y `scripts/deps/generar_avisos.py`, que regenera los avisos si cambia un bloqueo (0.10); `tests/` con `test_prr_ror.py`, `test_lanzador.py`, `test_capas.py`, `test_dependencias.py`, `test_repo_limpio.py` (0.9), `test_licencia.py` (0.10), `test_criterio.py` (0.8), `test_sello.py` y `test_comparar_tablas.py` (0.4) y las pruebas de los hooks (`test_hooks_commit.py`, `test_hooks_agentes.py`, `test_hooks_sesion.py` y, desde la 0.14, `test_hooks_autonomia.py`), `test_integrar.py` y `test_consulta.py`.
+- `docs/criterio.md` (0.8), `docs/bitacora`, `docs/decisiones`, `docs/ciencia` (dictámenes del cientifico, 0.14) y `docs/img`; `CHANGELOG.md`.
+- `.claude/agents` (13, 0.14), `.claude/skills/avanza`, `estado`, `tarea` (alias) y `cerrar`, `.claude/hooks` (con `guarda_git.py`, 0.14) y `.claude/settings.json`; `scripts/git` (hooks de pre-commit); `.pre-commit-config.yaml`.
 
 ## Datos
 - `data/raw/`: 24 carpetas, de `faers_ascii_2020q1` a `faers_ascii_2025q4`. Cada una tiene `ASCII/` con las 7 tablas y una carpeta `Deleted` o `DELETED` con los casos eliminados por la FDA, en cuatro formatos de nombre (se aplican en la 1.0). `integridad_faers.sha256` usa rutas relativas a `data/raw`.

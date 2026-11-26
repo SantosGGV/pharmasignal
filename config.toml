@@ -83,6 +83,17 @@ filas_lote = 1000000
 # tablas más grandes está «acotar», que va por lotes.
 cruzar_max_filas = 2000000
 
+[ciencia]
+# Usados en scripts/ciencia/consulta.py (0.14), las consultas de solo lectura
+# del cientifico. Tope de memoria del proceso, en GB: si el pico lo supera, la
+# consulta para. Filas por lote al recorrer la tabla.
+memoria_gb = 6
+filas_lote = 1000000
+# Grupos como mucho al agrupar (así no se sacan filas sueltas por un id) y
+# filas que se imprimen por defecto.
+grupos_max = 10000
+limite_filas = 50
+
 [lanzador]
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por
 # base ni por worktree), para que nunca corran dos ejecuciones de Spark a la vez.

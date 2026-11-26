@@ -48,6 +48,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - `scripts/comparar_tablas.py`: compara tablas por lotes, sin Spark, con las comprobaciones «empates», «acotar», «agregada» y «senales» (0.4).
 - Paquete de demo `datos-demo-v3` (0.4).
 - Decisión 0024 (sello en el `userMetadata` del commit de Delta, con tabla de ejecuciones) (0.4).
+- Equipo de 13 agentes en `.claude/agents/` (cientifico, estadistico, ingeniero-datos, fuentes, interfaz, devops, investigador y jefe-proyecto son nuevos), con modelo, esfuerzo y permisos propios (0.14).
+- Skills `/avanza`, que lleva una tarea entera salvo en las puertas duras, y `/estado`, con informe de 15 líneas. `/tarea` queda como alias de `/avanza` (0.14).
+- `.claude/hooks/guarda_git.py`: guarda de Bash para la sesión principal y los agentes. Bloquea commit en main o master, push, merge en main, rebase, `reset --hard`, tags, `--no-verify` y `git -c`; pregunta ante el resto de órdenes que cambian el repositorio (0.14).
+- `scripts/git/integrar.sh`: fusiona una rama en main con pruebas, pre-commit, resumen, aviso de release de datos pendiente y comparación con `origin/main` (0.14).
+- `scripts/ciencia/consulta.py`: consultas agregadas de solo lectura sobre tablas Delta, por lotes, con tope de memoria y de grupos, y sección `[ciencia]` en `config.toml` y `src/config.py` (0.14).
+- Pruebas de la guarda, la integración y la consulta en `tests/test_hooks_autonomia.py` (89 casos), `tests/test_integrar.py` y `tests/test_consulta.py` (0.14).
+- Decisión 0025 (equipo autónomo con puertas duras y guardas de git en el sistema) (0.14).
 
 ### Cambiado
 - Los scripts que escriben tablas exigen el lanzador. Los que se lanzan fuera salen con código 2 (0.4).
@@ -76,6 +83,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Nombres en la interfaz, en español e inglés: «Señales según criterio PRR» / «PRR-criterion signals» para `es_senal`, y «Señales con respaldo» / «Supported signals» para `es_senal` con al menos 20 casos. «Señales confirmadas» queda solo para PRR y ROR a la vez (0.8).
 - README: enlace al criterio, nota de que el manual en PDF describe `v1.0-tfb`, y versiones y comandos actuales (Streamlit 1.66.1, pipeline con el lanzador y `pytest tests/ -q`) (0.8).
 - CLAUDE.md (sección Método) y `.claude/agents/metodo.md` dicen lo que hace el código y enlazan a `docs/criterio.md` (0.8).
+- CLAUDE.md: reglas 2, 3, 5 y 11 nuevas, sección «Autonomía y puertas duras» (P1 a P7), tabla de niveles A, B y C, y comandos `/avanza`, `/estado`, `integrar.sh` y `consulta.py` (0.14).
+- `/cerrar` ajustada a la regla nueva de commits de rama (0.14).
+- `integrar.sh` pasa las pruebas con `scripts/git/pruebas.sh` y pre-commit con el entorno virtual del proyecto exportado, aunque no esté activado (0.14).
+- CLAUDE.md, regla 10: se pide confirmación para instalar paquetes nuevos o borrar ficheros; `.claude/` y las reglas son la puerta P7, y CI y Docker los lleva devops (0.14).
+- `.claude/settings.json`: permisos para `git commit`, `git add`, creación de ramas y el lanzador; denegados `git push`, `git merge`, `git tag` y `gh release`; sin `Co-Authored-By` en commits y PR (0.14).
+- `solo_en.py` con las opciones `--excepto` y `--privado`; `solo_lectura.py` deja lanzar `consulta.py` (0.14).
 
 ### Eliminado
 - `src/migrar_capas.py`, el traslado de un solo uso de la 0.11 (0.9).
@@ -96,6 +109,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - filelock 4.2.1 (12 vulnerabilidades) y setuptools 84.1.0 (1) en el bloque de traducción (0.7).
 - Excepción aceptada en `pip-audit`: stanza 1.10.1 (PYSEC-2026-3075), solo en el bloque de traducción, por el [ADR 0020](docs/decisiones/0020-argostranslate-venv-aparte.md) (0.7).
 - El CI tiene `permissions: contents: read` (0.7).
+- `guarda_git.py` bloquea el commit cuando no sabe la rama, y las abreviaturas de `--no-verify` ya no saltan la guarda (0.14).
+- `git add -f`, comillas invertidas y `export SKIP=` pasan a preguntar o bloquear, según el caso; `SKIP=` solo cuenta fuera de los here-docs (0.14).
+- `.claude/settings.json` deniega Edit y Write de la lista de términos prohibidos y de los ficheros de horas, también en la sesión principal (0.14).
 
 ## [1.0-tfb] - 2026-10-16
 - Versión defendida del TFB (etiqueta v1.0-tfb).

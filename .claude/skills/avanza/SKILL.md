@@ -1,0 +1,21 @@
+---
+name: avanza
+description: "Lleva una tarea de la hoja de ruta de PharmaSignal de principio a fin con el equipo de agentes, sin pedir validaciones a Santos salvo en las puertas duras. Sin argumento elige la siguiente tarea; con un id, lleva esa."
+argument-hint: "[id de la tarea, opcional]"
+disable-model-invocation: true
+---
+# Avanza $ARGUMENTS
+
+Trabajas en autonomía: decides, documentas y sigues. Solo paras ante una puerta dura (Parte A de CLAUDE.md).
+
+1. **Tarea.** Si no hay id, delega en jefe-proyecto para elegir la siguiente. Lee su fila en la hoja privada y lo pendiente de la última bitácora.
+2. **Rama.** Crea o retoma `faseN/<id>-<nombre>`. Nunca trabajes en main.
+3. **Plan.** Niveles A y B: delega en arquitecto. Nivel A: después, dictamen previo del cientifico; si pone condiciones, el arquitecto ajusta el plan. Nivel C: plan corto tuyo, con el mismo formato. Publica el plan en la entrada de bitácora de hoy antes de tocar código. **No esperes al «sí» de Santos.**
+4. **Construcción.** Cada paso, al constructor que diga el plan. Los pasos que tocan carpetas distintas pueden ir en paralelo; los que lanzan Spark, de uno en uno. Tras cada paso: pruebas en verde con todo preparado y commit en la rama con el prefijo de la tarea (pre-commit sin saltar).
+5. **Revisión.** Los revisores del nivel, en paralelo; nunca dos de opus a la vez. Lo que marquen como «hay que arreglar» se corrige; como mucho dos vueltas por revisor. Si sigue el desacuerdo, arbitra el arquitecto y queda en un ADR. Nivel A: dictamen final del cientifico.
+6. **Puertas.** Si llegas a una, deja hecho todo lo que no dependa de ella, escribe la decisión pendiente con opciones y recomendación en la bitácora y sigue con lo demás. Si ya no queda nada, para.
+7. **Documentación.** Delega en documentador: bitácora, ADR (con el agente que decidió), CHANGELOG y «Para contar».
+8. **Estado.** Delega en jefe-proyecto para marcar la tarea y actualizar estado.md.
+9. **Cierre.** Mensaje que empiece por «## Cierre de la tarea <id>»: qué cambió, cifras de antes y después, pruebas, decisiones del equipo (con enlace a cada ADR), puertas que quedan para Santos y la orden exacta para integrar: `scripts/git/integrar.sh faseN/<id>-<nombre>`.
+
+Límite de uso: si salta el aviso, termina el paso en curso, haz commit, pide al documentador el «Estado para retomar» y para.
