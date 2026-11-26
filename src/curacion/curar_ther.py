@@ -24,6 +24,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-Curación-THER") \
@@ -41,13 +45,12 @@ BRONCE_PATH = config.RUTAS_BRONCE
 PLATA_PATH = config.RUTAS_PLATA
 
 # Cargamos THER desde Delta Lake
-ther = spark.read.format("delta").load(f"{BRONCE_PATH}/ther")
+ther = ejecucion.leer_delta(spark, f"{BRONCE_PATH}/ther")
 total_inicial = ther.count()
 print(f"\nRegistros iniciales THER: {total_inicial:,}")
 
 # Cargamos DEMO curado para alinear por primaryid
-demo_curado = spark.read.format("delta") \
-    .load(f"{PLATA_PATH}/demo_curado")
+demo_curado = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_curado")
 primaryids_validos = demo_curado.select("primaryid").distinct()
 
 # Regla 1. Alineación con DEMO curado
@@ -102,6 +105,7 @@ print(f"Reducción total respecto al original: "
 ruta_salida = f"{PLATA_PATH}/ther_curado"
 ther_limpio.write \
     .format("delta") \
+    .options(**ejecucion.opciones_escritura()) \
     .mode("overwrite") \
     .option("overwriteSchema", "true") \
     .save(ruta_salida)

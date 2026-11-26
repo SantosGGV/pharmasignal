@@ -28,6 +28,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 # Las listas de fármacos viven ahora en familias.py, que es la fuente única para
 # todos los módulos de análisis. Antes estaban duplicadas aquí y en
@@ -75,8 +79,8 @@ print("\nCargando datos curados...")
 
 # DEMO curado aporta la relación reporte -> trimestre
 # DRUG curado aporta la relación reporte -> fármaco.
-demo = spark.read.format("delta").load(f"{PLATA_PATH}/demo_curado")
-drug = spark.read.format("delta").load(f"{PLATA_PATH}/drug_curado")
+demo = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_curado")
+drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
 
 # Nos quedamos solo con el fármaco sospechoso primario, ya que es el fármaco que la
 # notificación señala como causa probable del evento.
@@ -258,11 +262,11 @@ serie_por_farmaco.select("drugname_norm").distinct().orderBy("drugname_norm") \
 # mode overwrite permite que el proceso sea reejecutable
 # overwriteSchema es imprescindible en esta ejecución porque el esquema cambia:
 # se añaden las cuatro columnas nuevas de las series de gripe y VRS.
-series_consolidadas.write.format("delta").mode("overwrite") \
+series_consolidadas.write.format("delta").options(**ejecucion.opciones_escritura()).mode("overwrite") \
     .option("overwriteSchema", "true") \
     .save(f"{ORO_PATH}/serie_temporal_familias")
 
-serie_por_farmaco.write.format("delta").mode("overwrite") \
+serie_por_farmaco.write.format("delta").options(**ejecucion.opciones_escritura()).mode("overwrite") \
     .option("overwriteSchema", "true") \
     .save(f"{ORO_PATH}/serie_temporal_glp1_farmacos")
 

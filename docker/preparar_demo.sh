@@ -25,13 +25,15 @@ mapfile -t RUTAS_CFG < <(cd "$REPO" && python3 -c '
 import os
 from src import config
 print(config.BASE)
-for r in (config.RUTAS_ORO, config.RUTAS_PLATA, config.RUTAS_DICCIONARIOS):
+for r in (config.RUTAS_ORO, config.RUTAS_PLATA, config.RUTAS_DICCIONARIOS,
+          config.RUTAS_EJECUCIONES):
     print(os.path.relpath(r, config.BASE))
 ')
 BASE="${RUTAS_CFG[0]}"
 ORO="${RUTAS_CFG[1]}"
 PLATA="${RUTAS_CFG[2]}"
 DICCIONARIOS="${RUTAS_CFG[3]}"
+EJECUCIONES="${RUTAS_CFG[4]}"
 
 TABLAS=(
   senales_prr_ror
@@ -70,6 +72,9 @@ RUTAS=()
 for t in "${TABLAS[@]}"; do
   if [ "$t" = trad_terminos ]; then RUTAS+=("$PLATA/$t"); else RUTAS+=("$ORO/$t"); fi
 done
+# La tabla de ejecuciones viaja con el paquete: es el segundo anclaje del sello
+# (0.4) si el log de una tabla ya no conserva el commit que la escribió.
+RUTAS+=("$EJECUCIONES")
 for r in "${RUTAS[@]}"; do
   if [ ! -d "$r" ]; then
     echo "ERROR: falta la tabla $r en $BASE. Ejecute antes el pipeline de análisis."
@@ -117,16 +122,24 @@ for d in paises.txt terminos_es.txt; do printf '%s\0' "$DICCIONARIOS/$d" >> "$TM
 tar czf "$SALIDA" --owner=0 --group=0 --numeric-owner --null --verbatim-files-from -T "$TMP/lista"
 
 # Comprobación del propio paquete: se descomprime aparte y cada tabla tiene que
-# dar las mismas filas que en la base, sin tablas de más. Si no, se borra.
+# dar las mismas filas y el mismo sello (0.4) que en la base, sin tablas de más.
+# Las tablas de oro tienen que llevar sello. Si algo falla, se borra.
 mkdir "$TMP/paquete"
 tar xzf "$SALIDA" -C "$TMP/paquete" --no-same-owner
-if ! python3 - "$BASE" "$TMP/paquete" "${RUTAS[@]}" <<'PY'
+if ! python3 - "$REPO" "$BASE" "$TMP/paquete" "$ORO" "$EJECUCIONES" "${RUTAS[@]}" <<'PY'
 import sys
 from pathlib import Path
 
 from deltalake import DeltaTable
 
-base, paquete, *tablas = sys.argv[1:]
+repo, base, paquete, oro, ejecuciones, *tablas = sys.argv[1:]
+sys.path.insert(0, repo)
+from src import sello  # noqa: E402
+
+
+def sello_de(raiz, tabla):
+    s = sello.leer(Path(raiz, tabla), ejecuciones=Path(raiz, ejecuciones), base=raiz)
+    return None if s is None else {k: v for k, v in s.items() if k != "via"}
 
 
 def filas(raiz):
@@ -141,8 +154,19 @@ for tabla in tablas:
     except Exception as e:
         obtenidas = f"ilegible ({type(e).__name__})"
     ok = obtenidas == esperadas
+    s_base = sello_de(base, tabla)
+    try:
+        s_paquete = sello_de(paquete, tabla)
+    except Exception as e:
+        s_paquete = f"ilegible ({type(e).__name__})"
+    if s_paquete != s_base:
+        ok, nota = False, "sello distinto del de la base"
+    elif s_base is None and Path(tabla).is_relative_to(oro):
+        ok, nota = False, "sin sello"
+    else:
+        nota = f"ejecución {s_base['ejecucion']}" if s_base else "sin sello"
     mal += not ok
-    print(f"  {'ok ' if ok else 'MAL'} {tabla}: {obtenidas} filas (base: {esperadas})")
+    print(f"  {'ok ' if ok else 'MAL'} {tabla}: {obtenidas} filas (base: {esperadas}), {nota}")
 dentro = {str(p.parent.relative_to(paquete)) for p in Path(paquete).rglob("_delta_log")}
 for extra in sorted(dentro - set(tablas)):
     mal += 1

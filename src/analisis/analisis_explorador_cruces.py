@@ -42,6 +42,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-ExploradorCruces") \
@@ -83,12 +87,12 @@ RUTA_CRUCE = f"{ORO_PATH}/_tmp_expl_cruce"
 
 print("\nCargando datos curados...")
 
-demo = spark.read.format("delta").load(f"{PLATA_PATH}/demo_curado")
-demo_geo = spark.read.format("delta").load(f"{PLATA_PATH}/demo_geo")
-drug = spark.read.format("delta").load(f"{PLATA_PATH}/drug_curado")
-reac = spark.read.format("delta").load(f"{PLATA_PATH}/reac_curado")
-outc = spark.read.format("delta").load(f"{PLATA_PATH}/outc_curado")
-indi = spark.read.format("delta").load(f"{PLATA_PATH}/indi_curado")
+demo = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_curado")
+demo_geo = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_geo")
+drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
+reac = ejecucion.leer_delta(spark, f"{PLATA_PATH}/reac_curado")
+outc = ejecucion.leer_delta(spark, f"{PLATA_PATH}/outc_curado")
+indi = ejecucion.leer_delta(spark, f"{PLATA_PATH}/indi_curado")
 
 # Mismas finalidad que en la primera pasada, para que las cifras de las dos
 # familias de tablas sean consistentes entre sí.
@@ -173,10 +177,11 @@ cruce = drug_ps \
     .join(demo_pais, on="primaryid", how="left") \
     .select("primaryid", "drugname_norm", "pt_norm", "trimestre", "reporter_country")
 
-cruce.write.format("delta").mode("overwrite") \
+cruce.write.format("delta").options(**ejecucion.opciones_escritura()).mode("overwrite") \
     .option("overwriteSchema", "true").save(RUTA_CRUCE)
 
-cruce = spark.read.format("delta").load(RUTA_CRUCE)
+# La temporal es de esta misma ejecución: se fija su versión, pero no es una entrada.
+cruce = ejecucion.leer_delta(spark, RUTA_CRUCE, anotar=False)
 print(f"Filas del cruce: {cruce.count():,}")
 
 # Recuento global de cada par.
@@ -365,7 +370,7 @@ print("\n")
 
 for nombre, df in salidas.items():
     ruta = f"{ORO_PATH}/{nombre}"
-    df.write.format("delta").mode("overwrite") \
+    df.write.format("delta").options(**ejecucion.opciones_escritura()).mode("overwrite") \
         .option("overwriteSchema", "true").save(ruta)
     print(f"  {nombre}")
 

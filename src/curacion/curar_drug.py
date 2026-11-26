@@ -36,6 +36,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-Curación-DRUG") \
@@ -53,12 +57,12 @@ BRONCE_PATH = config.RUTAS_BRONCE
 PLATA_PATH = config.RUTAS_PLATA
 
 # Cargamos DRUG desde Delta Lake (dato crudo consolidado)
-drug = spark.read.format("delta").load(f"{BRONCE_PATH}/drug")
+drug = ejecucion.leer_delta(spark, f"{BRONCE_PATH}/drug")
 total_inicial = drug.count()
 print(f"\nRegistros iniciales DRUG: {total_inicial:,}")
 
 # Cargamos DEMO curado para alinearlo por primaryid
-demo_curado = spark.read.format("delta").load(f"{PLATA_PATH}/demo_curado")
+demo_curado = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_curado")
 primaryids_validos = demo_curado.select("primaryid").distinct()
 
 # Regla 1. Alineación con DEMO curado
@@ -141,6 +145,7 @@ drug_limpio.filter(col("rol") == "PS") \
 ruta_salida = f"{PLATA_PATH}/drug_curado"
 drug_limpio.write \
     .format("delta")  \
+    .options(**ejecucion.opciones_escritura()) \
     .mode("overwrite") \
     .option("overwriteSchema", "true") \
     .save(ruta_salida)

@@ -3,6 +3,8 @@ data/raw/
 data/bronce/
 data/plata/
 data/oro/
+# Tabla de ejecuciones del lanzador (0.4)
+data/ejecuciones/
 
 # Entorno virtual Python
 .venv/
@@ -22,6 +24,8 @@ __pycache__/
 
 outputs/*.txt
 outputs/logs/
+# Fotos del comparador de tablas (0.4)
+outputs/comparaciones/
 
 docker/*.tar.gz
 

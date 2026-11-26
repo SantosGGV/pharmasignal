@@ -28,6 +28,10 @@ from src import config  # noqa: E402  (necesita RAIZ en sys.path)
 
 # Texto del enlace al código que tiene que salir en el pie, por idioma (0.10).
 ENLACE_CODIGO = {"Español": "Código fuente", "English": "Source code"}
+# Aviso de causalidad (principio 1) y línea de procedencia de los datos (0.4).
+AVISO_CAUSALIDAD = {"Español": "no una prueba de causalidad", "English": "not proof of causality"}
+PROCEDENCIA = {"Español": ("Datos: ejecución", "Datos de ", "Datos sin sello"),
+               "English": ("Data: run", "Data from ", "Data without a run stamp")}
 
 # (nombre, zona, subapartado, idioma, búsqueda en Inicio)
 RECORRIDOS = [
@@ -59,9 +63,11 @@ def recorrer(zona, sub, idioma, busqueda):
     fallos += [f"st.error: {e.value}" for e in at.error]
     pie = " ".join(c.value for c in at.sidebar.caption)
     for esperado in (ENLACE_CODIGO[idioma], config.PROYECTO_URL_CODIGO,
-                     config.PROYECTO_URL_LICENCIA):
+                     config.PROYECTO_URL_LICENCIA, AVISO_CAUSALIDAD[idioma]):
         if esperado not in pie:
             fallos.append(f"pie de la barra lateral sin: {esperado}")
+    if not any(p in pie for p in PROCEDENCIA[idioma]):
+        fallos.append("pie de la barra lateral sin la procedencia de los datos")
     return fallos
 
 

@@ -21,7 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from src import config, lanzador
+import pandas as pd
+from deltalake import DeltaTable
+
+from src import config, lanzador, sello
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -129,7 +132,7 @@ def entorno(tmp_path):
     opciones = dict(fuera=[], base=tmp_path / "base", raiz_repo=tmp_path / "repo",
                     raiz_scripts=scripts, candado=str(tmp_path / "cache" / "pipeline.lock"),
                     espacio_min_gb=0, logs=str(tmp_path / "logs"), espera=5,
-                    discos_extra=[])
+                    discos_extra=[], ejecuciones=str(tmp_path / "ejecuciones"))
     (tmp_path / "base").mkdir()
     (tmp_path / "repo").mkdir()
     E = collections.namedtuple("E", "tmp script fase marcas opciones entrada")
@@ -460,3 +463,109 @@ def test_candado_con_permisos_abiertos_da_2(entorno):
     candado.chmod(0o644)
     assert lanzador.main(["--solo", "a"], fases=_tres_fases(entorno), **entorno.opciones) == 2
     assert _ejecutadas(entorno) == []
+
+
+# --- Sello de ejecución (0.4) -------------------------------------------------
+
+ENSENA_ENTORNO = """
+    import json
+    claves = ["PHARMASIGNAL_EJECUCION", "PHARMASIGNAL_COMMIT", "PHARMASIGNAL_SUCIO", "PHARMASIGNAL_FASE"]
+    pathlib.Path(sys.argv[0] + ".json").write_text(json.dumps({k: os.environ.get(k) for k in claves}))
+"""
+
+
+def _ejecuciones(entorno):
+    return DeltaTable(entorno.opciones["ejecuciones"]).to_pandas()
+
+
+def test_todas_las_fases_ven_el_mismo_id_y_su_fase(entorno, capsys):
+    import json
+    fases = [entorno.fase("a", ("a1", ENSENA_ENTORNO)), entorno.fase("b", ("b1", ENSENA_ENTORNO))]
+    assert lanzador.main(["todo"], fases=fases, **entorno.opciones) == 0
+    vistos = [json.loads(Path(f["scripts"][0] + ".json").read_text()) for f in fases]
+    ids = {v["PHARMASIGNAL_EJECUCION"] for v in vistos}
+    assert len(ids) == 1 and sello.RE_ID.match(ids.pop())
+    assert [v["PHARMASIGNAL_FASE"] for v in vistos] == ["a", "b"]
+    # raiz_repo de la prueba no es un repositorio: commit desconocido, sin inventarlo.
+    assert vistos[0]["PHARMASIGNAL_COMMIT"] == "" and vistos[0]["PHARMASIGNAL_SUCIO"] == ""
+    assert f"Ejecución {vistos[0]['PHARMASIGNAL_EJECUCION']}" in capsys.readouterr().out
+
+
+def test_el_log_lleva_el_id_de_la_ejecucion(entorno):
+    assert lanzador.main(["--solo", "a"], fases=_tres_fases(entorno), **entorno.opciones) == 0
+    fila = _ejecuciones(entorno).iloc[0]
+    log = next(Path(entorno.opciones["logs"]).iterdir()).read_text()
+    assert f"ejecucion {fila['ejecucion']}" in log
+    assert "commit desconocido" in log
+
+
+@pytest.mark.parametrize("cuerpo, argv, esperado", [
+    ("", ["todo"], 0),
+    ("sys.exit(3)", ["--solo", "a"], 3),
+])
+def test_anota_la_ejecucion_con_su_codigo(entorno, cuerpo, argv, esperado):
+    fases = [entorno.fase("a", ("a1", cuerpo))]
+    assert lanzador.main(argv, fases=fases, **entorno.opciones) == esperado
+    df = _ejecuciones(entorno)
+    assert len(df) == 1
+    fila = df.iloc[0]
+    assert fila["codigo_salida"] == esperado
+    assert fila["orden"] == " ".join(argv)
+    assert fila["origen"] == "lanzador" and pd.isna(fila["tabla"])
+    assert fila["fecha"] == __import__("datetime").date.today().isoformat()
+
+
+def test_interrumpido_tambien_se_anota(entorno):
+    fases = [entorno.fase("a", ("a1", "raise KeyboardInterrupt"))]
+    # El script muere con su propia excepción (código 1); para probar el 130 se
+    # simula la interrupción del lanzador.
+    original = lanzador.ejecutar_plan
+
+    def interrumpir(*a, **k):
+        raise KeyboardInterrupt
+    lanzador.ejecutar_plan = interrumpir
+    try:
+        assert lanzador.main(["todo"], fases=fases, **entorno.opciones) == 130
+    finally:
+        lanzador.ejecutar_plan = original
+    assert _ejecuciones(entorno).iloc[0]["codigo_salida"] == 130
+
+
+def test_anota_las_tablas_que_escribio_la_ejecucion(entorno, tmp_path):
+    salida = tmp_path / "base" / "data" / "oro"
+    cuerpo = f"""
+        sys.path.insert(0, {str(RAIZ)!r})
+        import pandas as pd
+        from deltalake import write_deltalake
+        from src import sello
+        ej = sello.Ejecucion.desde_lanzador(__file__, base={str(tmp_path / 'base')!r},
+                                            raiz={str(tmp_path)!r})
+        for n in ("t1", "t2"):
+            write_deltalake({str(salida)!r} + "/" + n, pd.DataFrame({{"a": [1]}}),
+                            commit_properties=ej.commit_properties(["2020q1"]))
+    """
+    fase = entorno.fase("a", ("a1", cuerpo), escribe_tablas=True)
+    fase["salida"] = [str(salida)]
+    assert lanzador.main(["todo"], fases=[fase], **entorno.opciones) == 0
+    df = _ejecuciones(entorno).sort_values("tabla")
+    assert df["tabla"].tolist() == ["data/oro/t1", "data/oro/t2"]
+    assert df["version"].tolist() == [0, 0]
+    leido = sello.leer(salida / "t1", ejecuciones=entorno.opciones["ejecuciones"],
+                       base=tmp_path / "base")
+    assert leido["ejecucion"] == df["ejecucion"].iloc[0]
+    assert leido["fase"] == "a" and leido["trimestres"] == ["2020q1"]
+
+
+def test_lista_no_anota_ejecucion(entorno):
+    assert lanzador.main(["--lista"], fases=_tres_fases(entorno), **entorno.opciones) == 0
+    assert not Path(entorno.opciones["ejecuciones"]).exists()
+
+
+def test_fallo_al_anotar_no_tapa_el_codigo(entorno, monkeypatch, capsys):
+    def romper(*a, **k):
+        raise OSError("disco lleno")
+    monkeypatch.setattr(sello, "anotar_ejecucion", romper)
+    fases = [entorno.fase("a", ("a1", "sys.exit(3)"))]
+    assert lanzador.main(["todo"], fases=fases, **entorno.opciones) == 3
+    assert "no se ha podido anotar" in capsys.readouterr().err
+    assert lanzador.main(["todo"], fases=[entorno.fase("b", "b1")], **entorno.opciones) == 1

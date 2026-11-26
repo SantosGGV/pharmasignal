@@ -30,6 +30,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-Explorador") \
@@ -60,12 +64,12 @@ INDICACION_DESCONOCIDA = "product used for unknown indication"
 
 print("\nCargando datos curados...")
 
-demo = spark.read.format("delta").load(f"{PLATA_PATH}/demo_curado")
-demo_geo = spark.read.format("delta").load(f"{PLATA_PATH}/demo_geo")
-drug = spark.read.format("delta").load(f"{PLATA_PATH}/drug_curado")
-reac = spark.read.format("delta").load(f"{PLATA_PATH}/reac_curado")
-outc = spark.read.format("delta").load(f"{PLATA_PATH}/outc_curado")
-indi = spark.read.format("delta").load(f"{PLATA_PATH}/indi_curado")
+demo = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_curado")
+demo_geo = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_geo")
+drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
+reac = ejecucion.leer_delta(spark, f"{PLATA_PATH}/reac_curado")
+outc = ejecucion.leer_delta(spark, f"{PLATA_PATH}/outc_curado")
+indi = ejecucion.leer_delta(spark, f"{PLATA_PATH}/indi_curado")
 
 # Solo el fármaco sospechoso primario, igual que en el resto de análisis, es el
 # que la notificación señala como causa probable del evento.
@@ -251,7 +255,7 @@ print("\n")
 
 for nombre, df in salidas.items():
     ruta = f"{ORO_PATH}/{nombre}"
-    df.write.format("delta").mode("overwrite") \
+    df.write.format("delta").options(**ejecucion.opciones_escritura()).mode("overwrite") \
         .option("overwriteSchema", "true").save(ruta)
     print(f"  {nombre}")
 

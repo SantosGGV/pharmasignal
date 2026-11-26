@@ -20,6 +20,11 @@ falta de memoria y 139, SIGSEGV); 2 por error de uso, de las comprobaciones
 previas o de un candado inseguro (enlace, de otro usuario o con permisos abiertos); 75 si el candado está ocupado; 130 si se interrumpe (Ctrl+C o
 SIGTERM).
 
+Cada ejecución lleva un id (AAAAMMDD-<8 hex>) que el lanzador pasa a los
+scripts junto con el commit de git, para que sellen las tablas que escriben
+(src/sello.py, ADR 0024). Al terminar, también si falla o se interrumpe, anota
+en la tabla de ejecuciones qué tabla y qué versión escribió.
+
 Ojo: algunos scripts terminan con código 0 aunque algo vaya mal (por ejemplo,
 validar_curacion.py imprime «ATENCIÓN»). El lanzador solo ve el código de
 salida: hay que leer el log.
@@ -42,6 +47,7 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config
+from src import sello
 
 SALIDA_USO = 2
 SALIDA_OCUPADO = os.EX_TEMPFAIL  # 75
@@ -214,10 +220,10 @@ def terminar(proc, espera):
             signal.signal(s, anterior)
 
 
-def ejecutar_script(script, log, fd_candado, cwd, espera):
+def ejecutar_script(script, log, fd_candado, cwd, espera, extra_entorno=None):
     """Ejecuta un script con el mismo Python, copia su salida a la terminal y al log
     y devuelve su código de salida."""
-    entorno = dict(os.environ, PYTHONUNBUFFERED="1")
+    entorno = dict(os.environ, PYTHONUNBUFFERED="1", **(extra_entorno or {}))
     # El script va en su propia sesión para poder pararlo entero (con la JVM)
     # y hereda el candado: si el lanzador muere, el candado sigue cogido hasta
     # que el script termina. Sin shell; el script lo valida validar_scripts.
@@ -254,19 +260,33 @@ def codigo_salida(rc):
     return 128 - rc if rc < 0 else rc
 
 
-def ejecutar_plan(plan, fd, logs, raiz_repo, espera, confirmar):
+def entorno_ejecucion(ejecucion, fase):
+    """Variables de entorno con las que cada script sella lo que escribe."""
+    return {
+        sello.VAR_EJECUCION: ejecucion["id"],
+        sello.VAR_COMMIT: ejecucion["commit"] or "",
+        sello.VAR_SUCIO: {True: "1", False: "0", None: ""}[ejecucion["sucio"]],
+        sello.VAR_FASE: fase,
+    }
+
+
+def ejecutar_plan(plan, fd, logs, raiz_repo, espera, confirmar, ejecucion):
     """Ejecuta las fases en orden y para en el primer script que falle."""
     Path(logs).mkdir(parents=True, exist_ok=True)
     extra = " --confirmar" if confirmar else ""
+    commit = ejecucion["commit"] or "desconocido"
+    if ejecucion["sucio"]:
+        commit += " (con cambios sin commitear)"
     for fase in plan:
         nombre = fase["nombre"]
         anotar_candado(fd, f"pid={os.getpid()} fase={nombre}")
-        sello = datetime.now().strftime("%Y%m%d-%H%M%S")
-        ruta_log = Path(logs) / f"{sello}_{nombre}.log"
+        marca = datetime.now().strftime("%Y%m%d-%H%M%S")
+        ruta_log = Path(logs) / f"{marca}_{nombre}.log"
         print(f"\n=== Fase {nombre} · log en {ruta_log}", flush=True)
         fd_log = os.open(ruta_log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, PERMISOS_LOG)
         with os.fdopen(fd_log, "w", encoding="utf-8") as log:
-            log.write(f"fase {nombre}\nbase {config.BASE}\ninicio {datetime.now().isoformat(timespec='seconds')}\n")
+            log.write(f"fase {nombre}\nbase {config.BASE}\ninicio {datetime.now().isoformat(timespec='seconds')}\n"
+                      f"ejecucion {ejecucion['id']}\ncommit {commit}\n")
             for script in fase["scripts"]:
                 visible = _relativa(script, raiz_repo)
                 cabecera = f"--- {visible}\n"
@@ -274,7 +294,8 @@ def ejecutar_plan(plan, fd, logs, raiz_repo, espera, confirmar):
                 log.write(cabecera)
                 inicio = time.monotonic()
                 try:
-                    rc = codigo_salida(ejecutar_script(script, log, fd, raiz_repo, espera))
+                    rc = codigo_salida(ejecutar_script(script, log, fd, raiz_repo, espera,
+                                                       entorno_ejecucion(ejecucion, nombre)))
                 except (KeyboardInterrupt, Interrumpido):
                     log.write(f"--- {visible}: interrumpido\n")
                     print(f"\nInterrumpido en {visible}. Para relanzar: "
@@ -291,6 +312,33 @@ def ejecutar_plan(plan, fd, logs, raiz_repo, espera, confirmar):
                     return rc
     print("\nTerminado sin errores.", flush=True)
     return 0
+
+
+def texto_orden(args):
+    """La orden del lanzamiento, tal como se escribió, para la tabla de ejecuciones."""
+    if args.orden:
+        texto = args.orden
+    elif args.desde:
+        texto = f"--desde {args.desde}"
+    else:
+        texto = f"--solo {args.solo}"
+    return texto + (" --confirmar" if args.confirmar else "")
+
+
+def anotar_ejecucion(ruta, ejecucion, plan, orden, rc, base, raiz_repo):
+    """Anota la ejecución y lo que escribió. Devuelve False si no ha podido."""
+    try:
+        salidas = [s for fase in plan if fase["escribe_tablas"] for s in fase["salida"]]
+        escritas = sello.tablas_de_ejecucion(ejecucion["id"], salidas, base)
+        sello.anotar_ejecucion(ruta, ejecucion["id"], "lanzador", ejecucion["commit"],
+                               ejecucion["sucio"], orden, rc, escritas,
+                               sello.relativa(__file__, config.RAIZ_REPO))
+    except Exception as e:  # el anclaje no puede tapar el código de salida real
+        print(f"Error: no se ha podido anotar la ejecución {ejecucion['id']} en la tabla "
+              f"de ejecuciones: {type(e).__name__}: {e}", file=sys.stderr)
+        return False
+    print(f"Ejecución {ejecucion['id']} anotada ({len(escritas)} tablas escritas).", flush=True)
+    return True
 
 
 def mostrar_lista(plan, fuera, base, candado, raiz_repo, avisos, menor=None):
@@ -321,7 +369,7 @@ def mostrar_lista(plan, fuera, base, candado, raiz_repo, avisos, menor=None):
 
 def main(argv=None, *, fases=None, fuera=None, base=None, raiz_repo=None,
          raiz_scripts=None, candado=None, espacio_min_gb=None, logs=None, espera=None,
-         discos_extra=None):
+         discos_extra=None, ejecuciones=None):
     """Punto de entrada. Los parámetros con nombre solo los usan las pruebas."""
     fases = config.LANZADOR_FASES if fases is None else fases
     fuera = config.LANZADOR_FUERA if fuera is None else fuera
@@ -333,6 +381,7 @@ def main(argv=None, *, fases=None, fuera=None, base=None, raiz_repo=None,
     logs = config.RUTAS_LOGS if logs is None else logs
     espera = config.LANZADOR_ESPERA_TERMINAR_S if espera is None else espera
     discos_extra = config.LANZADOR_DISCOS_EXTRA if discos_extra is None else discos_extra
+    ejecuciones = config.RUTAS_EJECUCIONES if ejecuciones is None else ejecuciones
 
     parser = argparse.ArgumentParser(
         prog="python src/lanzador.py",
@@ -380,14 +429,28 @@ def main(argv=None, *, fases=None, fuera=None, base=None, raiz_repo=None,
         print(f"Ya hay un lanzamiento en curso ({quien}). Espera a que termine.", file=sys.stderr)
         return SALIDA_OCUPADO
 
+    commit, sucio = sello.estado_git(raiz_repo)
+    ejecucion = {"id": sello.nuevo_id(), "commit": commit, "sucio": sucio}
+    aviso = " · con cambios sin commitear" if sucio else ""
+    print(f"Ejecución {ejecucion['id']} · commit {commit or 'desconocido'}{aviso}", flush=True)
+
     anterior = signal.signal(signal.SIGTERM, _al_recibir_sigterm)
+    rc = 1  # si el propio lanzador falla sin código, se anota como error
     try:
-        return ejecutar_plan(plan, fd, logs, raiz_repo, espera, args.confirmar)
+        rc = ejecutar_plan(plan, fd, logs, raiz_repo, espera, args.confirmar, ejecucion)
     except (KeyboardInterrupt, Interrumpido):
-        return SALIDA_INTERRUMPIDO
+        rc = SALIDA_INTERRUMPIDO
     finally:
-        signal.signal(signal.SIGTERM, anterior)
-        os.close(fd)
+        # Con el candado aún cogido: nadie más escribe mientras se anota.
+        try:
+            anotada = anotar_ejecucion(ejecuciones, ejecucion, plan, texto_orden(args), rc,
+                                       base, raiz_repo)
+        finally:
+            signal.signal(signal.SIGTERM, anterior)
+            os.close(fd)
+    if not anotada and rc == 0:
+        return 1
+    return rc
 
 
 if __name__ == "__main__":

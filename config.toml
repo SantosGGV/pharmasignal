@@ -20,6 +20,10 @@ oro = "data/oro"
 diccionarios = "data/diccionarios"
 outputs = "outputs"
 logs = "outputs/logs"
+# Sello de ejecución (0.4): la tabla de ejecuciones del lanzador y las fotos del
+# comparador de tablas. Las dos son locales y están ignoradas por Git.
+ejecuciones = "data/ejecuciones"
+comparaciones = "outputs/comparaciones"
 
 [senal]
 # Criterio de señal de Evans et al. (2001): PRR >= 2, a >= 3 y chi2 >= 4.
@@ -68,6 +72,16 @@ trimestres_recodificados = ["2025q3", "2025q4"]
 min_reportes_farmaco = 5000
 min_casos_reaccion = 1000
 min_reportes_pais = 10000
+
+[comparador]
+# Tolerancia relativa con la que scripts/comparar_tablas.py da por iguales dos
+# valores float al cruzar por clave las tablas que cambian de hash (0.4).
+rtol = 1e-9
+# Filas por lote al recorrer una tabla: acota la memoria del comparador.
+filas_lote = 1000000
+# Máximo de filas de cada versión que «cruzar» carga entera en memoria; para
+# tablas más grandes está «acotar», que va por lotes.
+cruzar_max_filas = 2000000
 
 [lanzador]
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por

@@ -157,17 +157,33 @@ def _tablas_demo():
     return [t for t in (linea.split("#")[0].strip() for linea in bloque.splitlines()) if t]
 
 
-def _base_demo(tmp_path):
-    """Base falsa con tablas Delta pequeñas; senales_prr_ror con una versión antigua."""
+ID_DEMO = "20261109-0123abcd"
+
+
+def _base_demo(tmp_path, sellar=True):
+    """Base falsa con tablas Delta pequeñas; senales_prr_ror con una versión antigua.
+
+    Las de oro llevan sello y hay tabla de ejecuciones; trad_terminos, sin sello.
+    """
     deltalake = pytest.importorskip("deltalake")
     pd = pytest.importorskip("pandas")
+    from src import sello
     base = tmp_path / "base"
+    ej = sello.Ejecucion(ID_DEMO, "lanzador", "a" * 40, False, "analisis",
+                         config.RAIZ_REPO / "src" / "analisis" / "prr_ror.py", base=base)
+    props = ej.commit_properties(["2020q1"]) if sellar else None
     for tabla in _tablas_demo():
         capa = "plata" if tabla == "trad_terminos" else "oro"
         ruta = str(base / "data" / capa / tabla)
-        deltalake.write_deltalake(ruta, pd.DataFrame({"x": [1, 2, 3]}), mode="overwrite")
+        deltalake.write_deltalake(ruta, pd.DataFrame({"x": [1, 2, 3]}), mode="overwrite",
+                                  commit_properties=None if capa == "plata" else props)
     deltalake.write_deltalake(str(base / "data" / "oro" / "senales_prr_ror"),
-                              pd.DataFrame({"x": [1, 2, 3, 4]}), mode="overwrite")
+                              pd.DataFrame({"x": [1, 2, 3, 4]}), mode="overwrite",
+                              commit_properties=props)
+    sello.anotar_ejecucion(base / "data" / "ejecuciones", ID_DEMO, "lanzador", "a" * 40, False,
+                           "--solo analisis --confirmar", 0,
+                           sello.tablas_de_ejecucion(ID_DEMO, [base / "data" / "oro"], base),
+                           "src/lanzador.py")
     (base / "data" / "diccionarios").mkdir(parents=True)
     for nombre in ("paises.txt", "terminos_es.txt"):
         (base / "data" / "diccionarios" / nombre).write_text("en|es\n")
@@ -191,7 +207,8 @@ def test_preparar_demo_empaqueta_por_capas_solo_la_version_vigente(tmp_path):
     salida = tmp_path / "demo.tar.gz"
     r = _preparar_demo(base, salida)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "Tablas comprobadas: 24; con problemas: 0" in r.stdout
+    assert "Tablas comprobadas: 25; con problemas: 0" in r.stdout
+    assert f"ejecución {ID_DEMO}" in r.stdout
     with tarfile.open(salida) as tar:
         miembros = tar.getmembers()
     nombres = [m.name for m in miembros]
@@ -200,12 +217,14 @@ def test_preparar_demo_empaqueta_por_capas_solo_la_version_vigente(tmp_path):
         assert not m.name.startswith("/") and ".." not in m.name.split("/"), m.name
         assert (m.uid, m.gid, m.uname, m.gname) == (0, 0, "", ""), m.name
         assert not (m.issym() or m.islnk()), m.name
-    permitidos = ("data/oro/", "data/plata/trad_terminos/", "data/diccionarios/")
+    permitidos = ("data/oro/", "data/plata/trad_terminos/", "data/diccionarios/",
+                  "data/ejecuciones/")
     assert all(n.startswith(permitidos) for n in nombres), nombres
     assert "data/diccionarios/paises.txt" in nombres
-    tablas = {"/".join(n.split("/")[:3]) for n in nombres if not n.startswith("data/diccionarios/")}
-    assert len(tablas) == 24
-    assert "data/plata/trad_terminos" in tablas
+    # Una tabla por cada carpeta con _delta_log (data/ejecuciones va un nivel más arriba).
+    tablas = {n.split("/_delta_log")[0] for n in nombres if "/_delta_log" in n}
+    assert len(tablas) == 25
+    assert "data/plata/trad_terminos" in tablas and "data/ejecuciones" in tablas
     # De senales_prr_ror solo va el parquet de la versión vigente, no el antiguo.
     en_base = list((base / "data" / "oro" / "senales_prr_ror").glob("*.parquet"))
     en_paquete = [n for n in nombres if n.startswith("data/oro/senales_prr_ror/") and n.endswith(".parquet")]
@@ -231,4 +250,59 @@ def test_preparar_demo_borra_el_paquete_si_no_cuadra(tmp_path):
     salida = tmp_path / "demo.tar.gz"
     r = _preparar_demo(base, salida)
     assert r.returncode != 0
+    assert not salida.exists()
+
+
+# --- Sello de ejecución (0.4) -------------------------------------------------
+
+def _scripts_que_escriben():
+    return [Path(s) for f in config.LANZADOR_FASES if f["escribe_tablas"] for s in f["scripts"]]
+
+
+def test_los_scripts_que_escriben_tablas_exigen_el_lanzador():
+    for script in _scripts_que_escriben():
+        texto = script.read_text(encoding="utf-8")
+        assert "ejecucion = sello.Ejecucion.desde_lanzador(__file__)" in texto, script.name
+
+
+def test_toda_lectura_delta_fija_version_y_toda_escritura_lleva_sello():
+    for script in _scripts_que_escriben():
+        texto = script.read_text(encoding="utf-8")
+        # Las lecturas pasan por ejecucion.leer_delta (versionAsOf y entrada anotada).
+        assert 'spark.read.format("delta")' not in texto, script.name
+        # Tras quitar las lecturas, cada format("delta") es una escritura y lleva sello.
+        escrituras = texto.count('format("delta")')
+        assert escrituras >= 1, script.name
+        assert texto.count("opciones_escritura(") == escrituras, script.name
+
+
+def test_ningun_script_escribe_delta_sin_sello_fuera_del_lanzador():
+    # Fuera del lanzador, solo traducir_terminos.py escribe tablas, con sello manual.
+    for script in sorted((config.RAIZ_REPO / "src").rglob("*.py")):
+        texto = script.read_text(encoding="utf-8")
+        if "write_deltalake(" in texto and script.name != "sello.py":
+            assert "commit_properties=" in texto, script.name
+
+
+def test_preparar_demo_conserva_el_sello(tmp_path):
+    from src import sello
+    base = _base_demo(tmp_path)
+    salida = tmp_path / "demo.tar.gz"
+    assert _preparar_demo(base, salida).returncode == 0
+    paquete = tmp_path / "paquete"
+    with tarfile.open(salida) as tar:
+        tar.extractall(paquete, filter="data")
+    leido = sello.leer(paquete / "data" / "oro" / "senales_prr_ror",
+                       ejecuciones=paquete / "data" / "ejecuciones", base=paquete)
+    assert leido["ejecucion"] == ID_DEMO and leido["version_tabla"] == 1
+    assert sello.leer(paquete / "data" / "plata" / "trad_terminos",
+                      ejecuciones=paquete / "data" / "ejecuciones", base=paquete) is None
+
+
+def test_preparar_demo_rechaza_oro_sin_sello(tmp_path):
+    base = _base_demo(tmp_path, sellar=False)
+    salida = tmp_path / "demo.tar.gz"
+    r = _preparar_demo(base, salida)
+    assert r.returncode == 1
+    assert "sin sello" in r.stdout
     assert not salida.exists()

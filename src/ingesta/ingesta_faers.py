@@ -26,6 +26,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 builder = SparkSession.builder \
     .appName("PharmaSignal-Ingesta") \
@@ -41,6 +45,9 @@ spark.sparkContext.setLogLevel("ERROR")
 
 RAW_PATH = config.RUTAS_RAW
 BRONCE_PATH = config.RUTAS_BRONCE
+
+# Trimestres leídos de cada tabla, para su sello.
+TRIMESTRES_LEIDOS = {}
 
 # Definimos las 7 tablas con su nombre y patrón de fichero
 TABLAS_FAERS = [
@@ -73,10 +80,12 @@ def ingestar_tabla(nombre_tabla, patron_fichero):
 
     dfs = []
     total_filas = 0
+    TRIMESTRES_LEIDOS[nombre_tabla] = []
 
     for fichero in ficheros:
         # Extraemos el identificador del trimestre del nombre de la carpeta
         trimestre = fichero.split("/")[-3].replace("faers_ascii_", "")
+        TRIMESTRES_LEIDOS[nombre_tabla].append(trimestre)
 
         df = spark.read \
             .option("header", "true") \
@@ -109,6 +118,7 @@ def guardar_tabla(df, nombre_tabla):
     ruta = f"{BRONCE_PATH}/{nombre_tabla}"
     df.write \
         .format("delta") \
+        .options(**ejecucion.opciones_escritura(TRIMESTRES_LEIDOS[nombre_tabla])) \
         .mode("overwrite") \
         .option("overwriteSchema", "true") \
         .save(ruta)

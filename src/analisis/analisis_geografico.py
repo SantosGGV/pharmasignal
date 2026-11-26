@@ -53,6 +53,10 @@ from pathlib import Path
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
+from src import sello
+
+# Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
+ejecucion = sello.Ejecucion.desde_lanzador(__file__)
 
 # La lista de fármacos GLP-1 vive ahora en familias.py, que es la fuente única
 # para todos los módulos de análisis. Antes estaba duplicada aquí y en
@@ -111,10 +115,10 @@ print("\nCargando datos curados...")
 # Carga de las cuatro tablas curadas necesarias para el análisis geográfico.
 # demo_geo incluye ya la clasificación de trazabilidad geográfica generada por el módulo
 # curar_geografia.py
-demo = spark.read.format("delta").load(f"{PLATA_PATH}/demo_geo")
-drug = spark.read.format("delta").load(f"{PLATA_PATH}/drug_curado")
-reac = spark.read.format("delta").load(f"{PLATA_PATH}/reac_curado")
-outc = spark.read.format("delta").load(f"{PLATA_PATH}/outc_curado")
+demo = ejecucion.leer_delta(spark, f"{PLATA_PATH}/demo_geo")
+drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
+reac = ejecucion.leer_delta(spark, f"{PLATA_PATH}/reac_curado")
+outc = ejecucion.leer_delta(spark, f"{PLATA_PATH}/outc_curado")
 
 # Restringimos el análisis al periodo con trazabilidad geográfica nacional,
 # como vimos en la etapa de curación de los datos disponemos del código por país de la UE
@@ -451,8 +455,7 @@ n_senales_es = prr_es.filter(col("es_senal_es")).count()
 print(f"\nSeñales detectadas en el subconjunto español: {n_senales_es:,}")
 
 # Cargamos el PRR global ya calculado por prr_ror.py para poder cruzarlo.
-prr_global = spark.read.format("delta") \
-    .load(f"{ORO_PATH}/senales_prr_ror") \
+prr_global = ejecucion.leer_delta(spark, f"{ORO_PATH}/senales_prr_ror") \
     .select("drugname_norm", "pt_norm",
             col("a").cast("int").alias("casos_global"),
             col("prr").alias("prr_global"),
@@ -730,7 +733,7 @@ salidas = {
 
 for nombre, df in salidas.items():
     ruta = f"{ORO_PATH}/{nombre}"
-    df.write.format("delta").mode("overwrite") \
+    df.write.format("delta").options(**ejecucion.opciones_escritura()).mode("overwrite") \
         .option("overwriteSchema", "true").save(ruta)
     print(f"  {nombre}")
 
