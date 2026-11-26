@@ -25,19 +25,25 @@ git fetch -q origin main || falla "no se pudo leer origin/main"
 [ -z "$(git log --oneline "$rama..main")" ] || echo "Aviso: main tiene commits que la rama no tiene; la fusión los combinará."
 [ -n "$(git log --oneline "main..$rama")" ] || falla "la rama «$rama» no tiene commits nuevos respecto a main"
 
-# Python del entorno del proyecto (también en un worktree); si no hay, el del PATH.
-comun="$(git rev-parse --path-format=absolute --git-common-dir)"
-py="$(dirname "$comun")/.venv/bin/python"
-[ -x "$py" ] || py="$(command -v python3)"
-pc="$(dirname "$py")/pre-commit"
-[ -x "$pc" ] || pc="$(command -v pre-commit || true)"
-[ -n "$pc" ] || falla "no encuentro pre-commit"
+# Entorno virtual del proyecto, como scripts/git/pruebas.sh: el activado si lo hay y, si no, el
+# del repositorio principal (también desde un worktree). Se exporta para que pytest, pre-commit y
+# los scripts que lanzan las pruebas (preparar_demo.sh) usen ese mismo Python.
+if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
+  venv="$VIRTUAL_ENV"
+else
+  comun="$(git rev-parse --path-format=absolute --git-common-dir)"
+  venv="$(dirname "$comun")/.venv"
+fi
+[ -x "$venv/bin/python" ] || falla "no encuentro el entorno virtual del proyecto ($venv)"
+[ -x "$venv/bin/pre-commit" ] || falla "no encuentro pre-commit en el entorno del proyecto ($venv)"
+export VIRTUAL_ENV="$venv"
+export PATH="$venv/bin:$PATH"
 
 echo "== Comprobaciones sobre $rama"
 git switch -q "$rama"
 vuelve() { [ -z "$partida" ] || git switch -q "$partida" 2>/dev/null || true; }
-"$py" -m pytest tests/ -q || { vuelve; falla "las pruebas no pasan en $rama"; }
-"$pc" run --all-files || { vuelve; falla "pre-commit no pasa en $rama"; }
+scripts/git/pruebas.sh || { vuelve; falla "las pruebas no pasan en $rama"; }
+"$venv/bin/pre-commit" run --all-files || { vuelve; falla "pre-commit no pasa en $rama"; }
 [ -z "$(git status --porcelain)" ] || falla "las comprobaciones han cambiado ficheros; revísalos antes de integrar"
 
 echo

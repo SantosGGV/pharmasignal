@@ -85,6 +85,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - CLAUDE.md (sección Método) y `.claude/agents/metodo.md` dicen lo que hace el código y enlazan a `docs/criterio.md` (0.8).
 - CLAUDE.md: reglas 2, 3, 5 y 11 nuevas, sección «Autonomía y puertas duras» (P1 a P7), tabla de niveles A, B y C, y comandos `/avanza`, `/estado`, `integrar.sh` y `consulta.py` (0.14).
 - `/cerrar` ajustada a la regla nueva de commits de rama (0.14).
+- `integrar.sh` pasa las pruebas con `scripts/git/pruebas.sh` y pre-commit con el entorno virtual del proyecto exportado, aunque no esté activado (0.14).
 - CLAUDE.md, regla 10: se pide confirmación para instalar paquetes nuevos o borrar ficheros; `.claude/` y las reglas son la puerta P7, y CI y Docker los lleva devops (0.14).
 - `.claude/settings.json`: permisos para `git commit`, `git add`, creación de ramas y el lanzador; denegados `git push`, `git merge`, `git tag` y `gh release`; sin `Co-Authored-By` en commits y PR (0.14).
 - `solo_en.py` con las opciones `--excepto` y `--privado`; `solo_lectura.py` deja lanzar `consulta.py` (0.14).

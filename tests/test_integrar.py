@@ -11,17 +11,52 @@ RAIZ = pathlib.Path(__file__).resolve().parents[1]
 INTEGRAR = RAIZ / "scripts" / "git" / "integrar.sh"
 RAMA = "fase0/0.99-ensayo"
 
+PRUEBAS = RAIZ / "scripts" / "git" / "pruebas.sh"
+# Entorno virtual con el que corren estas pruebas: el repositorio de juguete lo enlaza como su .venv.
+VENV = pathlib.Path(sys.prefix)
+
 pytestmark = pytest.mark.skipif(
-    shutil.which("pre-commit", path=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")) is None,
-    reason="pre-commit no está instalado",
+    not (VENV / "bin" / "pre-commit").exists() or sys.prefix == sys.base_prefix,
+    reason="hace falta un entorno virtual con pre-commit",
 )
+
+# Prueba del repositorio de juguete: falla si pytest no corre con el entorno del proyecto
+# exportado, como pasaba cuando integrar.sh lanzaba pytest sin él (preparar_demo.sh no
+# encontraba deltalake).
+PRUEBA_ENTORNO = '''import os
+import shutil
+import subprocess
+
+
+def test_entorno_del_proyecto():
+    venv = os.environ["VIRTUAL_ENV"]
+    assert shutil.which("python3") == os.path.join(venv, "bin", "python3")
+    subprocess.run(["python3", "-c", "import deltalake"], check=True)
+'''
+# Hook de pre-commit del juguete: también tiene que ver el Python del entorno.
+PRE_COMMIT = """repos:
+  - repo: local
+    hooks:
+      - id: entorno
+        name: entorno del proyecto
+        entry: sh -c 'test "$(command -v python3)" = "$VIRTUAL_ENV/bin/python3"'
+        language: system
+        pass_filenames: false
+"""
+
+
+def sin_venv_en_path():
+    """PATH sin el bin del entorno virtual: como una terminal sin activar."""
+    return os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep)
+                           if p and pathlib.Path(p).resolve() != (VENV / "bin").resolve())
 
 
 @pytest.fixture
 def entorno(tmp_path):
+    base = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     return dict(
-        os.environ,
-        PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""),
+        base,
+        PATH=sin_venv_en_path(),
         PRE_COMMIT_HOME=str(tmp_path / "cache-pre-commit"),
         GIT_AUTHOR_NAME="prueba", GIT_AUTHOR_EMAIL="prueba@example.invalid",
         GIT_COMMITTER_NAME="prueba", GIT_COMMITTER_EMAIL="prueba@example.invalid",
@@ -44,12 +79,12 @@ def repo(tmp_path, entorno):
     git(raiz, entorno, "switch", "-q", "-c", "main")
     (raiz / "tests").mkdir()
     (raiz / "tests" / "test_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
-    (raiz / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n", encoding="utf-8")
-    (raiz / ".pre-commit-config.yaml").write_text(
-        "repos:\n  - repo: local\n    hooks:\n      - id: siempre\n        name: siempre\n"
-        "        entry: 'true'\n        language: system\n        pass_filenames: false\n",
-        encoding="utf-8",
-    )
+    (raiz / "tests" / "test_entorno.py").write_text(PRUEBA_ENTORNO, encoding="utf-8")
+    (raiz / "scripts" / "git").mkdir(parents=True)
+    shutil.copy2(PRUEBAS, raiz / "scripts" / "git" / "pruebas.sh")
+    (raiz / ".venv").symlink_to(VENV, target_is_directory=True)
+    (raiz / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n.venv\n", encoding="utf-8")
+    (raiz / ".pre-commit-config.yaml").write_text(PRE_COMMIT, encoding="utf-8")
     git(raiz, entorno, "add", "-A")
     git(raiz, entorno, "commit", "-q", "-m", "inicio")
     git(raiz, entorno, "push", "-q", "origin", "main")
@@ -118,3 +153,19 @@ def test_pruebas_en_rojo_paran(repo, entorno):
     assert resultado.returncode == 1 and "pruebas" in resultado.stderr
     assert git(repo, entorno, "rev-parse", "main") == antes
     assert git(repo, entorno, "branch", "--show-current") == RAMA
+
+
+def test_usa_el_entorno_del_proyecto_sin_activarlo(repo, entorno):
+    """Sin VIRTUAL_ENV ni el entorno en el PATH, pruebas y pre-commit corren con el .venv del proyecto."""
+    assert "VIRTUAL_ENV" not in entorno
+    resultado = integrar(repo, entorno, RAMA)
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert "entorno del proyecto" in resultado.stdout and "Passed" in resultado.stdout
+
+
+def test_sin_entorno_virtual_no_sigue(repo, entorno):
+    (repo / ".venv").unlink()
+    antes = git(repo, entorno, "rev-parse", "main")
+    resultado = integrar(repo, entorno, RAMA)
+    assert resultado.returncode == 1 and "entorno virtual" in resultado.stderr
+    assert git(repo, entorno, "rev-parse", "main") == antes
