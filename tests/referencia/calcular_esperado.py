@@ -142,7 +142,7 @@ def _recortar(s):
 
 
 def _mayusculas_recortado(s):
-    return None if s is None else _recortar(s).upper()
+    return None if s is None else s.strip(" ").upper()
 
 
 def _colapsar(s):
@@ -186,7 +186,7 @@ def drugname_norm(nombre):
     if nombre is None:
         return None
     s = re.sub(r"\s*\(.*?\)", "", nombre, flags=re.ASCII)  # R2
-    s = _recortar(s.lower())                               # R3 y R4
+    s = s.lower().strip(" ")                               # R3 y R4 (trim: solo el espacio ASCII)
     s = re.sub(r"[.,;]+$", "", s)                          # R5
     return _colapsar(s)                                    # R6, sin recortar otra vez
 
@@ -311,7 +311,7 @@ def medidas(n, a_real, b_real, c_real, u, d_corregida=False):
     chi2 = n * (a * d - b * c) ** 2 / ((a + b) * (c + d) * (a + c) * (b + d))
     with localcontext() as ctx:
         ctx.prec = PRECISION
-        se = sum(1 / _decimal(x) for x in (a, b, c, d)).sqrt()
+        se = sum((1 / _decimal(x) for x in (a, b, c, d)), Decimal(0)).sqrt()
         ln_ror = _decimal(ror).ln()
         ic_inf = (ln_ror - Z_IC95 * se).exp()
         ic_sup = (ln_ror + Z_IC95 * se).exp()
@@ -346,7 +346,9 @@ def oro(plata, u, d_corregida=False):
 def diseno(ruta=LEEME):
     """N y la tabla de diseño del LEEME: {(fármaco, reacción): fila}."""
     texto = Path(ruta).read_text(encoding="utf-8")
-    n = int(re.search(r"\*\*N = (\d+)\*\*", texto).group(1))
+    marca = re.search(r"\*\*N = (\d+)\*\*", texto)
+    assert marca is not None, "el LEEME no declara N"
+    n = int(marca.group(1))
     filas = {}
     for linea in _bloque(texto, "referencia:diseno").splitlines():
         celdas = [c.strip() for c in linea.strip().strip("|").split("|")]

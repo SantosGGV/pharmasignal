@@ -23,9 +23,10 @@ Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `cur
 - `generar_muestra.py`: genera la muestra con la biblioteca estándar, de forma determinista y sin leer `data/raw`. Antes de escribir comprueba el diseño (abajo) con aritmética exacta y falla si no se cumple. Se ejecuta con `python tests/referencia/generar_muestra.py`.
 - `muestra/faers_ascii_2025q{2,3}/ASCII/{DEMO,DRUG,REAC,OUTC,INDI,THER,RPSR}25Q{2,3}.txt`: la muestra. Ningún fichero pasa de 1024 KB.
 - `calcular_esperado.py`: calcula `esperado.json` con la biblioteca estándar, sin importar `src/`, `pyspark`, `scripts/` ni el generador. Lee la muestra partiendo por `$`, aplica la especificación de plata de este documento y la fórmula de `docs/criterio.md` con los umbrales de su tabla `criterio:valores`. `Fraction` en conteos, PRR, ROR y χ² y `Decimal` a 50 cifras en el IC; pasa a float solo al escribir. Antes de devolver nada contrasta N y cada fila con la tabla de diseño de abajo. Se ejecuta con `python tests/referencia/calcular_esperado.py`; con `--d-corregida` imprime el resultado con d real + 0,5 y no escribe.
+- `calculo_independiente.py`: segundo cálculo, en pandas y en coma flotante, escrito aparte del esperado y sin importar `src/`, `pyspark`, `scripts/`, el generador ni `calcular_esperado.py`. Lee con `read_csv(sep="$", dtype=str, keep_default_na=False)` y convierte a mano solo el campo vacío en nulo, como Spark (la muestra tiene el país «NA»). `calcular(muestra, **reglas)` devuelve la estructura de `esperado.json` sin sus textos; cada regla es un argumento, que es lo que usan las mutaciones (abajo).
 - `esperado.json`: umbrales de `[senal]` y `trimestres_recodificados`; filas de bronce; agregados de plata (filas, `primaryid` distintos, roles, `drugname_norm`, `pt_norm`, sexo, edad, países, `nivel_geografico`, `geo_analizable` y las tablas de desenlace, indicación, terapia y fuente); oro con N, combinaciones, señales según el criterio PRR, ROR significativos, los dos a la vez y cada fila; el interruptor `d_corregida` (falso) y `fallos_fijados`: cada fallo conocido de `docs/criterio.md` que el esperado reproduce, con su regla, el inicio literal de su fila en «Fallos conocidos», su tarea destino y lo que deja en la muestra.
 - `.gitattributes`: `muestra/** -text`, para que git no pase el CRLF de DRUG a LF (el `.gitattributes` de la raíz normaliza todo a LF).
-- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados, (`caseid`, `caseversion`) no se repite en DEMO entre trimestres, git no normaliza sus fines de línea, el generador y `calcular_esperado.py` solo importan la biblioteca estándar, el esperado se regenera igual y registra los umbrales de `config.toml`, cada fallo fijado tiene su fila en «Fallos conocidos» y las medidas cuadran con valores calculados a mano (a pequeño, b = 0, c = 0 y una tabla muy desequilibrada).
+- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados, (`caseid`, `caseversion`) no se repite en DEMO entre trimestres, git no normaliza sus fines de línea, el generador y `calcular_esperado.py` solo importan la biblioteca estándar, el esperado se regenera igual y registra los umbrales de `config.toml`, cada fallo fijado tiene su fila en «Fallos conocidos» y las medidas cuadran con valores calculados a mano (a pequeño, b = 0, c = 0 y una tabla muy desequilibrada); el cálculo en pandas da el esperado (enteros, booleanos y textos exactos y float con `referencia.rtol`), cada mutación mueve su cifra y ninguno de los tres oráculos importa el pipeline (`ast`).
 
 ## Formato
 
@@ -146,26 +147,32 @@ El generador calcula los valores exactos (`Fraction` en PRR y χ², `Decimal` a 
 - `casos_min` se prueba con S2 (a = 3), S7 (a = 2) y el testigo RHO (a = 2): con 4 salen S2, S4, S5, X+ y X−; con 2 entran S7 y RHO como señales.
 <!-- referencia:resolucion:fin -->
 
-## Mutaciones previstas (paso 4)
+## Mutaciones
 
-Cada mutación modela una regla del pipeline, y la muestra está diseñada para que mueva al menos una cifra. Las comprueba `calculo_independiente.py` en el paso 4; aquí queda lo que modela cada una y qué caso la detecta.
+Cada mutación modela una regla del pipeline como un argumento de `calcular()` en `calculo_independiente.py`, y la muestra está diseñada para que cada una mueva al menos una cifra. `test_la_muestra_detecta_cada_cambio` comprueba la cifra de la última columna, con su valor en el esperado y con la mutación, y que hay al menos una diferencia fuera de los umbrales registrados. `test_mutaciones_cubren_el_leeme` comprueba que esta tabla y la parametrización tienen las mismas mutaciones en el mismo orden. Son mutaciones del modelo en pandas: las mutaciones reales del código, sin commitear, son el paso 9.
 
-| Mutación | Modela | Caso que la detecta |
-| --- | --- | --- |
-| PRR ± 0,5 % | `senal.prr_min` en `src/analisis/prr_ror.py:201` | P+ deja de ser señal / P− pasa a serlo |
-| χ² ± 0,5 % | `senal.chi2_min` en `prr_ror.py:203` | X+ / X− |
-| IC ± 0,5 % | `senal.ror_ic_inf_umbral` en `prr_ror.py:205-206` | I+ / I− |
-| `casos_min` ± 1 | `prr_ror.py:138` y `:202` | S2 y los a = 3 salen / S7 y RHO entran |
-| Sin la corrección de 0,5 | `prr_ror.py:148-154` | B0 y C0 (casilla a cero) y todos los valores |
-| d corregida (d real + 0,5) | `prr_ror.py:152-154`, fallo conocido con destino 1.4 | Todos los valores de las 14 combinaciones |
-| χ² con N + 0,5 | `prr_ror.py:186-194` | Todos los χ² |
-| χ² con corrección de Yates | `prr_ror.py:186-194` | X+ deja de ser señal, y todos los χ² |
-| N = todos los reportes de `demo_curado` | `prr_ror.py:105` | N pasa de 1030 a 1039 (los 9 reportes sin pares) |
-| Sin `distinct` dentro del reporte (contar filas, no reportes) | `prr_ror.py:87-100` y `countDistinct` en `:114-123` | A de ALFA, por el reporte con `PS` y reacción repetidos |
-| Todos los roles | `prr_ror.py:87` | RHO entra con a = 4 |
-| Sin deduplicar | `src/curacion/curar_demo.py:56-65` | ALFA (vuelven la v9, la v1 con ZETA y la v1 de ES) y N |
-| `caseversion` como texto | `curar_demo.py:57` y `:62` | ALFA: queda la v9 y no la v10 |
-| Sin alinear con DEMO | `curar_drug.py:71` y `curar_reac.py:63` | THETA entra con a = 3, y N |
-| Sin quitar paréntesis | `curar_drug.py:104` | ALFA pierde dos casos, y los vacíos de SIGMA dejan de descartarse |
-| PT sin minúsculas | `curar_reac.py:75` | ALFA se parte en varias reacciones |
-| `trimestres_recodificados` vacío | `curar_geografia.py:90-94` | `geo_analizable` de los reportes de 2025q3 (solo plata) |
+<!-- referencia:mutaciones:inicio -->
+| Id | Argumento de `calcular` | Modela (fichero y regla) | Cifra que mueve: antes → después |
+| --- | --- | --- | --- |
+| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/prr_ror.py:201` | P+ (LAMBDA) `es_senal`: sí → no; señales 7 → 6 |
+| `prr-` | `prr_min` = 2 · 0,995 | `prr_ror.py:201` | P− (MU) `es_senal`: no → sí; señales 7 → 8 |
+| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `prr_ror.py:203` | X+ (NU) `es_senal`: sí → no |
+| `chi2-` | `chi2_min` = 4 · 0,995 | `prr_ror.py:203` | X− (XI) `es_senal`: no → sí |
+| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `prr_ror.py:205-206` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 8 → 7 |
+| `ic-` | `ror_ic_inf_umbral` = 0,995 | `prr_ror.py:205-206` | I− (PI) `ror_significativo`: no → sí; 8 → 9 |
+| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `prr_ror.py:138` y `:202` | Combinaciones 14 → 9 (salen S2, S4, S5, X+ y X−) |
+| `casos_min-1` | `casos_min` = 2 | `prr_ror.py:138` y `:202` | Combinaciones 14 → 16 (entran S7 y RHO, las dos señal) |
+| `sin_correccion` | `correccion` = 0 | +0,5 en `prr_ror.py:148-154` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 7 → 9 y todos los valores |
+| `d_corregida` | `d_corregida` = verdadero | d en `prr_ror.py:152-154`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 14 combinaciones |
+| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `prr_ror.py:186-194` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 14 χ² |
+| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `prr_ror.py:186-194` | X+ (NU) `es_senal`: sí → no (también S5); señales 7 → 5 y todos los χ² |
+| `n_demo_curado` | `n_base` = `"demo"` | N en `prr_ror.py:105` | N: 1030 → 1039 (los 9 reportes sin pares) |
+| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `prr_ror.py:87-100`, y `countDistinct` en `:114-123`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 10,5 → 13,5, por el reporte con `PS` y reacción repetidos |
+| `todos_los_roles` | `roles` = todos | Solo `PS` en `prr_ror.py:87` | RHO entra con a = 4,5 (4 reales); combinaciones 14 → 15 |
+| `sin_deduplicar` | `deduplicar` = falso | `src/curacion/curar_demo.py:56-65` | N: 1030 → 1033 (vuelven la v9, la v1 con ZETA y la v1 de ES), y a, b y c de ALFA |
+| `caseversion_texto` | `caseversion_texto` = verdadero | `curar_demo.py:57` y `:62` | a de S1 (ALFA): 10,5 → 9,5 (queda la v9 y no la v10) |
+| `sin_alinear` | `alinear` = falso | `src/curacion/curar_drug.py:71` y `src/curacion/curar_reac.py:63` | THETA entra con a = 3,5 (3 reales, con la huérfana); N 1030 → 1034 |
+| `sin_parentesis` | `quitar_parentesis` = falso | `curar_drug.py:104` | a de S1 (ALFA): 10,5 → 8,5; N 1030 → 1032 («(50 MG)» y «(10 MG).» dejan de descartarse) |
+| `pt_sin_minusculas` | `pt_minusculas` = falso | `curar_reac.py:75` | Las 14 reacciones pasan a mayúsculas y ALFA se parte: `farmaco alfa` con `REACCION ALFA` tiene a = 8,5 |
+| `trimestres_recodificados_vacio` | `trimestres_recodificados` = `[]` | `curar_geografia.py:90-94` | `geo_analizable` verdadero: 517 → 1039 (solo plata) |
+<!-- referencia:mutaciones:fin -->

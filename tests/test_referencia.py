@@ -3,7 +3,9 @@ Prueba de referencia (0.5), parte rápida: la muestra sintética de
 tests/referencia/muestra es la que da su generador, es solo ASCII con nombres
 inventados y no repite (caseid, caseversion) en DEMO entre trimestres; y
 tests/referencia/esperado.json es el que da calcular_esperado.py, con los umbrales
-de config.toml y cada fallo fijado enlazado a su fila de docs/criterio.md. Sin Spark.
+de config.toml y cada fallo fijado enlazado a su fila de docs/criterio.md; el
+cálculo independiente en pandas da lo mismo y cada mutación declarada en el LEEME
+mueve al menos una cifra de la muestra. Sin Spark.
 
 Los datos son sintéticos; una señal de la muestra no significa nada clínico y
 una señal no es causalidad.
@@ -26,6 +28,7 @@ from src import config
 RAIZ = Path(__file__).resolve().parent.parent
 GENERADOR = RAIZ / "tests" / "referencia" / "generar_muestra.py"
 CALCULO = RAIZ / "tests" / "referencia" / "calcular_esperado.py"
+INDEPENDIENTE = RAIZ / "tests" / "referencia" / "calculo_independiente.py"
 ESPERADO = RAIZ / "tests" / "referencia" / "esperado.json"
 CRITERIO = RAIZ / "docs" / "criterio.md"
 
@@ -40,6 +43,7 @@ def _cargar(nombre, ruta):
 
 gen = _cargar("generar_muestra", GENERADOR)
 esp = _cargar("calcular_esperado", CALCULO)
+ind = _cargar("calculo_independiente", INDEPENDIENTE)
 MUESTRA = Path(config.REFERENCIA_MUESTRA)
 
 
@@ -217,3 +221,108 @@ def test_interruptor_d_corregida():
     assert m["d"] == Fraction(2051, 2)
     a, b, c, d = (m[k] for k in "abcd")
     assert m["chi2"] == 1030 * (a * d - b * c) ** 2 / ((a + b) * (c + d) * (a + c) * (b + d))
+
+
+# --- Cálculo independiente y falsación (paso 4) -----------------------------------
+
+def test_calculo_independiente_da_el_esperado():
+    obtenido = ind.proyectar(ind.calcular(MUESTRA))
+    esperado = ind.proyectar(_esperado())
+    assert esperado["d_corregida"] is False and obtenido["d_corregida"] is False
+    distintas = ind.diferencias(obtenido, esperado, config.REFERENCIA_RTOL)
+    assert not distintas, f"el cálculo en pandas no da las cifras de la muestra del esperado: {distintas[:20]}"
+
+
+# Resolución declarada en el LEEME («Resolución declarada»): ±0,5 % en PRR, χ² e IC.
+RESOLUCION = 0.005
+ALFA, BETA, IOTA = "farmaco alfa | reaccion alfa", "farmaco beta | reaccion beta", "farmaco iota | reaccion iota"
+FILAS = ("oro", "senales_prr_ror", "filas")
+TOTAL = ("oro", "senales_prr_ror")
+
+
+def _par(letra):
+    return f"farmaco {letra} | reaccion {letra}"
+
+
+# (id, reglas, ruta de la cifra que mueve, antes, después). None: la ruta no existe.
+# La tabla «Mutaciones» del LEEME lleva el fichero y la regla que modela cada una.
+MUTACIONES = [
+    ("prr+", {"prr_min": config.SENAL_PRR_MIN * (1 + RESOLUCION)}, FILAS + (_par("lambda"), "es_senal"), True, False),
+    ("prr-", {"prr_min": config.SENAL_PRR_MIN * (1 - RESOLUCION)}, FILAS + (_par("mu"), "es_senal"), False, True),
+    ("chi2+", {"chi2_min": config.SENAL_CHI2_MIN * (1 + RESOLUCION)}, FILAS + (_par("nu"), "es_senal"), True, False),
+    ("chi2-", {"chi2_min": config.SENAL_CHI2_MIN * (1 - RESOLUCION)}, FILAS + (_par("xi"), "es_senal"), False, True),
+    ("ic+", {"ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL * (1 + RESOLUCION)},
+     FILAS + (_par("omicron"), "ror_significativo"), True, False),
+    ("ic-", {"ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL * (1 - RESOLUCION)},
+     FILAS + (_par("pi"), "ror_significativo"), False, True),
+    ("casos_min+1", {"casos_min": config.SENAL_CASOS_MIN + 1}, TOTAL + ("combinaciones",), 14, 9),
+    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 14, 16),
+    ("sin_correccion", {"correccion": 0.0}, FILAS + (IOTA, "ror_significativo"), True, False),
+    ("d_corregida", {"d_corregida": True}, FILAS + (BETA, "d"), 1024.0, 1025.5),
+    ("chi2_n_mas_medio", {"chi2_n_extra": 0.5}, FILAS + (BETA, "chi2"), 502.592989, 502.836960),
+    ("chi2_yates", {"yates": True}, FILAS + (_par("nu"), "es_senal"), True, False),
+    ("n_demo_curado", {"n_base": "demo"}, TOTAL + ("n",), 1030, 1039),
+    ("contar_filas", {"contar": "filas"}, FILAS + (ALFA, "a"), 10.5, 13.5),
+    ("todos_los_roles", {"roles": ("PS", "SS", "C", "I", "UNK")}, FILAS + (_par("rho"), "a"), None, 4.5),
+    ("sin_deduplicar", {"deduplicar": False}, TOTAL + ("n",), 1030, 1033),
+    ("caseversion_texto", {"caseversion_texto": True}, FILAS + (ALFA, "a"), 10.5, 9.5),
+    ("sin_alinear", {"alinear": False}, FILAS + (_par("theta"), "a"), None, 3.5),
+    ("sin_parentesis", {"quitar_parentesis": False}, FILAS + (ALFA, "a"), 10.5, 8.5),
+    ("pt_sin_minusculas", {"pt_minusculas": False}, FILAS + ("farmaco alfa | REACCION ALFA", "a"), None, 8.5),
+    ("trimestres_recodificados_vacio", {"trimestres_recodificados": []},
+     ("plata", "demo_geo", "geo_analizable", "true"), 517, 1039),
+]
+
+
+def _en(arbol, ruta):
+    for clave in ruta:
+        if not isinstance(arbol, dict) or clave not in arbol:
+            return None
+        arbol = arbol[clave]
+    return arbol
+
+
+def _igual(valor, objetivo):
+    if isinstance(objetivo, float) and not isinstance(valor, bool) and isinstance(valor, (int, float)):
+        return math.isclose(valor, objetivo, rel_tol=1e-6)
+    return type(valor) is type(objetivo) and valor == objetivo
+
+
+def test_mutaciones_cubren_el_leeme():
+    texto = (RAIZ / "tests" / "referencia" / "LEEME.md").read_text(encoding="utf-8")
+    bloque = texto.split("<!-- referencia:mutaciones:inicio -->", 1)[1].split("<!-- referencia:mutaciones:fin -->", 1)[0]
+    ids = re.findall(r"^\| `([a-z0-9_+\-]+)` \|", bloque, re.M)
+    assert ids == [m[0] for m in MUTACIONES]
+
+
+@pytest.mark.parametrize("ident,reglas,ruta,antes,despues", MUTACIONES, ids=[m[0] for m in MUTACIONES])
+def test_la_muestra_detecta_cada_cambio(ident, reglas, ruta, antes, despues):
+    esperado = ind.proyectar(_esperado())
+    mutado = ind.proyectar(ind.calcular(MUESTRA, **reglas))
+    # La cifra declarada tiene el valor del esperado y la mutación la mueve.
+    assert _igual(_en(esperado, ruta), antes) if antes is not None else _en(esperado, ruta) is None
+    assert _igual(_en(mutado, ruta), despues), f"{ident}: {'.'.join(ruta)} = {_en(mutado, ruta)}"
+    cifras = [r for r in ind.diferencias(mutado, esperado, config.REFERENCIA_RTOL)
+              if not r.startswith(("umbrales", "d_corregida", "fallos_fijados.d_menos_1.d_corregida"))]
+    assert cifras, f"{ident}: la mutación no mueve ninguna cifra de la muestra"
+
+
+PROHIBIDOS = {"src", "pyspark", "scripts", "generar_muestra", "calcular_esperado", "calculo_independiente",
+              "importlib", "delta", "deltalake"}
+
+
+@pytest.mark.parametrize("ruta", [GENERADOR, CALCULO, INDEPENDIENTE], ids=lambda r: r.name)
+def test_oraculos_no_importan_el_pipeline(ruta):
+    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+    modulos = set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.Import):
+            modulos |= {a.name.split(".")[0] for a in nodo.names}
+        elif isinstance(nodo, ast.ImportFrom):
+            assert nodo.level == 0, f"{ruta.name}: import relativo"
+            modulos.add((nodo.module or "").split(".")[0])
+        elif isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name):
+            assert nodo.func.id not in ("__import__", "exec", "eval"), f"{ruta.name}: {nodo.func.id}"
+    assert not modulos & PROHIBIDOS, modulos & PROHIBIDOS
+    permitidos = set(sys.stdlib_module_names) | ({"pandas", "numpy"} if ruta == INDEPENDIENTE else set())
+    assert modulos <= permitidos, modulos - permitidos
