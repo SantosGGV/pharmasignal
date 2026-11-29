@@ -93,3 +93,29 @@ LANZADOR_FUERA = [
     {"script": str(RAIZ_REPO / f["script"]), "motivo": f["motivo"]}
     for f in _cfg["lanzador"].get("fuera", [])
 ]
+
+
+def _validar_referencia(sec):
+    """Comprueba los tipos de [referencia]; falla con un mensaje claro si no encajan."""
+    esperados = {"muestra": str, "memoria_min_gb": (int, float), "rtol": float}
+    for clave, tipo in esperados.items():
+        if clave not in sec:
+            raise KeyError(f"config.toml: falta «{clave}» en [referencia]")
+        if isinstance(sec[clave], bool) or not isinstance(sec[clave], tipo):
+            raise TypeError(f"config.toml: «{clave}» de [referencia] tiene un tipo no válido")
+    for f in sec.get("fuera", []):
+        if not isinstance(f.get("script"), str) or not isinstance(f.get("motivo"), str):
+            raise TypeError("config.toml: cada [[referencia.fuera]] necesita «script» y «motivo» de texto")
+
+
+_validar_referencia(_cfg["referencia"])
+
+# Prueba de referencia (0.5). La muestra va resuelta contra la raíz del repo, no
+# contra BASE: es parte del código y no se mueve con PHARMASIGNAL_BASE.
+REFERENCIA_MUESTRA = str(RAIZ_REPO / _cfg["referencia"]["muestra"])
+REFERENCIA_MEMORIA_MIN_GB = _cfg["referencia"]["memoria_min_gb"]
+REFERENCIA_RTOL = _cfg["referencia"]["rtol"]
+REFERENCIA_FUERA = [
+    {"script": str(RAIZ_REPO / f["script"]), "motivo": f["motivo"]}
+    for f in _cfg["referencia"].get("fuera", [])
+]
