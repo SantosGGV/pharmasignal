@@ -1,0 +1,168 @@
+# Prueba de referencia · muestra sintética (tarea 0.5)
+
+**Los datos de esta carpeta son sintéticos.** Fármacos, reacciones, indicaciones y casos son inventados: no hay ningún caso real ni ningún término de MedDRA. Las «señales» de la muestra son artefactos de su diseño y no significan nada clínico. **Una señal es una hipótesis de trabajo, no una prueba de causalidad.**
+
+## Alcance
+
+La prueba comprueba que, sobre una muestra sintética, ingesta, curación y `prr_ror.py` dan las cifras calculadas a mano según este documento. No valida el criterio, no protege las cifras reales y no dice nada de causalidad.
+
+Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `curar_demo.py`, `curar_drug.py`, `curar_reac.py`, `curar_outc.py`, `curar_indi.py`, `curar_ther.py`, `curar_rpsr.py` y `curar_geografia.py`, en ese orden; y `prr_ror.py`. Lo que queda fuera y su motivo está en `[[referencia.fuera]]` de `config.toml`.
+
+### Lo que no cubre
+
+1. **Scripts fuera del alcance:** `validar_curacion.py`; `analisis_geografico.py` (con el umbral de a ≥ 5 en España, la falta de ROR, el N distinto y la divergencia); `analisis_temporal.py`, `familias.py` y los dos `analisis_explorador*.py`; `validar_senales.py`; `traducir_terminos.py` y `trad_terminos`; los listados de consola, entre ellos el filtro de triviales con `a + b ≥ 200` sobre valores corregidos; la interfaz, con el respaldo de 20 casos y `consultas_explorador.py`.
+2. **Copias de la fórmula:** `medir_escalabilidad.py` tiene la suya. Si la 1.4 corrige `prr_ror.py` y olvida esa copia, esta prueba no lo verá.
+3. **Escala:** particiones, *broadcast*, memoria, rendimiento y el orden no determinista que solo aparece con muchos datos.
+4. **Datos reales:** el empate de `caseversion` (la muestra garantiza que no lo tiene; 1.0), los casos eliminados de `Deleted` (1.0), los duplicados entre `caseid` distintos (1.7 y 1.8), los caracteres no ASCII, las comillas y las barras invertidas dentro de un campo, los tabuladores y otros espacios que no son el espacio ASCII (la muestra solo usa el espacio), los sinónimos y marcas de un mismo fármaco (1.1), las versiones de MedDRA y los trimestres de 2026. Tampoco valores no numéricos en `age`, `caseversion` o `primaryid`.
+5. **Cambios menores que la resolución declarada** de cada umbral (abajo) y el cambio de ≥ por > en PRR, χ² y ROR: un PRR exactamente igual a 2 es imposible con esta corrección, y en χ² y en el IC la igualdad exacta no se puede fijar en coma flotante. El operador solo se prueba en a ≥ 3.
+6. **La validez del método:** sensibilidad y especificidad frente a una referencia (1.9 y 1.10) y los sesgos de notificación (infranotificación, notoriedad, enmascaramiento, sesgo por indicación, notificación estimulada y el subconjunto filtrado de España), que una prueba de software con datos sintéticos no puede medir.
+7. **Las cifras reales** (868.093 combinaciones, 460.897 señales según el criterio PRR, 459.213 confirmadas y N): las protegen `git diff main`, las versiones Delta y `scripts/comparar_tablas.py`, no esta prueba.
+
+## Ficheros
+
+- `generar_muestra.py`: genera la muestra con la biblioteca estándar, de forma determinista y sin leer `data/raw`. Antes de escribir comprueba el diseño (abajo) con aritmética exacta y falla si no se cumple. Se ejecuta con `python tests/referencia/generar_muestra.py`.
+- `muestra/faers_ascii_2025q{2,3}/ASCII/{DEMO,DRUG,REAC,OUTC,INDI,THER,RPSR}25Q{2,3}.txt`: la muestra. Ningún fichero pasa de 1024 KB.
+- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados y (`caseid`, `caseversion`) no se repite en DEMO entre trimestres.
+
+## Formato
+
+- Cabeceras copiadas una vez con `head -n 1` de `data/raw/faers_ascii_2025q2` y `2025q3`, en solo lectura. Son iguales en los dos trimestres.
+- Separador `$`, sin `$` al final de la línea (el último campo puede ir vacío). Fin de línea CRLF en DRUG y LF en las otras seis tablas, como en los ficheros reales de esos dos trimestres. Sin BOM y con salto de línea al final.
+- `primaryid` = `caseid` + `caseversion`, con `caseid` de 8 cifras que empieza por 9.
+- Contenido solo ASCII imprimible: fármacos «FARMACO …», reacciones «REACCION …», indicaciones «INDICACION …». Los códigos de OUTC, RPSR, rol, sexo, unidad de edad y país son los códigos de FAERS.
+
+## Especificación de plata
+
+Una línea por regla, con su origen en el commit `d8f2a9d`. Las de ingesta describen lo que hace Spark con las opciones de `ingesta_faers.py` y sus valores por defecto. «Recortar» es quitar espacios de los extremos; «nulo» es un campo vacío en el ASCII.
+
+| Id | Regla | Origen |
+| --- | --- | --- |
+| I1 | Se leen los ficheros `faers_ascii_*/ASCII/<TABLA>*.txt`, ordenados por nombre | `src/ingesta/ingesta_faers.py:53-61`, `:69-71` |
+| I2 | Cabecera en la primera línea y separador `$`. Todo se lee como texto, sin inferir tipos. Un campo vacío es nulo; uno de solo espacios se queda tal cual (no es nulo). LF y CRLF valen como fin de línea | `src/ingesta/ingesta_faers.py:90-93` |
+| I3 | `trimestre` es el nombre de la carpeta sin `faers_ascii_` (`2025q2`, `2025q3`) | `src/ingesta/ingesta_faers.py:87`, `:96` |
+| I4 | Los trimestres se unen por nombre de columna | `src/ingesta/ingesta_faers.py:105-107` |
+| D1 | Deduplicación: una fila por `caseid`, la de mayor `caseversion` leída como entero (10 > 9). El desempate por `primaryid` no se ejercita | `src/curacion/curar_demo.py:56-65` |
+| D2 | Edad por `age_cod`, comparado tal cual (sin pasar a mayúsculas ni recortar): `YR` → `age`; `DEC` → `age` · 10; `MON` → `age` / 12; `WK` → `age` / 52; `DY` → `age` / 365; cualquier otro (`HR`, `yr`, ` YR`, vacío) → nulo | `src/curacion/curar_demo.py:70-78` |
+| D3 | `age_years` fuera de [0, 120] → nulo; 0 y 120 se conservan | `src/curacion/curar_demo.py:95-101` |
+| D4 | `reporter_country` y `occr_country` pasan a mayúsculas y se recortan. Un nulo sigue nulo; uno de solo espacios queda como texto vacío, no nulo | `src/curacion/curar_demo.py:108-109` |
+| D5 | `sex`: recortado y en mayúsculas, `M`, `MALE` o `1` → `M`; `F`, `FEMALE` o `2` → `F`; cualquier otro o nulo → nulo | `src/curacion/curar_demo.py:110-114` |
+| D6 | `fda_dt_parsed`: `fda_dt` como fecha `yyyyMMdd`; si no lo es, nulo | `src/curacion/curar_demo.py:122-123` |
+| D7 | `event_dt_parsed`: se corta `event_dt` desde la primera coma y se lee como `yyyyMMdd`; una fecha parcial (`202503`) o un nulo da nulo | `src/curacion/curar_demo.py:124-125` |
+| A1 | Alineación: DRUG, REAC, OUTC, INDI, THER y RPSR conservan solo las filas cuyo `primaryid` está en `demo_curado` (quedan fuera las versiones antiguas y las huérfanas) | `curar_drug.py:65-71`, `curar_reac.py:59-63`, `curar_outc.py:44-48`, `curar_indi.py:50-54`, `curar_ther.py:53-57`, `curar_rpsr.py:43-47` (en `src/curacion/`) |
+| R1 | `rol`: `role_cod` recortado y en mayúsculas; `PS`, `SS`, `C` o `I` se conservan; cualquier otro, nulo incluido, → `UNK`. Se guardan todos los roles | `src/curacion/curar_drug.py:82-89` |
+| R2 | `drugname_norm`, paso 1: se quita cada paréntesis cerrado con su contenido y los espacios que lo preceden (`\s*\(.*?\)`, el más corto, en todo el nombre). Un paréntesis sin cerrar se queda | `src/curacion/curar_drug.py:104` |
+| R3 | Paso 2: minúsculas | `src/curacion/curar_drug.py:103` |
+| R4 | Paso 3: se recorta | `src/curacion/curar_drug.py:103` |
+| R5 | Paso 4: se quitan los `.`, `,` y `;` del final (`[.,;]+$`). Los guiones no se quitan | `src/curacion/curar_drug.py:106` |
+| R6 | Paso 5: cada tramo de espacios pasa a un solo espacio (`\s+` → ` `). No se vuelve a recortar: «FARMACO ALFA .» acaba en `farmaco alfa ` con un espacio final | `src/curacion/curar_drug.py:109-110` |
+| R7 | Se descartan las filas con `drugname_norm` nulo o vacío («(50 MG)», «.», «(10 MG).», solo espacios o nulo) | `src/curacion/curar_drug.py:118-120` |
+| P1 | `pt_norm`: cada tramo de espacios pasa a uno, minúsculas y se recorta. Se descartan las filas con `pt_norm` nulo o vacío | `src/curacion/curar_reac.py:73-78`, `:85-87` |
+| O1 | `outc_cod_norm`: recortado y en mayúsculas; se descartan nulo y vacío | `src/curacion/curar_outc.py:54-56`, `:63-65` |
+| N1 | `indi_pt_norm`: espacios colapsados, minúsculas y recortado; se descartan nulo y vacío | `src/curacion/curar_indi.py:60-65`, `:72-74` |
+| T1 | `start_dt_parsed` y `end_dt_parsed` como `yyyyMMdd`; `duracion_dias` = fin − inicio en días, nula fuera de [0, 7300]; no se descarta ninguna fila | `src/curacion/curar_ther.py:65-75`, `:81-87` |
+| S1 | `rpsr_cod_norm`: recortado y en mayúsculas; se descartan nulo y vacío | `src/curacion/curar_rpsr.py:53-55`, `:62-64` |
+| G1 | `nivel_geografico`, sobre `reporter_country` ya normalizado: `EU` → `SUPRANACIONAL`; `COUNTRY NOT SPECIFIED` o `A1` → `NO_ESPECIFICADO`; nulo → `NO_ESPECIFICADO`; cualquier otro, también el texto vacío y `NA` (Namibia), → `NACIONAL` | `src/curacion/curar_geografia.py:68`, `:71`, `:78-86` |
+| G2 | `geo_analizable`: falso si `trimestre` está en `geografia.trimestres_recodificados` (`2025q3`); verdadero en los demás | `src/curacion/curar_geografia.py:65`, `:90-94` |
+
+## Oro
+
+Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.4).
+
+En la tabla de diseño, A, B y C son las casillas reales (antes de corregir): A, los reportes con el fármaco como `PS` y la reacción; B, los del fármaco sin la reacción; C, los de la reacción sin el fármaco; y D = N − A − B − C, todos sobre los reportes que forman al menos un par.
+
+## Diseño
+
+**N = 1030** reportes con al menos un par. Lo que no es un caso del diseño son reportes de relleno: cada uno tiene un fármaco y una reacción propios (a = 1) y, si hace falta, lleva además la reacción de una combinación para darle su C. El generador comprueba que las únicas combinaciones con a ≥ 3 son las de esta tabla.
+
+Margen: cada combinación está a más del 5 % de cada umbral, salvo el miembro de un par en el umbral de su par, que está a entre 1e-6 y el 0,5 %. Así, mover un umbral en su resolución cambia solo un miembro de su par.
+
+<!-- referencia:diseno:inicio -->
+| Caso | Fármaco y reacción | Qué aísla | A | B | C | D | `es_senal` | `ror_significativo` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S1 | ALFA | Señal clara; lleva los casos de curación | 10 | 4 | 4 | 1012 | sí | sí |
+| S2 | BETA | a = 3 justo, señal por PRR y χ² | 3 | 1 | 1 | 1025 | sí | sí |
+| S3 | GAMMA | PRR < 2 con a ≥ 3 | 4 | 6 | 300 | 720 | no | no |
+| S4 | DELTA | PRR ≥ 2 y χ² < 4 | 3 | 1 | 319 | 707 | no | no |
+| S5 | EPSILON | `es_senal` sin `ror_significativo` | 3 | 1 | 283 | 743 | sí | no |
+| S6 | ETA | `ror_significativo` sin `es_senal` | 24 | 6 | 550 | 450 | no | sí |
+| S7 | THETA | a = 2: fuera de la tabla; con a ≥ 2 sería señal por PRR y χ² | 2 | 1 | 1 | 1026 | fuera | fuera (su IC supera 1) |
+| B0 | IOTA | b real = 0 | 4 | 0 | 3 | 1023 | sí | sí |
+| C0 | KAPPA | c real = 0 | 4 | 3 | 0 | 1023 | sí | sí |
+| P+ | LAMBDA | PRR justo por encima de 2 | 13 | 1 | 456 | 560 | sí | sí |
+| P− | MU | PRR justo por debajo de 2 | 13 | 1 | 457 | 559 | no | sí |
+| X+ | NU | χ² justo por encima de 4 | 3 | 1 | 298 | 728 | sí | no |
+| X− | XI | χ² justo por debajo de 4 | 3 | 1 | 299 | 727 | no | no |
+| I+ | OMICRON | IC inferior justo por encima de 1 | 11 | 2 | 546 | 471 | no | sí |
+| I− | PI | IC inferior justo por debajo de 1 | 11 | 2 | 547 | 470 | no | no |
+| Testigo | RHO | Solo `PS`: con todos los roles, a = 4 | 2 | 0 | 2 | 1026 | fuera | fuera |
+
+En cada par cambian solo C (en una unidad) y la columna que decide su umbral: `es_senal` en PRR y χ², `ror_significativo` en el IC. La otra columna es igual en los dos miembros. En el código del generador los pares se escriben `P-`, `X-` e `I-`.
+
+En ALFA, C = 4 son los tres reportes de «FARMACO ALFA .», «FARMACO ALFA-» y «FARMACO ALFA (50 MG» y uno de relleno. Ningún otro par fármaco-reacción pasa de a = 2.
+<!-- referencia:diseno:fin -->
+
+### Casos de curación
+
+Todos están dentro de las combinaciones de arriba o fuera de N, y cada uno mueve una cifra si su regla cambia.
+
+| Caso | Regla | Dónde | Efecto según la especificación |
+| --- | --- | --- | --- |
+| Variantes «FARMACO ALFA (50 MG).», «farmaco  alfa», «  Farmaco Alfa  », «FARMACO ALFA;», «FARMACO ALFA,», «FARMACO ALFA (COMPRIMIDOS) (10 MG)» | R2–R6 | A de ALFA | Todas dan `farmaco alfa` |
+| «FARMACO ALFA .», «FARMACO ALFA-» y «FARMACO ALFA (50 MG» | R6, R5 y R2 | C de ALFA | Dan `farmaco alfa `, `farmaco alfa-` y `farmaco alfa (50 mg`: tres fármacos distintos de `farmaco alfa`, con a = 1 |
+| Rol « ps » | R1 | A de ALFA | Cuenta como `PS` |
+| `PS` y reacción repetidos en un reporte | pares distintos | A de ALFA | El reporte cuenta una vez |
+| «reaccion  alfa», «  Reaccion Alfa  », «REACCION  ALFA» | P1 | A de ALFA | Dan `reaccion alfa` |
+| `caseversion` 9 en 2025q2 (con otra reacción) y 10 en 2025q3 | D1 | A de ALFA | Queda la 10; ordenada como texto, quedaría la 9 |
+| v1 en 2025q2 con `PS` «FARMACO ZETA» y v2 en 2025q3 con «FARMACO ALFA» | D1, A1 | A de ALFA | La v1 sale; `farmaco zeta` no aparece en `drug_curado` |
+| ES v1 en 2025q2 → EU v2 en 2025q3 | D1, G1, G2 | A de ALFA | Queda la v2: `SUPRANACIONAL`, `geo_analizable` falso |
+| Huérfanas: un par «FARMACO THETA» / «REACCION THETA» sin DEMO y una fila sin DEMO en OUTC, INDI, THER y RPSR | A1 | THETA y plata | Salen; sin alinear, THETA llegaría a a = 3 |
+| «FARMACO RHO» `PS` en 2 reportes con «REACCION RHO», `SS` en 1 y `C` en otro, con la misma reacción | R1 y solo `PS` | testigo | a = 2, fuera de la tabla; con todos los roles serían 4 |
+| «FARMACO CHI» con rol `I`, «FARMACO PSI» con rol `X` y vacío; «FARMACO ACOMPANANTE» `SS` y «FARMACO CONCOMITANTE» `C` | R1 | relleno y A de ALFA | `I`, `UNK`, `UNK`, `SS` y `C`: ninguno entra en los pares |
+| «(50 MG)», «.», «(10 MG).», solo espacios y vacío como `PS`, cada uno con «REACCION SIGMA» | R7 | fuera de N | Se descartan; los 5 reportes no forman pares |
+| `PS` «FARMACO TAU» sin reacciones; «REACCION UPSILON» solo con `SS`; `PS` «FARMACO PHI» con PT vacía y de solo espacios; un reporte sin DRUG ni REAC | pares | fuera de N | Ninguno entra en N |
+| Edad en `YR`, `DEC`, `MON`, `WK` y `DY`; 0, 120, 121, −1, 130 y 13 `DEC`; `HR`, `yr`, ` YR` y sin unidad | D2, D3 | DEMO | Según D2 y D3 |
+| Sexo `M`, `F`, `MALE`, `FEMALE`, `1`, `2`, ` m `, `f`, `UNK` y vacío | D5 | DEMO | Según D5 |
+| País `US`, ` us `, `ES`, ` es ` (solo 2025q2), `FR`, `DE`, `JP`, `GB`, `CA`, `COUNTRY NOT SPECIFIED`, vacío, solo espacios, `A1`, `a1`, `NA` y `EU` | D4, G1 | DEMO | Según D4 y G1 |
+| `event_dt` completa, con coma, parcial y vacía | D7 | DEMO | Según D7 |
+| OUTC, RPSR e INDI con mayúsculas, espacios y vacíos; THER con duraciones de 10, 0, negativa, 7300, 7301 y 9132 días, inicio parcial, fechas vacías y fin vacío | O1, S1, N1, T1 | plata | Según su regla |
+
+## Resolución declarada
+
+<!-- referencia:resolucion:inicio -->
+El generador calcula los valores exactos (`Fraction` en PRR y χ², `Decimal` a 50 cifras en el IC); aquí van redondeados.
+
+| Umbral | Por encima | Por debajo | Resolución declarada |
+| --- | --- | --- | --- |
+| PRR ≥ 2 | P+ (LAMBDA): 2,002081051 (+0,1041 %) | P− (MU): 1,997704918 (−0,1148 %) | 0,5 % |
+| χ² ≥ 4 | X+ (NU): 4,014101594 (+0,3525 %) | X− (XI): 3,987268528 (−0,3183 %) | 0,5 % |
+| Límite inferior del IC95 del ROR > 1 | I+ (OMICRON): 1,001977629 (+0,1978 %) | I− (PI): 0,998017892 (−0,1982 %) | 0,5 % |
+
+- Subir un umbral un 0,5 % (PRR 2,01; χ² 4,02; IC 1,005) cambia el miembro de arriba de su par, y bajarlo un 0,5 % (1,99; 3,98; 0,995) cambia el de abajo. Ninguna otra combinación cambia, porque todas están a más del 5 % de cada umbral.
+- Un cambio menor que la distancia del miembro de su par no se detecta: por encima, menos del 0,10 % en PRR, del 0,35 % en χ² y del 0,20 % en el IC; por debajo, menos del 0,11 %, del 0,32 % y del 0,20 %.
+- Las mutaciones PRR ±, χ² ± y ROR ± del paso 4 usan ±0,5 %.
+- `casos_min` se prueba con S2 (a = 3), S7 (a = 2) y el testigo RHO (a = 2): con 4 salen S2, S4, S5, X+ y X−; con 2 entran S7 y RHO como señales.
+<!-- referencia:resolucion:fin -->
+
+## Mutaciones previstas (paso 4)
+
+Cada mutación modela una regla del pipeline, y la muestra está diseñada para que mueva al menos una cifra. Las comprueba `calculo_independiente.py` en el paso 4; aquí queda lo que modela cada una y qué caso la detecta.
+
+| Mutación | Modela | Caso que la detecta |
+| --- | --- | --- |
+| PRR ± 0,5 % | `senal.prr_min` en `src/analisis/prr_ror.py:201` | P+ deja de ser señal / P− pasa a serlo |
+| χ² ± 0,5 % | `senal.chi2_min` en `prr_ror.py:203` | X+ / X− |
+| IC ± 0,5 % | `senal.ror_ic_inf_umbral` en `prr_ror.py:205-206` | I+ / I− |
+| `casos_min` ± 1 | `prr_ror.py:138` y `:202` | S2 y los a = 3 salen / S7 y RHO entran |
+| Sin la corrección de 0,5 | `prr_ror.py:148-154` | B0 y C0 (casilla a cero) y todos los valores |
+| d corregida (d real + 0,5) | `prr_ror.py:152-154`, fallo conocido con destino 1.4 | Todos los valores de las 14 combinaciones |
+| χ² con N + 0,5 | `prr_ror.py:186-194` | Todos los χ² |
+| χ² con corrección de Yates | `prr_ror.py:186-194` | X+ deja de ser señal, y todos los χ² |
+| N = todos los reportes de `demo_curado` | `prr_ror.py:105` | N pasa de 1030 a 1039 (los 9 reportes sin pares) |
+| Sin `distinct` dentro del reporte (contar filas, no reportes) | `prr_ror.py:87-100` y `countDistinct` en `:114-123` | A de ALFA, por el reporte con `PS` y reacción repetidos |
+| Todos los roles | `prr_ror.py:87` | RHO entra con a = 4 |
+| Sin deduplicar | `src/curacion/curar_demo.py:56-65` | ALFA (vuelven la v9, la v1 con ZETA y la v1 de ES) y N |
+| `caseversion` como texto | `curar_demo.py:57` y `:62` | ALFA: queda la v9 y no la v10 |
+| Sin alinear con DEMO | `curar_drug.py:71` y `curar_reac.py:63` | THETA entra con a = 3, y N |
+| Sin quitar paréntesis | `curar_drug.py:104` | ALFA pierde dos casos, y los vacíos de SIGMA dejan de descartarse |
+| PT sin minúsculas | `curar_reac.py:75` | ALFA se parte en varias reacciones |
+| `trimestres_recodificados` vacío | `curar_geografia.py:90-94` | `geo_analizable` de los reportes de 2025q3 (solo plata) |
