@@ -45,6 +45,7 @@ Otros umbrales no están en `config.toml`:
 - **Ventana:** `ingesta_faers.py` lee todas las carpetas `data/raw/faers_ascii_*`, hoy 24 trimestres, de 2020q1 a 2025q4. No hay clave de configuración. `analisis_temporal.py` y `medir_escalabilidad.py` llevan su propia lista de esos 24 trimestres. El trimestre es el de publicación de la FDA, no la fecha del evento.
 - **Deduplicación:** `curar_demo.py` deja una fila por `caseid`, la de mayor `caseversion`. Las demás tablas se alinean por `primaryid` con `demo_curado`. De 10.355.898 filas de DEMO en bruto quedan 8.785.483 casos.
 - **Sospechoso primario:** `curar_drug.py` conserva todos los roles en la columna `rol` (`PS`, `SS`, `C`, `I` y `UNK`), pero los análisis usan solo `PS`.
+- **Normalización de la curación:** la de nombres de fármaco, país y edad se especifica en `tests/referencia/LEEME.md`. Los comportamientos que aún no están corregidos figuran en «Fallos conocidos».
 
 ## Tabla 2x2 y corrección
 
@@ -112,3 +113,7 @@ No se corrigen todavía. Cada uno tiene su destino.
 | La interfaz muestra PRR sin ROR: la regla anterior decía «siempre juntos» y el código nunca la cumplió | Panel de señales en pantalla, Inicio, familias y constructor | Con la 1.6 en España (fila anterior) y con la 3.9 en la interfaz |
 | Trimestres futuros: lo que no esté en `trimestres_recodificados` cuenta como analizable | Hoy ninguno; 2026Q1 y 2026Q2 entrarían sin aviso al cargarse en la 3.1 | Con la 0.6 |
 | N distinto: en España cuenta todos los reportes y en `prr_ror.py` solo los que forman pares | 75.609 frente a 75.503 reportes españoles; con 75.503 salen 6.987 señales en vez de 6.991 (4 menos) | Con la 1.6 |
+| `drugname_norm` puede acabar en espacio: «FARMACO X .» da «farmaco x » porque no se recorta tras quitar la puntuación final (`curar_drug.py`:100-111) | Sin medir | Fase 1, con la 1.1 (RxNorm) |
+| La puntuación final que se quita es solo `[.,;]+$` (`curar_drug.py`:106): un guion final se conserva («FARMACO X-» es otro fármaco), aunque el docstring (`curar_drug.py`:22) dice que se quitan guiones. Los paréntesis cerrados se quitan en cualquier punto del nombre; uno sin cerrar se queda | Sin medir | Fase 1, con la 1.1 (RxNorm) |
+| Un `reporter_country` de solo espacios queda como `""` y acaba en nivel `NACIONAL`, no en `NO_ESPECIFICADO` (`curar_demo.py`:108; `curar_geografia.py`:78-86) | Sin medir | Fase 1, con la 1.12 |
+| `age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula (`curar_demo.py`:72-77) | Sin medir | Con la 0.6 (controles por trimestre) |
