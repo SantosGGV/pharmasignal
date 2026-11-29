@@ -22,7 +22,8 @@ Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `cur
 
 - `generar_muestra.py`: genera la muestra con la biblioteca estándar, de forma determinista y sin leer `data/raw`. Antes de escribir comprueba el diseño (abajo) con aritmética exacta y falla si no se cumple. Se ejecuta con `python tests/referencia/generar_muestra.py`.
 - `muestra/faers_ascii_2025q{2,3}/ASCII/{DEMO,DRUG,REAC,OUTC,INDI,THER,RPSR}25Q{2,3}.txt`: la muestra. Ningún fichero pasa de 1024 KB.
-- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados y (`caseid`, `caseversion`) no se repite en DEMO entre trimestres.
+- `.gitattributes`: `muestra/** -text`, para que git no pase el CRLF de DRUG a LF (el `.gitattributes` de la raíz normaliza todo a LF).
+- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados, (`caseid`, `caseversion`) no se repite en DEMO entre trimestres, git no normaliza sus fines de línea y el generador solo importa la biblioteca estándar.
 
 ## Formato
 

@@ -1,0 +1,3 @@
+# La muestra reproduce los fines de línea de los ficheros de FAERS (CRLF en DRUG y
+# LF en las demás tablas): git no los normaliza.
+muestra/** -text

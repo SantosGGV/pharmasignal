@@ -10,6 +10,7 @@ una señal no es causalidad.
 import ast
 import importlib.util
 import re
+import subprocess  # nosec B404: solo git check-attr, sin shell
 import sys
 from pathlib import Path
 
@@ -87,6 +88,15 @@ def test_caseid_caseversion_unico_en_demo():
     for f in filas:
         assert f["primaryid"] == f["caseid"] + f["caseversion"]
     assert len({f["primaryid"] for f in filas}) == len(filas)
+
+
+def test_git_no_normaliza_los_fines_de_linea_de_la_muestra():
+    # Con la normalización del .gitattributes de la raíz, un clon limpio tendría
+    # DRUG en LF y ya no sería la muestra del generador.
+    rutas = [str(MUESTRA / r) for r in gen.generar()]
+    salida = subprocess.run(["git", "check-attr", "text", "--", *rutas], cwd=RAIZ,
+                            capture_output=True, text=True, check=True).stdout
+    assert salida.count(": text: unset") == len(rutas), salida
 
 
 def test_generador_solo_biblioteca_estandar():
