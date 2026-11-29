@@ -1,6 +1,6 @@
 # Prueba de referencia · muestra sintética (tarea 0.5)
 
-**Los datos de esta carpeta son sintéticos.** Fármacos, reacciones, indicaciones y casos son inventados: no hay ningún caso real ni ningún término de MedDRA. Las «señales» de la muestra son artefactos de su diseño y no significan nada clínico. **Una señal es una hipótesis de trabajo, no una prueba de causalidad.**
+**Los datos de esta carpeta son sintéticos.** Fármacos, reacciones, indicaciones y casos son inventados: no hay ningún caso real ni ningún término de MedDRA. Solo las cabeceras vienen de la FDA: son los nombres de campo de sus extractos públicos de FAERS. El resto es inventado. Las «señales» de la muestra son artefactos de su diseño y no significan nada clínico. **Una señal es una hipótesis de trabajo, no una prueba de causalidad.**
 
 ## Alcance
 
@@ -22,8 +22,10 @@ Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `cur
 
 - `generar_muestra.py`: genera la muestra con la biblioteca estándar, de forma determinista y sin leer `data/raw`. Antes de escribir comprueba el diseño (abajo) con aritmética exacta y falla si no se cumple. Se ejecuta con `python tests/referencia/generar_muestra.py`.
 - `muestra/faers_ascii_2025q{2,3}/ASCII/{DEMO,DRUG,REAC,OUTC,INDI,THER,RPSR}25Q{2,3}.txt`: la muestra. Ningún fichero pasa de 1024 KB.
+- `calcular_esperado.py`: calcula `esperado.json` con la biblioteca estándar, sin importar `src/`, `pyspark`, `scripts/` ni el generador. Lee la muestra partiendo por `$`, aplica la especificación de plata de este documento y la fórmula de `docs/criterio.md` con los umbrales de su tabla `criterio:valores`. `Fraction` en conteos, PRR, ROR y χ² y `Decimal` a 50 cifras en el IC; pasa a float solo al escribir. Antes de devolver nada contrasta N y cada fila con la tabla de diseño de abajo. Se ejecuta con `python tests/referencia/calcular_esperado.py`; con `--d-corregida` imprime el resultado con d real + 0,5 y no escribe.
+- `esperado.json`: umbrales de `[senal]` y `trimestres_recodificados`; filas de bronce; agregados de plata (filas, `primaryid` distintos, roles, `drugname_norm`, `pt_norm`, sexo, edad, países, `nivel_geografico`, `geo_analizable` y las tablas de desenlace, indicación, terapia y fuente); oro con N, combinaciones, señales según el criterio PRR, ROR significativos, los dos a la vez y cada fila; el interruptor `d_corregida` (falso) y `fallos_fijados`: cada fallo conocido de `docs/criterio.md` que el esperado reproduce, con su regla, el inicio literal de su fila en «Fallos conocidos», su tarea destino y lo que deja en la muestra.
 - `.gitattributes`: `muestra/** -text`, para que git no pase el CRLF de DRUG a LF (el `.gitattributes` de la raíz normaliza todo a LF).
-- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados, (`caseid`, `caseversion`) no se repite en DEMO entre trimestres, git no normaliza sus fines de línea y el generador solo importa la biblioteca estándar.
+- `tests/test_referencia.py`: la muestra coincide byte a byte con el generador, es solo ASCII con nombres inventados, (`caseid`, `caseversion`) no se repite en DEMO entre trimestres, git no normaliza sus fines de línea, el generador y `calcular_esperado.py` solo importan la biblioteca estándar, el esperado se regenera igual y registra los umbrales de `config.toml`, cada fallo fijado tiene su fila en «Fallos conocidos» y las medidas cuadran con valores calculados a mano (a pequeño, b = 0, c = 0 y una tabla muy desequilibrada).
 
 ## Formato
 

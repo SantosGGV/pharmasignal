@@ -1,7 +1,9 @@
 """
 Prueba de referencia (0.5), parte rápida: la muestra sintética de
 tests/referencia/muestra es la que da su generador, es solo ASCII con nombres
-inventados y no repite (caseid, caseversion) en DEMO entre trimestres. Sin Spark.
+inventados y no repite (caseid, caseversion) en DEMO entre trimestres; y
+tests/referencia/esperado.json es el que da calcular_esperado.py, con los umbrales
+de config.toml y cada fallo fijado enlazado a su fila de docs/criterio.md. Sin Spark.
 
 Los datos son sintéticos; una señal de la muestra no significa nada clínico y
 una señal no es causalidad.
@@ -9,25 +11,35 @@ una señal no es causalidad.
 
 import ast
 import importlib.util
+import json
+import math
 import re
 import subprocess  # nosec B404: solo git check-attr, sin shell
 import sys
+from fractions import Fraction
 from pathlib import Path
+
+import pytest
 
 from src import config
 
 RAIZ = Path(__file__).resolve().parent.parent
 GENERADOR = RAIZ / "tests" / "referencia" / "generar_muestra.py"
+CALCULO = RAIZ / "tests" / "referencia" / "calcular_esperado.py"
+ESPERADO = RAIZ / "tests" / "referencia" / "esperado.json"
+CRITERIO = RAIZ / "docs" / "criterio.md"
 
 
-def _cargar_generador():
-    spec = importlib.util.spec_from_file_location("generar_muestra", GENERADOR)
+def _cargar(nombre, ruta):
+    spec = importlib.util.spec_from_file_location(nombre, ruta)
+    assert spec is not None and spec.loader is not None, ruta
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
 
 
-gen = _cargar_generador()
+gen = _cargar("generar_muestra", GENERADOR)
+esp = _cargar("calcular_esperado", CALCULO)
 MUESTRA = Path(config.REFERENCIA_MUESTRA)
 
 
@@ -94,13 +106,15 @@ def test_git_no_normaliza_los_fines_de_linea_de_la_muestra():
     # Con la normalización del .gitattributes de la raíz, un clon limpio tendría
     # DRUG en LF y ya no sería la muestra del generador.
     rutas = [str(MUESTRA / r) for r in gen.generar()]
-    salida = subprocess.run(["git", "check-attr", "text", "--", *rutas], cwd=RAIZ,
+    salida = subprocess.run(["git", "check-attr", "text", "--", *rutas], cwd=RAIZ,  # nosec B603 B607
                             capture_output=True, text=True, check=True).stdout
     assert salida.count(": text: unset") == len(rutas), salida
 
 
-def test_generador_solo_biblioteca_estandar():
-    arbol = ast.parse(GENERADOR.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("ruta", [GENERADOR, CALCULO], ids=lambda r: r.name)
+def test_generador_solo_biblioteca_estandar(ruta):
+    # Ni el generador ni el esperado importan src/, pyspark ni scripts/.
+    arbol = ast.parse(ruta.read_text(encoding="utf-8"))
     modulos = set()
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Import):
@@ -108,3 +122,98 @@ def test_generador_solo_biblioteca_estandar():
         elif isinstance(nodo, ast.ImportFrom):
             modulos.add((nodo.module or "").split(".")[0])
     assert modulos <= set(sys.stdlib_module_names), modulos - set(sys.stdlib_module_names)
+
+
+# --- Esperado (paso 3) ----------------------------------------------------------
+
+def _esperado():
+    return json.loads(ESPERADO.read_text(encoding="utf-8"))
+
+
+def test_esperado_registra_los_umbrales_de_config():
+    u = _esperado()["umbrales"]
+    assert u["senal"] == {"prr_min": config.SENAL_PRR_MIN, "casos_min": config.SENAL_CASOS_MIN,
+                          "chi2_min": config.SENAL_CHI2_MIN,
+                          "ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL}
+    assert u["geografia"]["trimestres_recodificados"] == list(config.GEOGRAFIA_TRIMESTRES_RECODIFICADOS)
+
+
+def test_esperado_se_regenera_igual():
+    assert esp.MUESTRA == MUESTRA and esp.ESPERADO == ESPERADO
+    nuevo = esp.serializar(esp.calcular())
+    assert nuevo == ESPERADO.read_text(encoding="utf-8"), \
+        "regenera el esperado con calcular_esperado.py (y explica el cambio en su commit)"
+    esperado = _esperado()
+    assert esperado["d_corregida"] is False
+    o = esperado["oro"]["senales_prr_ror"]
+    assert o["combinaciones"] == len(o["filas"])
+    assert o["senales"] == sum(f["es_senal"] for f in o["filas"])
+    assert o["ror_significativas"] == sum(f["ror_significativo"] for f in o["filas"])
+    assert o["senal_y_ror"] == sum(f["es_senal"] and f["ror_significativo"] for f in o["filas"])
+
+
+def _filas_fallos_conocidos():
+    texto = CRITERIO.read_text(encoding="utf-8").split("## Fallos conocidos", 1)[1].split("\n## ", 1)[0]
+    filas = []
+    for linea in texto.splitlines():
+        if linea.startswith("| ") and not linea.startswith(("| Fallo |", "| ---")):
+            celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
+            filas.append((celdas[0], celdas[-1]))
+    return filas
+
+
+def test_cada_fallo_fijado_tiene_su_fila_en_criterio():
+    filas = _filas_fallos_conocidos()
+    fallos = _esperado()["fallos_fijados"]
+    assert [f["id"] for f in fallos] == [f["id"] for f in esp.FALLOS]
+    assert len({f["id"] for f in fallos}) == len(fallos)
+    for fallo in fallos:
+        assert fallo["regla"] and fallo["inicio"], fallo["id"]
+        suyas = [destino for celda, destino in filas if celda.startswith(fallo["inicio"])]
+        assert len(suyas) == 1, f"{fallo['id']}: su inicio no abre una y solo una fila de «Fallos conocidos»"
+        # La tarea destino aparece en la columna Destino como número completo (1.1 no es 1.12).
+        assert re.search(rf"(?<![\d.]){re.escape(fallo['destino'])}(?![\d])", suyas[0]), \
+            f"{fallo['id']}: destino {fallo['destino']} no está en «{suyas[0]}»"
+
+
+# Medidas del esperado contra valores calculados a mano (Evans 2001 para PRR y
+# chi cuadrado, Rothman 2004 para el ROR), con la corrección de docs/criterio.md:
+# a, b y c + 0,5 y d = N - a - b - c + 0,5 con a, b y c ya corregidas.
+U = {"prr_min": Fraction(2), "casos_min": 3, "chi2_min": Fraction(4), "ror_ic_inf_umbral": Fraction(1)}
+
+
+@pytest.mark.parametrize("n,abc,d,prr,ror,chi2_num,chi2_den", [
+    # a pequeño (S2): d = 1030 - 3,5 - 1,5 - 1,5 + 0,5 = 1024;
+    # PRR = (3,5/5) / (1,5/1025,5) = 14357/30; ROR = 3,5·1024 / 2,25 = 14336/9;
+    # χ² = 1030 · 3581,75² / (5 · 1025,5 · 5 · 1025,5).
+    (1030, (3, 1, 1), Fraction(1024), Fraction(14357, 30), Fraction(14336, 9),
+     1030 * Fraction(14327, 4) ** 2, 5 * Fraction(2051, 2) * 5 * Fraction(2051, 2)),
+    # b real = 0 (B0): d = 1022; PRR = (4,5/5) / (3,5/1025,5) = 263,7; ROR = 4,5·1022 / 1,75 = 2628.
+    (1030, (4, 0, 3), Fraction(1022), Fraction(2637, 10), Fraction(2628),
+     1030 * Fraction(18389, 4) ** 2, 5 * Fraction(2051, 2) * 8 * Fraction(2045, 2)),
+    # c real = 0 (C0): PRR = (4,5/8) / (0,5/1022,5) = 1150,3125; ROR, el mismo que B0.
+    (1030, (4, 3, 0), Fraction(1022), Fraction(18405, 16), Fraction(2628),
+     1030 * Fraction(18389, 4) ** 2, 8 * Fraction(2045, 2) * 5 * Fraction(2051, 2)),
+    # Muy desequilibrada: N = 10^6, a = 3 y b = c = 0. d = 999996;
+    # PRR = (3,5/4) / (0,5/999996,5) = 1749993,875; ROR = 3,5·999996 / 0,25 = 13999944.
+    (10**6, (3, 0, 0), Fraction(999996), Fraction(13999951, 8), Fraction(13999944),
+     10**6 * Fraction(13999943, 4) ** 2, 4 * Fraction(1999993, 2) * 4 * Fraction(1999993, 2)),
+])
+def test_medidas_a_mano(n, abc, d, prr, ror, chi2_num, chi2_den):
+    m = esp.medidas(n, *abc, U)
+    assert (m["a"], m["b"], m["c"]) == tuple(Fraction(2 * x + 1, 2) for x in abc)
+    assert m["d"] == d
+    assert m["prr"] == prr and m["ror"] == ror and m["chi2"] == chi2_num / chi2_den
+    # IC95 de Woolf, recalculado en float aparte.
+    se = math.sqrt(sum(1 / float(m[k]) for k in "abcd"))
+    for clave, signo in (("ror_ic_inf", -1), ("ror_ic_sup", 1)):
+        assert math.isclose(float(m[clave]), math.exp(math.log(float(ror)) + signo * 1.96 * se), rel_tol=1e-12)
+    assert m["es_senal"] and m["ror_significativo"]
+
+
+def test_interruptor_d_corregida():
+    # d corregida = d real + 0,5: en S2, 1025 + 0,5. El χ² sigue con N.
+    m = esp.medidas(1030, 3, 1, 1, U, d_corregida=True)
+    assert m["d"] == Fraction(2051, 2)
+    a, b, c, d = (m[k] for k in "abcd")
+    assert m["chi2"] == 1030 * (a * d - b * c) ** 2 / ((a + b) * (c + d) * (a + c) * (b + d))
