@@ -334,3 +334,15 @@ def referencia(request, tmp_path_factory, raiz_codigo):
     ref = ejecutar_referencia(raiz_codigo, tmp_path_factory.mktemp("referencia"))
     MEDIDAS[request.module.__name__] = ref.medidas
     return ref
+
+
+@pytest.fixture(scope="module")
+def lanzar_referencia(request, tmp_path_factory):
+    """Una ejecución completa de la referencia con el código de una carpeta cualquiera (la
+    copia temporal de las mutaciones del paso 9) y su propia base temporal. Registra sus
+    medidas bajo «<módulo>: <etiqueta>» para el resumen final."""
+    def lanzar(etiqueta, raiz_codigo):
+        ref = ejecutar_referencia(raiz_codigo, tmp_path_factory.mktemp(f"referencia_{etiqueta}"))
+        MEDIDAS[f"{request.module.__name__}: {etiqueta}"] = ref.medidas
+        return ref
+    return lanzar

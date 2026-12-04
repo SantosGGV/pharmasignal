@@ -6,6 +6,7 @@ sobre la muestra y cuáles quedan fuera, con su motivo. Es rápida y no usa Spar
 import importlib.util
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -310,3 +311,170 @@ def test_huella_de_la_muestra(exito, huella_nueva, tmp_path_factory):
     flotantes = {t: e for t, e in estados.items() if e.startswith("revisar")}
     if flotantes:
         exito.medidas["huella: float dentro de rtol"] = str(flotantes)
+
+
+# --- Mutaciones reales (0.5, paso 9) --------------------------------------------------
+# Cada mutación se aplica a una copia temporal del código (nunca al árbol de trabajo), se
+# lanza el pipeline entero sobre la muestra con el lanzador y su candado y se comprueba que
+# la referencia lo nota: al menos una cifra del esperado o de la huella tiene que cambiar.
+# Una que no cambie nada es la puerta P5 (disparador T2): no se arregla aquí, se avisa.
+# Cada una cuesta una ejecución completa (unos 5 min y unos 5 GB), por eso solo corren con
+# --referencia-mutaciones.
+
+referencia_mutaciones = pytest.mark.referencia_mutaciones
+
+# Lo que se copia del repositorio: el código que ejecuta el lanzador y la configuración.
+COPIA_CODIGO = ("src", "config.toml")
+# Código del árbol de trabajo que no puede cambiar (precondición de la tarea).
+ARBOL_PIPELINE = ("src/ingesta", "src/curacion", "src/analisis", "src/lanzador.py")
+PRR_MIN_MUTADO = round(config.SENAL_PRR_MIN - 0.01, 2)
+
+
+def _par_mut(letra):
+    return f"farmaco {letra} | reaccion {letra}"
+
+
+# nombre: (fichero de la copia, texto exacto antes, texto después, rutas de cifras que tienen
+# que estar entre las que cambian: cada una es el inicio de una ruta de diferencias).
+MUTACIONES_REALES = {
+    # Umbral de PRR de 2,0 a 1,99: MU (PRR 1,9977) pasa a ser señal según el criterio PRR.
+    "prr_min": (
+        "config.toml",
+        f"prr_min = {config.SENAL_PRR_MIN}",
+        f"prr_min = {PRR_MIN_MUTADO}",
+        [f"oro.senales_prr_ror.filas.{_par_mut('mu')}.es_senal"],
+    ),
+    # Se quita el paso de los paréntesis cerrados de la normalización de drugname: «(50 MG)»
+    # deja de descartarse y ALFA se parte en variantes.
+    "parentesis": (
+        "src/curacion/curar_drug.py",
+        "regexp_replace(col(\"drugname\"), r'\\s*\\(.*?\\)', '')",
+        'col("drugname")',
+        [f"oro.senales_prr_ror.filas.{_par_mut('alfa')}"],
+    ),
+    # d pasa de «d real - 1» (fallo conocido) a «d real + 0,5»: N - a - b - c con +0,5 ya
+    # puesto en a, b y c, más 2 en lugar de más 0,5.
+    "d_corregida": (
+        "src/analisis/prr_ror.py",
+        'lit(float(N)) - col("a") - col("b") - col("c") + lit(0.5)',
+        'lit(float(N)) - col("a") - col("b") - col("c") + lit(2.0)',
+        [f"oro.senales_prr_ror.filas.{_par_mut('mu')}", f"oro.senales_prr_ror.filas.{_par_mut('pi')}",
+         "d_corregida"],
+    ),
+}
+
+
+def _hashes_arbol(raiz):
+    """{ruta relativa: sha256} de config.toml y de todos los ficheros de src/, sin cachés."""
+    import hashlib
+    raiz = Path(raiz)
+    ficheros = [raiz / "config.toml"] + [p for p in sorted((raiz / "src").rglob("*"))
+                                         if p.is_file() and "__pycache__" not in p.parts]
+    return {p.relative_to(raiz).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in ficheros}
+
+
+def copiar_codigo(destino):
+    """Copia el código y la configuración del repositorio a `destino` (carpeta nueva)."""
+    destino = Path(destino)
+    shutil.copytree(RAIZ / "src", destino / "src", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copy2(RAIZ / "config.toml", destino / "config.toml")
+    return destino
+
+
+def aplicar_mutacion(copia, fichero, antes, despues):
+    """Cambia `antes` por `despues` en un fichero de la copia; exige que `antes` esté una vez."""
+    ruta = Path(copia) / fichero
+    texto = ruta.read_text(encoding="utf-8")
+    assert texto.count(antes) == 1, (
+        f"{fichero}: el texto a mutar aparece {texto.count(antes)} veces y tendría que ser 1; "
+        "la mutación ya no corresponde al código")
+    ruta.write_text(texto.replace(antes, despues), encoding="utf-8")
+
+
+@pytest.mark.parametrize("nombre", list(MUTACIONES_REALES))
+def test_cada_mutacion_se_aplica_solo_a_la_copia(nombre, tmp_path):
+    """Sin Spark: el texto a mutar está una vez en el código, la copia cambia solo en ese
+    fichero y el árbol de trabajo queda igual."""
+    antes_arbol = _hashes_arbol(RAIZ)
+    fichero, antes, despues, _ = MUTACIONES_REALES[nombre]
+    copia = copiar_codigo(tmp_path / "repo")
+    assert _hashes_arbol(copia) == antes_arbol
+    aplicar_mutacion(copia, fichero, antes, despues)
+    distintos = [f for f, h in _hashes_arbol(copia).items() if h != antes_arbol[f]]
+    assert distintos == [fichero]
+    assert _hashes_arbol(RAIZ) == antes_arbol
+    assert not (tmp_path / "repo" / ".git").exists()
+
+
+@pytest.fixture(scope="module")
+def arbol_antes():
+    """Fotografía del árbol de trabajo antes de la primera mutación."""
+    return _hashes_arbol(RAIZ)
+
+
+@pytest.fixture(scope="module", params=list(MUTACIONES_REALES))
+def mutada(request, arbol_antes, lanzar_referencia, tmp_path_factory):
+    """(nombre, ejecución) del pipeline real sobre la muestra con una mutación en la copia."""
+    nombre = request.param
+    fichero, antes, despues, _ = MUTACIONES_REALES[nombre]
+    copia = copiar_codigo(tmp_path_factory.mktemp(f"codigo_{nombre}") / "repo")
+    aplicar_mutacion(copia, fichero, antes, despues)
+    assert _hashes_arbol(copia) != arbol_antes, "la copia mutada es igual que el árbol de trabajo"
+    return nombre, lanzar_referencia(nombre, copia)
+
+
+def _cambios_de_la_muestra(ref):
+    """(diferencias con el esperado, tablas de la huella que difieren) de una ejecución."""
+    ind = _cargar_oraculo()
+    esperado = ind.proyectar({k: json.loads(ESPERADO.read_text(encoding="utf-8"))[k] for k in CLAVES_ESPERADO})
+    obtenido = ind.proyectar(cifras_obtenidas(ref))
+    diferencias = ind.diferencias(obtenido, esperado, config.REFERENCIA_RTOL)
+    estados = ct.comparar_fotos(json.loads(HUELLA.read_text(encoding="utf-8")),
+                                foto_de_la_ejecucion(ref), config.REFERENCIA_RTOL)
+    return diferencias, sorted(t for t, e in estados.items() if e.startswith("difiere"))
+
+
+@referencia_mutaciones
+def test_la_referencia_detecta_la_mutacion(mutada, arbol_antes):
+    nombre, ref = mutada
+    assert _hashes_arbol(RAIZ) == arbol_antes, "el árbol de trabajo ha cambiado durante la mutación"
+    assert ref.rc == 0, (
+        f"Mutación «{nombre}»: el lanzador terminó con código {ref.rc} y no hay cifras de la "
+        "muestra que comparar. Cola de la salida y del log:\n" + ref.cola())
+    diferencias, tablas = _cambios_de_la_muestra(ref)
+    ref.medidas["cifras del esperado que cambian"] = len(diferencias)
+    ref.medidas["tablas de la huella que cambian"] = len(tablas)
+    ref.medidas["primeras cifras que cambian"] = diferencias[:8]
+    (ref.base / "mutacion.json").write_text(json.dumps(
+        {"mutacion": nombre, "diferencias": diferencias, "huella": tablas},
+        ensure_ascii=False, indent=1), encoding="utf-8")
+    assert diferencias or tablas, (
+        f"Mutación «{nombre}» SIN DETECTAR: ninguna cifra de la muestra, del esperado ni de la "
+        "huella, ha cambiado (disparador T2 de P5: se avisa, no se arregla aquí)")
+    esperadas = MUTACIONES_REALES[nombre][3]
+    faltan = [r for r in esperadas if not any(d.startswith(r) for d in diferencias)]
+    assert not faltan, (
+        f"Mutación «{nombre}»: se detecta, pero no se mueven las cifras previstas {faltan}; "
+        f"cifras de la muestra que sí cambian: {diferencias[:20]}")
+
+
+@referencia_mutaciones
+def test_el_arbol_de_trabajo_sigue_igual(arbol_antes):
+    """Las mutaciones solo tocan la copia: ni un fichero de src/ ni config.toml han cambiado."""
+    assert _hashes_arbol(RAIZ) == arbol_antes, "el árbol de trabajo ha cambiado durante las mutaciones"
+
+
+@referencia_mutaciones
+def test_el_codigo_del_pipeline_sigue_igual_que_en_main():
+    """`git diff main -- src/ingesta src/curacion src/analisis src/lanzador.py` vacío."""
+    import subprocess  # nosec B404
+    git = shutil.which("git")
+    assert git is not None, "git no está en el PATH"
+    base = subprocess.run([git, "-C", str(RAIZ), "rev-parse", "--verify", "--quiet", "main"],  # nosec B603
+                          capture_output=True, text=True, timeout=60)
+    if base.returncode != 0:
+        pytest.skip("no hay rama main con la que comparar el código del pipeline")
+    r = subprocess.run([git, "-C", str(RAIZ), "diff", "--name-only", "main", "--", *ARBOL_PIPELINE],  # nosec B603
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr.strip()[-300:]
+    assert r.stdout.strip() == "", f"El código del pipeline difiere de main: {r.stdout.split()}"
