@@ -8,13 +8,17 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import subprocess
+
+import yaml
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
 BITACORA = RAIZ / ".claude" / "hooks" / "exigir_bitacora.py"
 TERMINOS = RAIZ / "scripts" / "git" / "terminos_prohibidos.sh"
 PREFIJO = RAIZ / "scripts" / "git" / "prefijo_tarea.sh"
 PRUEBAS = RAIZ / "scripts" / "git" / "pruebas.sh"
+PRECOMMIT = RAIZ / ".pre-commit-config.yaml"
 HOY = datetime.date.today().isoformat()
 
 
@@ -201,10 +205,12 @@ def entorno_falso(carpeta):
     return bin_
 
 
-def pruebas(repo, **variables):
+def pruebas(repo, *argumentos, **variables):
     entorno = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
     entorno.update(variables)
-    return subprocess.run(["bash", str(PRUEBAS)], cwd=repo, env=entorno, capture_output=True, text=True, check=True)
+    return subprocess.run(
+        ["bash", str(PRUEBAS), *argumentos], cwd=repo, env=entorno, capture_output=True, text=True, check=True,
+    )
 
 
 def test_pruebas_pone_el_venv_del_repo_primero_en_el_path(tmp_path):
@@ -219,3 +225,69 @@ def test_pruebas_respeta_el_entorno_activado(tmp_path):
     otro = entorno_falso(tmp_path / "otro")
     salida = pruebas(repo, VIRTUAL_ENV=str(otro.parent)).stdout.splitlines()
     assert salida == [str(otro), str(otro / "python3")]
+
+
+def entorno_eco(carpeta):
+    """Un .venv con un python falso que enseña los argumentos con los que lo lanzan, uno por línea."""
+    bin_ = carpeta / ".venv" / "bin"
+    bin_.mkdir(parents=True)
+    falso = bin_ / "python"
+    falso.write_text('#!/bin/sh\nfor a in "$@"; do echo "$a"; done\n', encoding="utf-8")
+    falso.chmod(0o755)
+    return bin_
+
+
+def test_pruebas_sin_argumentos_pasa_todas_las_pruebas_en_silencio(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    entorno_eco(repo)
+    assert pruebas(repo).stdout.splitlines() == ["-m", "pytest", "tests/", "-q"]
+
+
+def test_pruebas_con_argumentos_los_pasa_tal_cual(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    entorno_eco(repo)
+    salida = pruebas(repo, "tests/test_referencia_pipeline.py", "-q", "--referencia").stdout.splitlines()
+    # Sin tests/ -q añadidos por el script
+    assert salida == ["-m", "pytest", "tests/test_referencia_pipeline.py", "-q", "--referencia"]
+
+
+def hook_referencia():
+    config = yaml.safe_load(PRECOMMIT.read_text(encoding="utf-8"))
+    hooks = [h for repo in config["repos"] for h in repo["hooks"] if h["id"] == "referencia"]
+    assert len(hooks) == 1, "el hook «referencia» debe estar una sola vez en .pre-commit-config.yaml"
+    return hooks[0]
+
+
+def test_hook_referencia_esta_declarado_como_se_espera():
+    hook = hook_referencia()
+    assert hook["entry"] == "scripts/git/pruebas.sh"
+    assert hook["args"] == ["tests/test_referencia_pipeline.py", "-q", "--referencia"]
+    assert hook["pass_filenames"] is False
+    assert hook["language"] == "script"
+
+
+def test_hook_referencia_salta_solo_con_rutas_del_pipeline():
+    patron = hook_referencia()["files"]
+    del_pipeline = [
+        "src/ingesta/ingesta_faers.py",
+        "src/curacion/curar_drug.py",
+        "src/analisis/prr_ror.py",
+        "src/config.py",
+        "src/lanzador.py",
+        "src/sello.py",
+        "config.toml",
+        "requirements.txt",
+        "tests/referencia/esperado.json",
+        "tests/test_referencia_pipeline.py",
+    ]
+    ajenas = [
+        "src/app/streamlit_app.py",
+        "docs/criterio.md",
+        "requirements-interfaz.txt",
+        "tests/test_prr_ror.py",
+        "scripts/git/pruebas.sh",
+    ]
+    for ruta in del_pipeline:
+        assert re.search(patron, ruta), f"el hook «referencia» debería saltar con {ruta}"
+    for ruta in ajenas:
+        assert not re.search(patron, ruta), f"el hook «referencia» no debería saltar con {ruta}"
