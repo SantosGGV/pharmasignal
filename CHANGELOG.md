@@ -55,8 +55,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - `scripts/ciencia/consulta.py`: consultas agregadas de solo lectura sobre tablas Delta, por lotes, con tope de memoria y de grupos, y sección `[ciencia]` en `config.toml` y `src/config.py` (0.14).
 - Pruebas de la guarda, la integración y la consulta en `tests/test_hooks_autonomia.py` (89 casos), `tests/test_integrar.py` y `tests/test_consulta.py` (0.14).
 - Decisión 0025 (equipo autónomo con puertas duras y guardas de git en el sistema) (0.14).
+- Prueba de referencia (0.5): muestra sintética en `tests/referencia/` con dos trimestres y 1.030 reportes con pares, especificación de plata, esperado calculado a mano y cálculo independiente en pandas. Las cabeceras son de FAERS; el contenido, inventado (0.5).
+- Prueba de extremo a extremo con el pipeline real sobre la muestra, con `--referencia`, huella de tablas con `--huella-nueva`, y cuatro mutaciones reales sobre una copia con `--referencia-mutaciones` (0.5).
+- Hook de pre-commit `referencia` y sus pruebas en `tests/test_hooks_commit.py` (0.5).
+- Sección `[referencia]` en `config.toml` y `src/config.py`, con la muestra, la memoria mínima, `rtol` y los scripts que quedan fuera (0.5).
+- Sección «Prueba de referencia» en `docs/criterio.md`: alcance, lo que no cubre, datos sintéticos y la normalización que fija la prueba (0.5).
+- Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- CLAUDE.md: secciones Configuración, Comandos y Estructura, con `tests/referencia/`, las opciones de la prueba de referencia y `huella.json` (0.5).
+- `docs/criterio.md`: en «Fallos conocidos», las medidas de `pais_solo_espacios` y `age_cod_sin_normalizar` sustituyen a «sin medir» (0.5).
 - Los scripts que escriben tablas exigen el lanzador. Los que se lanzan fuera salen con código 2 (0.4).
 - Las lecturas de tablas Delta fijan la versión con `versionAsOf` (0.4).
 - La imagen Docker descarga `datos-demo-v3` (0.4).
@@ -99,6 +107,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Comentarios que describían mal el código, solo texto y sin cambio de comportamiento: empate en la deduplicación de `curar_demo.py`, roles del sospechoso en `curar_drug.py`, N de España y d en `analisis_geografico.py`, d en `prr_ror.py` y `tests/test_prr_ror.py`, y secciones `[senal]`, `[interfaz]` y `[listados]` y `min_casos_global` en `config.toml` (0.8).
 
 ### Seguridad
+- La prueba de referencia y sus mutaciones escriben solo en carpetas temporales y comprueban que la base real no cambia (0.5).
 - Validación estricta del sello antes de mostrarlo: `fullmatch`, sin rutas absolutas ni «..», porque el sello viaja en el paquete público (0.4).
 - anyio 4.14.2, GitPython 3.1.60 y urllib3 2.8.0, que corrigen 10 vulnerabilidades conocidas (0.12).
 - Candado del lanzador con `O_NOFOLLOW` y comprobación de dueño, tipo y permisos de fichero y carpeta; si falla, código 2 (0.3).

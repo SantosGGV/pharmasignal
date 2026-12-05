@@ -1,0 +1,1087 @@
+{
+ "aviso": "Datos sintéticos: las señales de la muestra son artefactos de su diseño y no significan nada clínico. Una señal es una hipótesis de trabajo, no una prueba de causalidad.",
+ "fuentes": {
+  "muestra": "tests/referencia/muestra",
+  "plata": "tests/referencia/LEEME.md",
+  "oro": "docs/criterio.md",
+  "umbrales": "docs/criterio.md (criterio:valores)"
+ },
+ "d_corregida": false,
+ "umbrales": {
+  "senal": {
+   "prr_min": 2.0,
+   "casos_min": 3,
+   "chi2_min": 4.0,
+   "ror_ic_inf_umbral": 1.0
+  },
+  "geografia": {
+   "trimestres_recodificados": [
+    "2025q3",
+    "2025q4"
+   ]
+  }
+ },
+ "bronce": {
+  "demo": {
+   "filas": 1042,
+   "por_trimestre": [
+    [
+     "2025q2",
+     520
+    ],
+    [
+     "2025q3",
+     522
+    ]
+   ]
+  },
+  "drug": {
+   "filas": 1050,
+   "por_trimestre": [
+    [
+     "2025q2",
+     523
+    ],
+    [
+     "2025q3",
+     527
+    ]
+   ]
+  },
+  "reac": {
+   "filas": 5106,
+   "por_trimestre": [
+    [
+     "2025q2",
+     2549
+    ],
+    [
+     "2025q3",
+     2557
+    ]
+   ]
+  },
+  "outc": {
+   "filas": 264,
+   "por_trimestre": [
+    [
+     "2025q2",
+     132
+    ],
+    [
+     "2025q3",
+     132
+    ]
+   ]
+  },
+  "indi": {
+   "filas": 213,
+   "por_trimestre": [
+    [
+     "2025q2",
+     107
+    ],
+    [
+     "2025q3",
+     106
+    ]
+   ]
+  },
+  "ther": {
+   "filas": 177,
+   "por_trimestre": [
+    [
+     "2025q2",
+     89
+    ],
+    [
+     "2025q3",
+     88
+    ]
+   ]
+  },
+  "rpsr": {
+   "filas": 351,
+   "por_trimestre": [
+    [
+     "2025q2",
+     176
+    ],
+    [
+     "2025q3",
+     175
+    ]
+   ]
+  }
+ },
+ "plata": {
+  "demo_curado": {
+   "filas": 1039,
+   "primaryid_distintos": 1039,
+   "por_trimestre": [
+    [
+     "2025q2",
+     517
+    ],
+    [
+     "2025q3",
+     522
+    ]
+   ],
+   "caseid_distintos": 1039,
+   "caseversion": [
+    [
+     "1",
+     1036
+    ],
+    [
+     "10",
+     1
+    ],
+    [
+     "2",
+     2
+    ]
+   ],
+   "sex": [
+    [
+     null,
+     207
+    ],
+    [
+     "F",
+     416
+    ],
+    [
+     "M",
+     416
+    ]
+   ],
+   "age_years_nulos": 519,
+   "age_years": [
+    [
+     null,
+     519
+    ],
+    [
+     0.0,
+     58
+    ],
+    [
+     0.2,
+     58
+    ],
+    [
+     0.5,
+     58
+    ],
+    [
+     1.5,
+     58
+    ],
+    [
+     30.0,
+     57
+    ],
+    [
+     40.0,
+     58
+    ],
+    [
+     45.0,
+     58
+    ],
+    [
+     67.0,
+     57
+    ],
+    [
+     120.0,
+     58
+    ]
+   ],
+   "reporter_country": [
+    [
+     null,
+     69
+    ],
+    [
+     "",
+     69
+    ],
+    [
+     "A1",
+     138
+    ],
+    [
+     "CA",
+     68
+    ],
+    [
+     "COUNTRY NOT SPECIFIED",
+     70
+    ],
+    [
+     "DE",
+     71
+    ],
+    [
+     "ES",
+     65
+    ],
+    [
+     "EU",
+     69
+    ],
+    [
+     "FR",
+     70
+    ],
+    [
+     "GB",
+     68
+    ],
+    [
+     "JP",
+     70
+    ],
+    [
+     "NA",
+     69
+    ],
+    [
+     "US",
+     143
+    ]
+   ],
+   "occr_country": [
+    [
+     null,
+     70
+    ],
+    [
+     "",
+     69
+    ],
+    [
+     "A1",
+     138
+    ],
+    [
+     "CA",
+     69
+    ],
+    [
+     "COUNTRY NOT SPECIFIED",
+     70
+    ],
+    [
+     "DE",
+     70
+    ],
+    [
+     "ES",
+     66
+    ],
+    [
+     "EU",
+     69
+    ],
+    [
+     "FR",
+     70
+    ],
+    [
+     "GB",
+     69
+    ],
+    [
+     "JP",
+     70
+    ],
+    [
+     "NA",
+     69
+    ],
+    [
+     "US",
+     140
+    ]
+   ],
+   "fda_dt_parsed_nulos": 0,
+   "event_dt_parsed_nulos": 414
+  },
+  "drug_curado": {
+   "filas": 1041,
+   "primaryid_distintos": 1033,
+   "por_trimestre": [
+    [
+     "2025q2",
+     517
+    ],
+    [
+     "2025q3",
+     524
+    ]
+   ],
+   "rol": [
+    [
+     "C",
+     2
+    ],
+    [
+     "I",
+     1
+    ],
+    [
+     "PS",
+     1033
+    ],
+    [
+     "SS",
+     3
+    ],
+    [
+     "UNK",
+     2
+    ]
+   ],
+   "drugname_norm_distintos": 909,
+   "drugname_norm": [
+    [
+     "farmaco acompanante",
+     1
+    ],
+    [
+     "farmaco alfa",
+     15
+    ],
+    [
+     "farmaco alfa ",
+     1
+    ],
+    [
+     "farmaco alfa (50 mg",
+     1
+    ],
+    [
+     "farmaco alfa-",
+     1
+    ],
+    [
+     "farmaco beta",
+     4
+    ],
+    [
+     "farmaco chi",
+     1
+    ],
+    [
+     "farmaco concomitante",
+     1
+    ],
+    [
+     "farmaco delta",
+     4
+    ],
+    [
+     "farmaco epsilon",
+     4
+    ],
+    [
+     "farmaco eta",
+     30
+    ],
+    [
+     "farmaco gamma",
+     10
+    ],
+    [
+     "farmaco iota",
+     4
+    ],
+    [
+     "farmaco kappa",
+     7
+    ],
+    [
+     "farmaco lambda",
+     14
+    ],
+    [
+     "farmaco mu",
+     14
+    ],
+    [
+     "farmaco nu",
+     4
+    ],
+    [
+     "farmaco omicron",
+     13
+    ],
+    [
+     "farmaco phi",
+     1
+    ],
+    [
+     "farmaco pi",
+     13
+    ],
+    [
+     "farmaco psi",
+     2
+    ],
+    [
+     "farmaco rho",
+     4
+    ],
+    [
+     "farmaco tau",
+     1
+    ],
+    [
+     "farmaco theta",
+     3
+    ],
+    [
+     "farmaco upsilon",
+     1
+    ],
+    [
+     "farmaco xi",
+     4
+    ]
+   ],
+   "drugname_norm_relleno": {
+    "filas": 883,
+    "distintos": 883
+   }
+  },
+  "reac_curado": {
+   "filas": 5100,
+   "primaryid_distintos": 1036,
+   "por_trimestre": [
+    [
+     "2025q2",
+     2546
+    ],
+    [
+     "2025q3",
+     2554
+    ]
+   ],
+   "pt_norm_distintos": 932,
+   "pt_norm": [
+    [
+     "reaccion alfa",
+     15
+    ],
+    [
+     "reaccion beta",
+     4
+    ],
+    [
+     "reaccion delta",
+     322
+    ],
+    [
+     "reaccion epsilon",
+     286
+    ],
+    [
+     "reaccion eta",
+     574
+    ],
+    [
+     "reaccion gamma",
+     304
+    ],
+    [
+     "reaccion iota",
+     7
+    ],
+    [
+     "reaccion kappa",
+     4
+    ],
+    [
+     "reaccion lambda",
+     469
+    ],
+    [
+     "reaccion mu",
+     470
+    ],
+    [
+     "reaccion nu",
+     301
+    ],
+    [
+     "reaccion omicron",
+     557
+    ],
+    [
+     "reaccion pi",
+     558
+    ],
+    [
+     "reaccion rho",
+     4
+    ],
+    [
+     "reaccion sigma",
+     5
+    ],
+    [
+     "reaccion theta",
+     3
+    ],
+    [
+     "reaccion upsilon",
+     1
+    ],
+    [
+     "reaccion xi",
+     302
+    ]
+   ],
+   "pt_norm_relleno": {
+    "filas": 914,
+    "distintos": 914
+   }
+  },
+  "outc_curado": {
+   "filas": 234,
+   "primaryid_distintos": 234,
+   "por_trimestre": [
+    [
+     "2025q2",
+     116
+    ],
+    [
+     "2025q3",
+     118
+    ]
+   ],
+   "outc_cod_norm": [
+    [
+     "CA",
+     26
+    ],
+    [
+     "DE",
+     27
+    ],
+    [
+     "DS",
+     26
+    ],
+    [
+     "HO",
+     51
+    ],
+    [
+     "LT",
+     26
+    ],
+    [
+     "OT",
+     52
+    ],
+    [
+     "RI",
+     26
+    ]
+   ]
+  },
+  "indi_curado": {
+   "filas": 141,
+   "primaryid_distintos": 141,
+   "por_trimestre": [
+    [
+     "2025q2",
+     70
+    ],
+    [
+     "2025q3",
+     71
+    ]
+   ],
+   "indi_pt_norm": [
+    [
+     "indicacion alfa",
+     72
+    ],
+    [
+     "indicacion beta",
+     35
+    ],
+    [
+     "indicacion gamma",
+     34
+    ]
+   ]
+  },
+  "ther_curado": {
+   "filas": 173,
+   "primaryid_distintos": 173,
+   "por_trimestre": [
+    [
+     "2025q2",
+     86
+    ],
+    [
+     "2025q3",
+     87
+    ]
+   ],
+   "start_dt_parsed_nulos": 38,
+   "end_dt_parsed_nulos": 36,
+   "duracion_dias": [
+    [
+     null,
+     115
+    ],
+    [
+     0,
+     18
+    ],
+    [
+     10,
+     20
+    ],
+    [
+     7300,
+     20
+    ]
+   ]
+  },
+  "rpsr_curado": {
+   "filas": 317,
+   "primaryid_distintos": 317,
+   "por_trimestre": [
+    [
+     "2025q2",
+     158
+    ],
+    [
+     "2025q3",
+     159
+    ]
+   ],
+   "rpsr_cod_norm": [
+    [
+     "CR",
+     32
+    ],
+    [
+     "CSM",
+     32
+    ],
+    [
+     "DT",
+     32
+    ],
+    [
+     "FGN",
+     32
+    ],
+    [
+     "HP",
+     32
+    ],
+    [
+     "HW",
+     32
+    ],
+    [
+     "LIT",
+     62
+    ],
+    [
+     "SDY",
+     31
+    ],
+    [
+     "UF",
+     32
+    ]
+   ]
+  },
+  "demo_geo": {
+   "filas": 1039,
+   "primaryid_distintos": 1039,
+   "por_trimestre": [
+    [
+     "2025q2",
+     517
+    ],
+    [
+     "2025q3",
+     522
+    ]
+   ],
+   "nivel_geografico": [
+    [
+     "NACIONAL",
+     693
+    ],
+    [
+     "NO_ESPECIFICADO",
+     277
+    ],
+    [
+     "SUPRANACIONAL",
+     69
+    ]
+   ],
+   "geo_analizable": [
+    [
+     false,
+     522
+    ],
+    [
+     true,
+     517
+    ]
+   ],
+   "nivel_por_trimestre": [
+    [
+     "2025q2",
+     [
+      [
+       "NACIONAL",
+       356
+      ],
+      [
+       "NO_ESPECIFICADO",
+       129
+      ],
+      [
+       "SUPRANACIONAL",
+       32
+      ]
+     ]
+    ],
+    [
+     "2025q3",
+     [
+      [
+       "NACIONAL",
+       337
+      ],
+      [
+       "NO_ESPECIFICADO",
+       148
+      ],
+      [
+       "SUPRANACIONAL",
+       37
+      ]
+     ]
+    ]
+   ]
+  }
+ },
+ "oro": {
+  "senales_prr_ror": {
+   "n": 1030,
+   "combinaciones": 14,
+   "senales": 7,
+   "ror_significativas": 8,
+   "senal_y_ror": 5,
+   "filas": [
+    {
+     "caso": "S1",
+     "drugname_norm": "farmaco alfa",
+     "pt_norm": "reaccion alfa",
+     "a": 10.5,
+     "b": 4.5,
+     "c": 4.5,
+     "d": 1011.0,
+     "prr": 157.96666666666667,
+     "ror": 524.2222222222222,
+     "ror_ic_inf": 124.05441002128396,
+     "ror_ic_sup": 2215.229093624774,
+     "chi2": 498.33026995891595,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
+     "caso": "S2",
+     "drugname_norm": "farmaco beta",
+     "pt_norm": "reaccion beta",
+     "a": 3.5,
+     "b": 1.5,
+     "c": 1.5,
+     "d": 1024.0,
+     "prr": 478.56666666666666,
+     "ror": 1592.888888888889,
+     "ror_ic_inf": 131.4482469818953,
+     "ror_ic_sup": 19302.615824881614,
+     "chi2": 502.5929886623428,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
+     "caso": "S4",
+     "drugname_norm": "farmaco delta",
+     "pt_norm": "reaccion delta",
+     "a": 3.5,
+     "b": 1.5,
+     "c": 319.5,
+     "d": 706.0,
+     "prr": 2.24679186228482,
+     "ror": 5.1559728742827335,
+     "ror_ic_inf": 0.7579269239347927,
+     "ror_ic_sup": 35.07469577980908,
+     "chi2": 3.487162942127026,
+     "es_senal": false,
+     "ror_significativo": false
+    },
+    {
+     "caso": "S5",
+     "drugname_norm": "farmaco epsilon",
+     "pt_norm": "reaccion epsilon",
+     "a": 3.5,
+     "b": 1.5,
+     "c": 283.5,
+     "d": 742.0,
+     "prr": 2.5320987654320986,
+     "ror": 6.106995884773663,
+     "ror_ic_inf": 0.8974315396698411,
+     "ror_ic_sup": 41.55793181768848,
+     "chi2": 4.440054965112609,
+     "es_senal": true,
+     "ror_significativo": false
+    },
+    {
+     "caso": "S6",
+     "drugname_norm": "farmaco eta",
+     "pt_norm": "reaccion eta",
+     "a": 24.5,
+     "b": 6.5,
+     "c": 550.5,
+     "d": 449.0,
+     "prr": 1.4349271922885354,
+     "ror": 3.07426814783763,
+     "ror_ic_inf": 1.2832142053018487,
+     "ror_ic_sup": 7.36519639960332,
+     "chi2": 6.992100520094993,
+     "es_senal": false,
+     "ror_significativo": true
+    },
+    {
+     "caso": "S3",
+     "drugname_norm": "farmaco gamma",
+     "pt_norm": "reaccion gamma",
+     "a": 4.5,
+     "b": 6.5,
+     "c": 300.5,
+     "d": 719.0,
+     "prr": 1.3879140825896235,
+     "ror": 1.6564699859209011,
+     "ror_ic_inf": 0.49421393099749866,
+     "ror_ic_sup": 5.552034538400492,
+     "chi2": 0.6824415627165941,
+     "es_senal": false,
+     "ror_significativo": false
+    },
+    {
+     "caso": "B0",
+     "drugname_norm": "farmaco iota",
+     "pt_norm": "reaccion iota",
+     "a": 4.5,
+     "b": 0.5,
+     "c": 3.5,
+     "d": 1022.0,
+     "prr": 263.7,
+     "ror": 2628.0,
+     "ror_ic_inf": 117.85153179261413,
+     "ror_ic_sup": 58602.41182230293,
+     "chi2": 519.0085291896493,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
+     "caso": "C0",
+     "drugname_norm": "farmaco kappa",
+     "pt_norm": "reaccion kappa",
+     "a": 4.5,
+     "b": 3.5,
+     "c": 0.5,
+     "d": 1022.0,
+     "prr": 1150.3125,
+     "ror": 2628.0,
+     "ror_ic_inf": 117.85153179261413,
+     "ror_ic_sup": 58602.41182230293,
+     "chi2": 519.0085291896493,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
+     "caso": "P+",
+     "drugname_norm": "farmaco lambda",
+     "pt_norm": "reaccion lambda",
+     "a": 13.5,
+     "b": 1.5,
+     "c": 456.5,
+     "d": 559.0,
+     "prr": 2.002081051478642,
+     "ror": 11.020810514786419,
+     "ror_ic_inf": 2.0306597358305574,
+     "ror_ic_sup": 59.81221878767858,
+     "chi2": 12.085436617000054,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
+     "caso": "P−",
+     "drugname_norm": "farmaco mu",
+     "pt_norm": "reaccion mu",
+     "a": 13.5,
+     "b": 1.5,
+     "c": 457.5,
+     "d": 558.0,
+     "prr": 1.9977049180327868,
+     "ror": 10.97704918032787,
+     "ror_ic_inf": 2.022600044753348,
+     "ror_ic_sup": 59.574609928395866,
+     "chi2": 12.028569472320106,
+     "es_senal": false,
+     "ror_significativo": true
+    },
+    {
+     "caso": "X+",
+     "drugname_norm": "farmaco nu",
+     "pt_norm": "reaccion nu",
+     "a": 3.5,
+     "b": 1.5,
+     "c": 298.5,
+     "d": 727.0,
+     "prr": 2.404857621440536,
+     "ror": 5.68285873813512,
+     "ror_ic_inf": 0.8352290181525659,
+     "ror_ic_sup": 38.665902088784456,
+     "chi2": 4.014101594108004,
+     "es_senal": true,
+     "ror_significativo": false
+    },
+    {
+     "caso": "I+",
+     "drugname_norm": "farmaco omicron",
+     "pt_norm": "reaccion omicron",
+     "a": 11.5,
+     "b": 2.5,
+     "c": 546.5,
+     "d": 470.0,
+     "prr": 1.5278721735720822,
+     "ror": 3.9560841720036595,
+     "ror_ic_inf": 1.0019776292099911,
+     "ror_ic_sup": 15.619711977319886,
+     "chi2": 4.477748904648891,
+     "es_senal": false,
+     "ror_significativo": true
+    },
+    {
+     "caso": "I−",
+     "drugname_norm": "farmaco pi",
+     "pt_norm": "reaccion pi",
+     "a": 11.5,
+     "b": 2.5,
+     "c": 547.5,
+     "d": 469.0,
+     "prr": 1.5250815394651012,
+     "ror": 3.940456621004566,
+     "ror_ic_inf": 0.9980178922623485,
+     "ror_ic_sup": 15.558036085726904,
+     "chi2": 4.448218573898266,
+     "es_senal": false,
+     "ror_significativo": false
+    },
+    {
+     "caso": "X−",
+     "drugname_norm": "farmaco xi",
+     "pt_norm": "reaccion xi",
+     "a": 3.5,
+     "b": 1.5,
+     "c": 299.5,
+     "d": 726.0,
+     "prr": 2.396828046744574,
+     "ror": 5.656093489148581,
+     "ror_ic_inf": 0.8313029755984147,
+     "ror_ic_sup": 38.48343443611508,
+     "chi2": 3.98726852820695,
+     "es_senal": false,
+     "ror_significativo": false
+    }
+   ]
+  }
+ },
+ "fallos_fijados": [
+  {
+   "id": "d_menos_1",
+   "regla": "d = N − a − b − c + 0,5 con a, b y c ya corregidas (d real − 1), y χ² con N (los reportes con pares), no con la suma de las casillas corregidas",
+   "inicio": "`d` sin +0,5: queda en d real − 1",
+   "destino": "1.4",
+   "en_la_muestra": {
+    "d_corregida": false,
+    "n": 1030,
+    "suma_casillas_corregidas": [
+     1030.5
+    ]
+   }
+  },
+  {
+   "id": "drugname_espacio_final",
+   "regla": "R6: tras quitar la puntuación final no se vuelve a recortar",
+   "inicio": "`drugname_norm` puede acabar en espacio: «FARMACO X .» da «farmaco x »",
+   "destino": "1.1",
+   "en_la_muestra": {
+    "drugname_norm": [
+     "farmaco alfa "
+    ]
+   }
+  },
+  {
+   "id": "puntuacion_final",
+   "regla": "R5 y R2: solo se quita `[.,;]+$` (el guion final se queda) y un paréntesis sin cerrar se queda",
+   "inicio": "La puntuación final que se quita es solo `[.,;]+$` (`curar_drug.py`:106)",
+   "destino": "1.1",
+   "en_la_muestra": {
+    "drugname_norm": [
+     "farmaco alfa (50 mg",
+     "farmaco alfa-"
+    ]
+   }
+  },
+  {
+   "id": "pais_solo_espacios",
+   "regla": "D4 y G1: un reporter_country de solo espacios queda como texto vacío y es NACIONAL",
+   "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
+   "destino": "1.12",
+   "en_la_muestra": {
+    "filas": 69,
+    "nivel_geografico": [
+     "NACIONAL"
+    ]
+   }
+  },
+  {
+   "id": "age_cod_sin_normalizar",
+   "regla": "D2: age_cod se compara tal cual; «yr», « YR» y «HR» dan age_years nula",
+   "inicio": "`age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula",
+   "destino": "0.6",
+   "en_la_muestra": {
+    "age_cod": [
+     " YR",
+     "HR",
+     "yr"
+    ],
+    "filas": 173,
+    "age_years_nulos": 173
+   }
+  }
+ ]
+}

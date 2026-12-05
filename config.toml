@@ -170,3 +170,41 @@ escribe_tablas = false
 [[lanzador.fuera]]
 script = "src/curacion/traducir_terminos.py"
 motivo = "escribe trad_terminos con argostranslate, que va en su propio venv (requirements-traduccion.txt) y no en el principal. Se ejecuta a mano con ese venv. Para reconstruir en una base aparte, copia antes la tabla a su data/plata desde la base actual"
+
+[referencia]
+# Prueba de referencia de extremo a extremo (0.5): el pipeline completo sobre una
+# muestra sintética pequeña, con el lanzador y sobre una base temporal. La
+# muestra va relativa a la raíz del repositorio.
+muestra = "tests/referencia/muestra"
+# Memoria disponible mínima, en GB, para lanzar la prueba (como para cualquier
+# ejecución de Spark). Si no hay, la prueba falla; no se salta.
+memoria_min_gb = 18
+# Tolerancia relativa con la que se comparan los valores float de la muestra con
+# lo esperado. Enteros y booleanos se comparan exactos.
+rtol = 1e-9
+
+# Scripts del lanzador que la prueba de referencia no ejecuta, cada uno con su
+# motivo. La prueba comprueba que existen y que pertenecen a una fase.
+[[referencia.fuera]]
+script = "src/curacion/validar_curacion.py"
+motivo = "no escribe tablas: solo comprueba la plata, así que no aporta a la reconstrucción"
+
+[[referencia.fuera]]
+script = "src/analisis/analisis_geografico.py"
+motivo = "pide 5000 reportes por país y 30/150 casos en la divergencia, umbrales que una muestra pequeña no alcanza; España entra con la 1.6"
+
+[[referencia.fuera]]
+script = "src/analisis/analisis_temporal.py"
+motivo = "usa las familias de fármacos reales y 24 trimestres, y la muestra solo tiene 2"
+
+[[referencia.fuera]]
+script = "src/analisis/analisis_explorador.py"
+motivo = "sus umbrales de entidad son de miles de reportes y casos"
+
+[[referencia.fuera]]
+script = "src/analisis/analisis_explorador_cruces.py"
+motivo = "sus umbrales de entidad son de miles de reportes y casos"
+
+[[referencia.fuera]]
+script = "src/analisis/validar_senales.py"
+motivo = "sus controles son pares fármaco-reacción reales, que la muestra sintética no contiene"

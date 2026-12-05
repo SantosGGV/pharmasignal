@@ -15,4 +15,8 @@ if [ ! -x "$py" ]; then
 fi
 export VIRTUAL_ENV="$(dirname "$(dirname "$py")")"
 export PATH="$(dirname "$py"):$PATH"
+# Sin argumentos: todas las pruebas, en silencio. Con argumentos (hook «referencia», 0.5): se pasan tal cual a pytest.
+if [ "$#" -gt 0 ]; then
+  exec "$py" -m pytest "$@"
+fi
 exec "$py" -m pytest tests/ -q

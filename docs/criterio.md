@@ -45,6 +45,7 @@ Otros umbrales no están en `config.toml`:
 - **Ventana:** `ingesta_faers.py` lee todas las carpetas `data/raw/faers_ascii_*`, hoy 24 trimestres, de 2020q1 a 2025q4. No hay clave de configuración. `analisis_temporal.py` y `medir_escalabilidad.py` llevan su propia lista de esos 24 trimestres. El trimestre es el de publicación de la FDA, no la fecha del evento.
 - **Deduplicación:** `curar_demo.py` deja una fila por `caseid`, la de mayor `caseversion`. Las demás tablas se alinean por `primaryid` con `demo_curado`. De 10.355.898 filas de DEMO en bruto quedan 8.785.483 casos.
 - **Sospechoso primario:** `curar_drug.py` conserva todos los roles en la columna `rol` (`PS`, `SS`, `C`, `I` y `UNK`), pero los análisis usan solo `PS`.
+- **Normalización de la curación:** la de nombres de fármaco, país y edad se especifica en `tests/referencia/LEEME.md`. Los comportamientos que aún no están corregidos figuran en «Fallos conocidos».
 
 ## Tabla 2x2 y corrección
 
@@ -112,3 +113,53 @@ No se corrigen todavía. Cada uno tiene su destino.
 | La interfaz muestra PRR sin ROR: la regla anterior decía «siempre juntos» y el código nunca la cumplió | Panel de señales en pantalla, Inicio, familias y constructor | Con la 1.6 en España (fila anterior) y con la 3.9 en la interfaz |
 | Trimestres futuros: lo que no esté en `trimestres_recodificados` cuenta como analizable | Hoy ninguno; 2026Q1 y 2026Q2 entrarían sin aviso al cargarse en la 3.1 | Con la 0.6 |
 | N distinto: en España cuenta todos los reportes y en `prr_ror.py` solo los que forman pares | 75.609 frente a 75.503 reportes españoles; con 75.503 salen 6.987 señales en vez de 6.991 (4 menos) | Con la 1.6 |
+| `drugname_norm` puede acabar en espacio: «FARMACO X .» da «farmaco x » porque no se recorta tras quitar la puntuación final (`curar_drug.py`:100-111) | Sin medir | Fase 1, con la 1.1 (RxNorm) |
+| La puntuación final que se quita es solo `[.,;]+$` (`curar_drug.py`:106): un guion final se conserva («FARMACO X-» es otro fármaco), aunque el docstring (`curar_drug.py`:22) dice que se quitan guiones. Los paréntesis cerrados se quitan en cualquier punto del nombre; uno sin cerrar se queda | Sin medir | Fase 1, con la 1.1 (RxNorm) |
+| Un `reporter_country` de solo espacios queda como `""` y acaba en nivel `NACIONAL`, no en `NO_ESPECIFICADO` (`curar_demo.py`:108; `curar_geografia.py`:78-86) | 0 filas en `plata/demo_geo` (versión Delta 4) con un país que se ordena antes de «A». Hoy no tiene efecto (medido el 05/12 en a845ce2) | Fase 1, con la 1.12 |
+| `age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula (`curar_demo.py`:72-77) | 208 casos con `HR` en `plata/demo_curado` (versión Delta 9), con edad nula. No hay «yr» ni « YR» en los datos (medido el 05/12 en a845ce2) | Con la 0.6 (controles por trimestre) |
+
+## Prueba de referencia
+
+La prueba de referencia (tarea 0.5) lanza ingesta, curación y `prr_ror.py` sobre una muestra sintética y compara el resultado con un esperado calculado a mano desde este documento. La especificación de plata, una línea por regla con su fichero y línea, está en [tests/referencia/LEEME.md](../tests/referencia/LEEME.md), sección «Especificación de plata». Su tabla de reglas es normativa para la prueba. Si discrepa del código, manda el código, y se corrigen los dos documentos.
+
+### Alcance
+
+> La prueba comprueba que, sobre una muestra sintética, ingesta, curación y `prr_ror.py` dan las cifras calculadas a mano según este documento. No valida el criterio, no protege las cifras reales y no dice nada de causalidad.
+
+### Lo que no cubre
+
+- **Scripts fuera de la prueba.** Están en `[[referencia.fuera]]` de `config.toml`, con su motivo:
+  - `validar_curacion.py`: no escribe tablas.
+  - `analisis_geografico.py`: sus umbrales (5.000 reportes por país, 30 y 150 casos en la divergencia) no los alcanza una muestra pequeña. España entra en la tarea 1.6.
+  - `analisis_temporal.py`: usa familias reales y 24 trimestres; la muestra tiene 2.
+  - `analisis_explorador.py` y `analisis_explorador_cruces.py`: umbrales de miles de reportes y casos.
+  - `validar_senales.py`: sus controles son pares reales, que la muestra no contiene.
+- El LEEME, en «Lo que no cubre», añade `familias.py`, `traducir_terminos.py`, los listados de consola, la interfaz y `consultas_explorador.py`. La prueba no ve ninguno.
+- La copia de la fórmula en `medir_escalabilidad.py`. Si una tarea corrige `prr_ror.py` y no corrige esa copia, la prueba no lo detecta.
+- Un cambio no intencionado en el código propio de un script que queda fuera no lo ve la prueba. Un cambio en ingesta o curación sí, porque la huella cubre bronce y plata.
+- Escala: particiones, memoria, rendimiento y orden no determinista con muchos datos.
+- Datos reales: empate de `caseversion`, casos `Deleted`, duplicados entre `caseid` distintos, caracteres no ASCII, comillas, tabuladores, sinónimos de fármaco, MedDRA y los trimestres de 2026.
+- Validez del método: sensibilidad, especificidad y sesgos de notificación. Una prueba de software con datos sintéticos no los mide.
+- Las cifras reales (868.093 combinaciones, 460.897 señales según el criterio PRR, 459.213 confirmadas y la N). Las protegen `git diff main`, las versiones Delta y la comparación manual con `scripts/comparar_tablas.py`, no esta prueba.
+
+### Datos sintéticos y señal
+
+- La muestra es sintética. Solo las cabeceras vienen de FAERS. Los fármacos, reacciones, indicaciones y casos son inventados, y las «señales» de la muestra son artefactos de su diseño, sin significado clínico.
+- Una señal es una hipótesis de trabajo, no una prueba de causalidad. Una tasa de notificación no es una incidencia.
+
+### Normalización que fija la prueba
+
+Estas reglas cambian cifras de la muestra. Describen lo que hace el código; no lo corrigen.
+
+- **Fármaco** (`drugname_norm`, `curar_drug.py`:100-111). En este orden:
+  1. Se quita cada paréntesis cerrado, con su contenido y los espacios que lo preceden. Un paréntesis sin cerrar se queda.
+  2. Se pasa a minúsculas y se recorta.
+  3. Se quitan los `.`, `,` y `;` del final (`[.,;]+$`). Los guiones no se quitan.
+  4. Cada tramo de espacios pasa a un solo espacio. No se vuelve a recortar: «FARMACO ALFA .» da `farmaco alfa ` con un espacio final.
+  5. Se descartan los nombres que quedan vacíos, como «(50 MG)» o «.».
+- **Término** (`pt_norm`, `curar_reac.py`:73-78). Cada tramo de espacios pasa a uno, se pasa a minúsculas y se recorta. Un término nulo o vacío se descarta.
+- **Rol** (`rol`, `curar_drug.py`:82-89). `role_cod` se recorta y se pasa a mayúsculas, así que « ps » cuenta como `PS`. `PS`, `SS`, `C` e `I` se conservan. Cualquier otro valor, nulo incluido, es `UNK`.
+- **`caseversion`** (`curar_demo.py`:56-65). Se compara como entero: 10 gana a 9. Si se ordenara como texto, ganaría la 9.
+- **N del χ²** (`prr_ror.py`:186-194). Es la N real de reportes con al menos un par fármaco-reacción. No es la suma de las casillas corregidas, que da N + 0,5, y no se le suma la corrección.
+
+Cambiar una de estas reglas cambia cifras. Pide su propia tarea, con la bitácora que enumera las cifras que cambian.

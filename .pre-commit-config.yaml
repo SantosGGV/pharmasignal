@@ -51,6 +51,14 @@ repos:
         language: script
         pass_filenames: false
         files: ^(src/|tests/|config\.toml$|\.claude/|scripts/|requirements.*\.txt$|docker/|\.pre-commit-config\.yaml$|\.github/)   # .claude/: settings, skills, agentes y hooks; bloqueos, Docker y CI: tests/test_dependencias.py (0.7)
+      # Lanza Spark (unos minutos y unos 5 GB), solo cuando cambian las rutas del pipeline (0.5).
+      - id: referencia
+        name: Prueba de referencia (pipeline real sobre la muestra)
+        entry: scripts/git/pruebas.sh
+        args: [tests/test_referencia_pipeline.py, -q, --referencia]
+        language: script
+        pass_filenames: false
+        files: ^(src/(ingesta|curacion|analisis)/|src/(config|lanzador|sello)\.py$|config\.toml$|requirements\.txt$|tests/referencia/|tests/test_referencia)
       - id: prefijo-tarea
         name: Id de la tarea en el mensaje
         entry: scripts/git/prefijo_tarea.sh
