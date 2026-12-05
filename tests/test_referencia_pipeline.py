@@ -462,6 +462,9 @@ def test_la_referencia_detecta_la_mutacion(mutada, arbol_antes):
     assert ref.rc == 0, (
         f"Mutación «{nombre}»: el lanzador terminó con código {ref.rc} y no hay cifras de la "
         "muestra que comparar. Cola de la salida y del log:\n" + ref.cola())
+    assert ref.real_antes == ref.real_despues, (
+        f"Mutación «{nombre}»: la base real de datos ha cambiado; "
+        f"antes {ref.real_antes}, después {ref.real_despues}")
     diferencias, tablas = _cambios_de_la_muestra(ref)
     ref.medidas["cifras del esperado que cambian"] = len(diferencias)
     ref.medidas["tablas de la huella que cambian"] = len(tablas)

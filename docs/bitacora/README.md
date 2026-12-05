@@ -4,6 +4,8 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-05 | 0.5 | Mutaciones reales de la prueba de referencia: 4 de 4 detectadas (se añade `prr_min_mas` tras la revisión de método), hook de pre-commit `referencia` y CLAUDE.md descriptivo; 562 pruebas en verde; quedan seguridad, dictamen final y documentación | [2026-12-05_0.5-referencia.md](2026-12-05_0.5-referencia.md) |
+| 2026-12-04 | 0.5 | Recálculo a ciegas sin discrepancias con el esperado (N 1.030), primera ejecución sin discrepancias y huella determinista; mutaciones en curso y sin revisar | [2026-12-04_0.5-referencia.md](2026-12-04_0.5-referencia.md) |
 | 2026-11-27 | 0.5 | Plan de la prueba de referencia (nivel A, sin puertas duras); a falta del dictamen previo del cientifico | [2026-11-27_0.5-referencia.md](2026-11-27_0.5-referencia.md) |
 | 2026-11-26 | 0.14 | Equipo de 13 agentes que trabaja solo hasta una puerta dura, con guarda de git (87 pruebas en verde), `/avanza`, `integrar.sh` y `consulta.py`; 504 pruebas en verde y ADR 0025 | [2026-11-26_0.14-equipo-autonomo.md](2026-11-26_0.14-equipo-autonomo.md) |
 | 2026-11-25 | 0.4 (reconstrucción) | Sello de ejecución en cada tabla y reconstrucción con el lanzador: 41 de 41 tablas y CSV iguales a la foto de antes; 378 pruebas en verde (antes 366) y paquete datos-demo-v3 preparado sin publicar | [2026-11-25_0.4-reconstruccion.md](2026-11-25_0.4-reconstruccion.md) |
