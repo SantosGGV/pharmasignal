@@ -327,7 +327,12 @@ referencia_mutaciones = pytest.mark.referencia_mutaciones
 COPIA_CODIGO = ("src", "config.toml")
 # Código del árbol de trabajo que no puede cambiar (precondición de la tarea).
 ARBOL_PIPELINE = ("src/ingesta", "src/curacion", "src/analisis", "src/lanzador.py")
-PRR_MIN_MUTADO = round(config.SENAL_PRR_MIN - 0.01, 2)
+# Rama en la que se exige que ese código sea igual que en main.
+RAMA_PRECONDICION = "fase0/0.5-"
+# Resolución declarada del LEEME (± 0,5 % de cada umbral): 2,01 y 1,99 con prr_min = 2,0.
+RESOLUCION = 0.005
+PRR_MIN_MAS = round(config.SENAL_PRR_MIN * (1 + RESOLUCION), 2)
+PRR_MIN_MENOS = round(config.SENAL_PRR_MIN * (1 - RESOLUCION), 2)
 
 
 def _par_mut(letra):
@@ -337,15 +342,24 @@ def _par_mut(letra):
 # nombre: (fichero de la copia, texto exacto antes, texto después, rutas de cifras que tienen
 # que estar entre las que cambian: cada una es el inicio de una ruta de diferencias).
 MUTACIONES_REALES = {
+    # Umbral de PRR de 2,0 a 2,01 (condición 9 del dictamen previo): LAMBDA (PRR 2,0021)
+    # deja de ser señal según el criterio PRR.
+    "prr_min_mas": (
+        "config.toml",
+        f"prr_min = {config.SENAL_PRR_MIN}",
+        f"prr_min = {PRR_MIN_MAS}",
+        [f"oro.senales_prr_ror.filas.{_par_mut('lambda')}.es_senal"],
+    ),
     # Umbral de PRR de 2,0 a 1,99: MU (PRR 1,9977) pasa a ser señal según el criterio PRR.
     "prr_min": (
         "config.toml",
         f"prr_min = {config.SENAL_PRR_MIN}",
-        f"prr_min = {PRR_MIN_MUTADO}",
+        f"prr_min = {PRR_MIN_MENOS}",
         [f"oro.senales_prr_ror.filas.{_par_mut('mu')}.es_senal"],
     ),
     # Se quita el paso de los paréntesis cerrados de la normalización de drugname: «(50 MG)»
-    # deja de descartarse y ALFA se parte en variantes.
+    # deja de descartarse y ALFA se parte en variantes. Además N pasa de 1030 a 1032, y eso
+    # mueve por sí solo MU y XI (es_senal) y PI (ror_significativo): no son efecto de ALFA.
     "parentesis": (
         "src/curacion/curar_drug.py",
         "regexp_replace(col(\"drugname\"), r'\\s*\\(.*?\\)', '')",
@@ -385,6 +399,7 @@ def aplicar_mutacion(copia, fichero, antes, despues):
     """Cambia `antes` por `despues` en un fichero de la copia; exige que `antes` esté una vez."""
     ruta = Path(copia) / fichero
     texto = ruta.read_text(encoding="utf-8")
+    assert antes != despues, f"{fichero}: la mutación no cambia nada"
     assert texto.count(antes) == 1, (
         f"{fichero}: el texto a mutar aparece {texto.count(antes)} veces y tendría que ser 1; "
         "la mutación ya no corresponde al código")
@@ -423,6 +438,12 @@ def mutada(request, arbol_antes, lanzar_referencia, tmp_path_factory):
     return nombre, lanzar_referencia(nombre, copia)
 
 
+def _bajo_ruta(diferencia, ruta):
+    """La diferencia es la ruta misma o un campo suyo («ruta.campo» o «ruta[i]»): así
+    «… alfa» no casa con un par futuro «… alfa2»."""
+    return diferencia == ruta or diferencia.startswith((ruta + ".", ruta + "["))
+
+
 def _cambios_de_la_muestra(ref):
     """(diferencias con el esperado, tablas de la huella que difieren) de una ejecución."""
     ind = _cargar_oraculo()
@@ -452,7 +473,7 @@ def test_la_referencia_detecta_la_mutacion(mutada, arbol_antes):
         f"Mutación «{nombre}» SIN DETECTAR: ninguna cifra de la muestra, del esperado ni de la "
         "huella, ha cambiado (disparador T2 de P5: se avisa, no se arregla aquí)")
     esperadas = MUTACIONES_REALES[nombre][3]
-    faltan = [r for r in esperadas if not any(d.startswith(r) for d in diferencias)]
+    faltan = [r for r in esperadas if not any(_bajo_ruta(d, r) for d in diferencias)]
     assert not faltan, (
         f"Mutación «{nombre}»: se detecta, pero no se mueven las cifras previstas {faltan}; "
         f"cifras de la muestra que sí cambian: {diferencias[:20]}")
@@ -466,10 +487,16 @@ def test_el_arbol_de_trabajo_sigue_igual(arbol_antes):
 
 @referencia_mutaciones
 def test_el_codigo_del_pipeline_sigue_igual_que_en_main():
-    """`git diff main -- src/ingesta src/curacion src/analisis src/lanzador.py` vacío."""
+    """`git diff main -- src/ingesta src/curacion src/analisis src/lanzador.py` vacío.
+    Es una precondición de la 0.5 (la prueba se escribió sin tocar el pipeline): en las
+    ramas de otras tareas el código cambia de forma legítima, así que solo se exige aquí."""
     import subprocess  # nosec B404
     git = shutil.which("git")
     assert git is not None, "git no está en el PATH"
+    rama = subprocess.run([git, "-C", str(RAIZ), "rev-parse", "--abbrev-ref", "HEAD"],  # nosec B603
+                          capture_output=True, text=True, timeout=60).stdout.strip()
+    if not rama.startswith(RAMA_PRECONDICION):
+        pytest.skip(f"precondición solo de las ramas {RAMA_PRECONDICION}* (rama actual: {rama})")
     base = subprocess.run([git, "-C", str(RAIZ), "rev-parse", "--verify", "--quiet", "main"],  # nosec B603
                           capture_output=True, text=True, timeout=60)
     if base.returncode != 0:

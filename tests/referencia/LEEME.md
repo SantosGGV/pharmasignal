@@ -149,7 +149,7 @@ El generador calcula los valores exactos (`Fraction` en PRR y χ², `Decimal` a 
 
 ## Mutaciones
 
-Cada mutación modela una regla del pipeline como un argumento de `calcular()` en `calculo_independiente.py`, y la muestra está diseñada para que cada una mueva al menos una cifra. `test_la_muestra_detecta_cada_cambio` comprueba la cifra de la última columna, con su valor en el esperado y con la mutación, y que hay al menos una diferencia fuera de los umbrales registrados. `test_mutaciones_cubren_el_leeme` comprueba que esta tabla y la parametrización tienen las mismas mutaciones en el mismo orden. Son mutaciones del modelo en pandas: las mutaciones reales del código, sin commitear, son el paso 9.
+Cada mutación modela una regla del pipeline como un argumento de `calcular()` en `calculo_independiente.py`, y la muestra está diseñada para que cada una mueva al menos una cifra. `test_la_muestra_detecta_cada_cambio` comprueba la cifra de la última columna, con su valor en el esperado y con la mutación, y que hay al menos una diferencia fuera de los umbrales registrados. `test_mutaciones_cubren_el_leeme` comprueba que esta tabla y la parametrización tienen las mismas mutaciones en el mismo orden. Son mutaciones del modelo en pandas; las del código real están en «Mutaciones reales».
 
 <!-- referencia:mutaciones:inicio -->
 | Id | Argumento de `calcular` | Modela (fichero y regla) | Cifra que mueve: antes → después |
@@ -176,3 +176,16 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 | `pt_sin_minusculas` | `pt_minusculas` = falso | `curar_reac.py:75` | Las 14 reacciones pasan a mayúsculas y ALFA se parte: `farmaco alfa` con `REACCION ALFA` tiene a = 8,5 |
 | `trimestres_recodificados_vacio` | `trimestres_recodificados` = `[]` | `curar_geografia.py:90-94` | `geo_analizable` verdadero: 517 → 1039 (solo plata) |
 <!-- referencia:mutaciones:fin -->
+
+## Mutaciones reales
+
+`pytest tests/test_referencia_pipeline.py -q --referencia-mutaciones` copia `src/` y `config.toml` a una carpeta temporal, cambia un texto exacto en la copia (nunca en el árbol de trabajo) y lanza el pipeline entero sobre la muestra con el lanzador y su candado. La mutación cuenta como detectada si el lanzador termina con 0 y cambian las cifras previstas del esperado. Una que no cambie nada es la puerta P5 (disparador T2). Cada una cuesta una ejecución completa, de unos 5 a 8 minutos.
+
+| Mutación | Fichero y cambio | Cifras previstas | Cifras del esperado que cambian (5/12/2026) |
+| --- | --- | --- | --- |
+| `prr_min_mas` | `config.toml`: `prr_min` 2,0 → 2,01 (+0,5 %) | P+ (LAMBDA) `es_senal`: sí → no; señales 7 → 6 | 3 |
+| `prr_min` | `config.toml`: `prr_min` 2,0 → 1,99 (−0,5 %) | P− (MU) `es_senal`: no → sí; señales 7 → 8 | 3 |
+| `parentesis` | `src/curacion/curar_drug.py`: sin quitar los paréntesis de `drugname` | ALFA se parte en variantes; además N pasa de 1030 a 1032 y eso mueve MU, XI y PI | 105 |
+| `d_corregida` | `src/analisis/prr_ror.py`: d real + 0,5 en lugar de d real − 1 | `d_corregida`, MU (`es_senal`) y PI (`ror_significativo`) | 92 |
+
+Con las mismas mutaciones, el modelo en pandas de `calculo_independiente.py` da exactamente los mismos conteos (3, 3, 105 y 92) y las mismas rutas. Esa coincidencia es la evidencia de que el oráculo y el pipeline no comparten un error que se anule (F2).
