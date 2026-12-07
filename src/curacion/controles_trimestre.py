@@ -7,11 +7,12 @@ cada fichero sea la de la especificación de la FDA, cuántas filas trae cada
 fichero según una definición de línea fijada de antemano y que las sumas
 sha256 registradas coincidan en los dos sentidos.
 
-Solo usa la biblioteca estándar: no hay Spark, ni pandas, ni escritura alguna.
-Las funciones son puras y reciben la raíz de raw, la ruta de las sumas y las
-cabeceras esperadas como argumentos, para poder probarlas con datos sintéticos.
-Los umbrales y las rutas reales llegan por config.toml cuando se compongan los
-controles completos (el main y la línea de órdenes llegan en un paso posterior).
+Sin Spark y sin escribir nada. Los controles de raw solo usan la biblioteca
+estándar; los de bronce y plata leen las tablas Delta por lotes con deltalake y
+pyarrow, con la versión fijada al empezar. Las funciones reciben las rutas y los
+parámetros como argumentos, para poder probarlas con datos sintéticos; los
+umbrales reales llegan por config.toml (Parametros.de_config). El main y la
+línea de órdenes llegan en un paso posterior.
 
 Estos controles miden si lo que entra cambia de forma, de integridad o de
 codificación. No miden señales: una señal es una hipótesis de trabajo, no una
@@ -26,19 +27,41 @@ Definiciones fijadas en el dictamen previo de la 0.6 (docs/ciencia/):
 - C2g. Los trimestres se comparan como la tupla (año, n), nunca como texto.
 - C3. La cabecera se compara exacta, sin su terminador y sin quitar el BOM.
 - C4. Integridad en los dos sentidos y sin huecos entre trimestres.
+- C2b, C2c, C2d, C2e y C2f. La línea base de los controles relativos es la mediana
+  de los k trimestres anteriores presentes; un código ausente vale 0; el nulo y
+  el texto vacío son categorías propias; los valores van tal cual, sin recortar ni
+  pasar a mayúsculas; y los bordes de cada regla son estrictos o inclusivos según
+  se dice en cada función.
+- C6. Las aceptaciones son exactas (control, tabla, columna, código, trimestre y
+  sentido) y solo cubren fallos.
 """
 
 import fnmatch
 import hashlib
 import os
 import re
-from dataclasses import asdict, dataclass
-from pathlib import PurePosixPath
+import resource
+import statistics
+import sys
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from fractions import Fraction
+from pathlib import Path, PurePosixPath
+
+import pyarrow as pa
+import pyarrow.compute as pc
+
+# Raíz del repositorio en el sys.path para importar la configuración común.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from src import config  # noqa: E402
 
 # Límites técnicos de la lectura (no son umbrales de los controles): el tamaño de
 # cada trozo y los bytes máximos que se leen buscando el fin de la primera línea.
 TAM_TROZO = 8 * 1024 * 1024
 TOPE_CABECERA = 65536
+# Bytes máximos que se acumulan de una línea sin terminador. Si se pasa, el fichero
+# da el fallo linea_excedida y se deja de contar líneas (el sha256 sigue).
+TOPE_LINEA = 16 * 1024 * 1024
 
 # Carpetas de raw: la que casa con el glob de la ingesta y la que es válida.
 PATRON_CARPETA = "faers_ascii_*"
@@ -76,6 +99,9 @@ class Hallazgo:
     referencia: object = None
     umbral: object = None
     estado: str = "abierto"
+    # Solo en los hallazgos aceptados (C6): la clase A-D y su ADR o criterio.md.
+    clase: str = ""
+    referencia_aceptacion: str = ""
 
     def __post_init__(self):
         if self.severidad not in SEVERIDADES:
@@ -202,13 +228,17 @@ def _ultimo_terminador(datos):
     return max(datos.rfind(b"\n"), datos.rfind(b"\r"))
 
 
-def escanear_fichero(ruta, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA):
+def escanear_fichero(ruta, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA, tope_linea=TOPE_LINEA):
     """Una sola pasada, por trozos: sha256, líneas según C2a y primera línea.
 
     Devuelve un diccionario con sha256, lineas_fisicas, lineas_blanco, cr_sueltos,
     filas_esperadas (físicas - en blanco - 1, y nunca menos de 0), la cabecera
     (bytes, sin su terminador y sin quitar el BOM) y cabecera_excedida, que es True
     si no apareció un terminador en los primeros tope_cabecera bytes.
+
+    Si una línea acumula más de tope_linea bytes sin terminador, linea_excedida es
+    True, se deja de contar líneas (los contadores y filas_esperadas quedan en None)
+    y la pasada sigue solo para el sha256.
 
     Un «\\r\\n» partido entre dos trozos se cuenta como un solo terminador, porque
     un «\\r» al final de un trozo se guarda para decidirlo con el siguiente.
@@ -219,6 +249,7 @@ def escanear_fichero(ruta, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA):
     buf_cab = b""
     cab_lista = False
     cabecera, excedida = b"", False
+    linea_excedida = False
     with open(ruta, "rb") as f:
         while True:
             trozo = f.read(tam_trozo)
@@ -234,13 +265,19 @@ def escanear_fichero(ruta, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA):
                     cabecera, excedida, cab_lista = buf_cab[:tope_cabecera], True, True
                 if cab_lista:
                     buf_cab = b""
+            if linea_excedida:
+                continue
             datos = resto + trozo
             fin = len(datos) - 1 if datos.endswith(b"\r") else len(datos)
             idx = _ultimo_terminador(datos[:fin])
             if idx < 0:
                 resto = datos
+                if len(resto) > tope_linea:
+                    linea_excedida, resto = True, b""
                 continue
             completas, resto = datos[:idx + 1], datos[idx + 1:]
+            if len(resto) > tope_linea:
+                linea_excedida, resto = True, b""
             l, b, s = _contar_completas(completas)
             fisicas, blancas, sueltos = fisicas + l, blancas + b, sueltos + s
     if not cab_lista:
@@ -249,6 +286,12 @@ def escanear_fichero(ruta, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA):
             cabecera, excedida = buf_cab[:tope_cabecera], True
         else:
             cabecera = buf_cab
+    if linea_excedida:
+        return {
+            "sha256": sha.hexdigest(), "lineas_fisicas": None, "lineas_blanco": None,
+            "cr_sueltos": None, "filas_esperadas": None, "cabecera": cabecera,
+            "cabecera_excedida": excedida, "linea_excedida": True,
+        }
     if resto:
         idx = _ultimo_terminador(resto)
         if idx >= 0:
@@ -267,6 +310,7 @@ def escanear_fichero(ruta, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA):
         "filas_esperadas": max(fisicas - blancas - 1, 0),
         "cabecera": cabecera,
         "cabecera_excedida": excedida,
+        "linea_excedida": False,
     }
 
 
@@ -331,7 +375,7 @@ def leer_sumas(ruta_sumas):
 def _ficheros_txt(raiz):
     """Rutas relativas (con «/») de todos los .txt bajo raw: ASCII, Deleted y DELETED."""
     rutas = []
-    for dirpath, _dirs, nombres in os.walk(raiz):
+    for dirpath, _, nombres in os.walk(raiz):
         for n in nombres:
             if n.lower().endswith(".txt"):
                 rel = os.path.relpath(os.path.join(dirpath, n), raiz)
@@ -372,7 +416,8 @@ def verificar_sumas(raiz, ruta_sumas, shas_conocidos=None, tam_trozo=TAM_TROZO):
 
 # --- Composición de los controles de raw ------------------------------------------
 
-def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA):
+def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecera=TOPE_CABECERA,
+                  tope_linea=TOPE_LINEA):
     """Todos los controles de raw. cabeceras es el diccionario tabla -> cabecera esperada.
 
     Devuelve un diccionario con los hallazgos (instancias de Hallazgo, ordenadas por
@@ -384,9 +429,12 @@ def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecer
     hallazgos += h_tablas
     escaneados, shas = [], {}
     for trimestre, tabla, ruta in ficheros:
-        r = escanear_fichero(ruta, tam_trozo, tope_cabecera)
+        r = escanear_fichero(ruta, tam_trozo, tope_cabecera, tope_linea)
         rel = os.path.relpath(ruta, raiz).replace(os.sep, "/")
         shas[rel] = r["sha256"]
+        if r["linea_excedida"]:
+            hallazgos.append(Hallazgo("linea_excedida", "fallo", tabla=tabla, trimestre=trimestre,
+                                      valor=f"más de {tope_linea} bytes sin terminador"))
         hallazgos += controlar_cabecera(tabla, trimestre, r["cabecera"], r["cabecera_excedida"],
                                         cabeceras[tabla])
         escaneados.append({
@@ -403,3 +451,559 @@ def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecer
         "ficheros": escaneados,
         "sumas": resumen_sumas,
     }
+
+
+# ==============================================================================
+# Bronce y plata (0.6, parte 2): lectura por lotes, métricas por trimestre y reglas
+# ==============================================================================
+
+NULO = "(nulo)"
+VACIO = "(vacío)"
+MAX_ETIQUETA = 60
+RE_TRIMESTRE_VALIDO = re.compile(r"^\d{4}q[1-4]$")
+CLASES = ("A", "B", "C", "D")
+
+# Textos de los hallazgos (R9): hablan del número de notificaciones y nunca de
+# señales ni de incidencia.
+_TEXTOS = {
+    "codigo_cambio": "cambio en el número de notificaciones con el código «{codigo}» en {tabla}.{columna}: "
+                     "{valor} frente a una mediana de {referencia} en los trimestres anteriores",
+    "filas_cambio": "cambio en el número de filas de {tabla}: {valor} frente a una mediana de {referencia}",
+    "nulos_cambio": "cambio en la proporción de nulos de {tabla}.{columna}: {valor} frente a una mediana de {referencia}",
+    "filas_raw_bronce": "las filas de {tabla} en bronce ({valor}) no coinciden con las esperadas de raw ({referencia})",
+    "primaryid_demo": "primaryid {codigo} en DEMO: {valor} registros",
+    "huerfanos": "{valor} registros de {tabla} con un primaryid que no está en DEMO del mismo trimestre",
+    "age_cod_sin_normalizar": "age_cod «{codigo}» sin normalizar: {valor} registros",
+    "trimestre_sin_clasificar": "trimestre posterior al último de la lista de clasificados y sin recodificar",
+    "trimestre_no_valido": "trimestre «{codigo}» con un formato no válido en {tabla}: {valor} registros",
+    "aceptacion_sin_uso": "aceptación de {control} en {tabla}.{columna} con el código «{codigo}» que no cubre ningún hallazgo",
+}
+
+
+class ErrorControles(Exception):
+    """Un problema que impide medir (esquema inesperado, tabla ausente...)."""
+
+
+class TopeMemoriaSuperado(ErrorControles):
+    """El pico de memoria del proceso supera [controles] memoria_gb."""
+
+
+@dataclass
+class Parametros:
+    """Parámetros de los controles de bronce y plata; de_config() los lee de config.toml."""
+    historial: int
+    filas_factor_max: float
+    nulos_dif_max: float
+    codigo_min_reportes: int
+    codigo_factor_max: float
+    codigo_factor_aviso: float
+    columnas_codigo: list = field(default_factory=list)
+    age_cod_normalizados: list = field(default_factory=list)
+    ultimo_trimestre_es: str = ""
+    trimestres_recodificados: list = field(default_factory=list)
+    memoria_gb: float = 6
+    filas_lote: int = 1000000
+
+    @classmethod
+    def de_config(cls):
+        return cls(
+            historial=config.CONTROLES_HISTORIAL_TRIMESTRES,
+            filas_factor_max=config.CONTROLES_FILAS_FACTOR_MAX,
+            nulos_dif_max=config.CONTROLES_NULOS_DIF_MAX,
+            codigo_min_reportes=config.CONTROLES_CODIGO_MIN_REPORTES,
+            codigo_factor_max=config.CONTROLES_CODIGO_FACTOR_MAX,
+            codigo_factor_aviso=config.CONTROLES_CODIGO_FACTOR_AVISO,
+            columnas_codigo=list(config.CONTROLES_COLUMNAS_CODIGO),
+            age_cod_normalizados=list(config.CONTROLES_AGE_COD_NORMALIZADOS),
+            ultimo_trimestre_es=config.GEOGRAFIA_ULTIMO_TRIMESTRE_ES,
+            trimestres_recodificados=list(config.GEOGRAFIA_TRIMESTRES_RECODIFICADOS),
+            memoria_gb=config.CONTROLES_MEMORIA_GB,
+            filas_lote=config.CONTROLES_FILAS_LOTE,
+        )
+
+
+def pico_memoria_gb():
+    """Pico de memoria residente del proceso, en GB (ru_maxrss va en KB en Linux)."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 ** 2
+
+
+def _vigilar_memoria(memoria_gb):
+    if pico_memoria_gb() > memoria_gb:
+        raise TopeMemoriaSuperado(f"el pico de memoria supera {memoria_gb} GB")
+
+
+def limpiar_texto(texto, maximo=MAX_ETIQUETA):
+    """Texto de los datos sin caracteres no imprimibles y cortado a maximo caracteres."""
+    limpio = "".join(c for c in str(texto) if c.isprintable())
+    return limpio if len(limpio) <= maximo else limpio[:maximo - 1] + "…"
+
+
+def clave_valor(valor):
+    """Categoría de un valor (C2d y C2e): el nulo y el texto vacío o de solo caracteres
+    menores o iguales que U+0020 son categorías propias; el resto, tal cual."""
+    if valor is None:
+        return NULO
+    if not isinstance(valor, str):
+        valor = str(valor)
+    if not valor.strip("".join(chr(i) for i in range(0x21))):
+        return VACIO
+    return valor
+
+
+def etiqueta_codigo(clave):
+    """Texto de un código para los hallazgos: saneado y cortado."""
+    return limpiar_texto(clave)
+
+
+# --- Lectura por lotes ---------------------------------------------------------------
+
+def version_delta(ruta):
+    """Versión actual de una tabla Delta, leída sin Spark."""
+    from deltalake import DeltaTable
+    return DeltaTable(str(ruta)).version()
+
+
+def _dataset(ruta, version):
+    from deltalake import DeltaTable
+    if not (Path(ruta) / "_delta_log").is_dir():
+        raise ErrorControles(f"no existe la tabla Delta {ruta}")
+    return DeltaTable(str(ruta), version=version).to_pyarrow_dataset()
+
+
+def medir_tabla(ruta, version, tabla, columnas_codigo, conjuntos_demo=None, filas_lote=None, memoria_gb=None):
+    """Mide una tabla de bronce por lotes: filas y nulos por columna y trimestre, los
+    conteos por valor de columnas_codigo (nombres de columna de esta tabla) y las claves.
+
+    En DEMO (conjuntos_demo es None) cuenta los primaryid nulos y repetidos dentro de
+    cada trimestre y devuelve los conjuntos de primaryid por trimestre. En las demás
+    cuenta los huérfanos: registros con primaryid nulo o que no está en el DEMO del
+    mismo trimestre (is_in contra el conjunto de ese trimestre, nunca contra todos).
+    Devuelve (metricas, conjuntos).
+    """
+    filas_lote = filas_lote or config.CONTROLES_FILAS_LOTE
+    memoria_gb = memoria_gb or config.CONTROLES_MEMORIA_GB
+    dataset = _dataset(ruta, version)
+    columnas = list(dataset.schema.names)
+    es_demo = conjuntos_demo is None
+    for c in ["trimestre", "primaryid"] + list(columnas_codigo):
+        if c not in columnas:
+            raise ErrorControles(f"la tabla {tabla} no tiene la columna {c}")
+    otras = [c for c in columnas if c != "trimestre"]
+    filas, nulos = Counter(), {}
+    codigos = {c: {} for c in columnas_codigo}
+    huerfanos = Counter()
+    ids = {}
+    for lote in dataset.to_batches(columns=columnas, batch_size=filas_lote):
+        t = pa.Table.from_batches([lote])
+        if not t.num_rows:
+            continue
+        agg = t.group_by("trimestre").aggregate([([], "count_all")] + [(c, "count") for c in otras])
+        for fila in agg.to_pylist():
+            tr = clave_valor(fila["trimestre"])
+            filas[tr] += fila["count_all"]
+            por_col = nulos.setdefault(tr, Counter())
+            for c in otras:
+                por_col[c] += fila["count_all"] - fila[f"{c}_count"]
+        for c in columnas_codigo:
+            agg = t.group_by(["trimestre", c]).aggregate([([], "count_all")])
+            for fila in agg.to_pylist():
+                cuentas = codigos[c].setdefault(clave_valor(fila["trimestre"]), Counter())
+                cuentas[clave_valor(fila[c])] += fila["count_all"]
+        for tr in pc.unique(t["trimestre"]).to_pylist():
+            mascara = pc.is_null(t["trimestre"]) if tr is None else pc.equal(t["trimestre"], tr)
+            sub = t.filter(mascara)["primaryid"]
+            clave = clave_valor(tr)
+            if es_demo:
+                ids.setdefault(clave, []).append(sub.drop_null())
+            else:
+                conjunto = conjuntos_demo.get(clave)
+                if conjunto is None:
+                    huerfanos[clave] += len(sub)
+                else:
+                    dentro = pc.is_in(sub, value_set=conjunto)
+                    huerfanos[clave] += len(sub) - pc.sum(pc.cast(dentro, pa.int64())).as_py() \
+                        if len(sub) else 0
+        _vigilar_memoria(memoria_gb)
+    metricas = {
+        "filas": dict(filas),
+        "nulos": {tr: dict(c) for tr, c in nulos.items()},
+        "codigos": {c: {tr: dict(v) for tr, v in por_tr.items()} for c, por_tr in codigos.items()},
+    }
+    conjuntos = {}
+    if es_demo:
+        claves = {}
+        for tr, trozos in ids.items():
+            todos = pa.chunked_array(trozos, type=pa.string()) if trozos else pa.chunked_array([], pa.string())
+            unicos = pc.unique(todos)
+            conjuntos[tr] = unicos
+            claves[tr] = {"nulos": nulos.get(tr, {}).get("primaryid", 0), "repetidos": len(todos) - len(unicos)}
+        metricas["claves"] = claves
+    else:
+        metricas["huerfanos"] = dict(huerfanos)
+    return metricas, conjuntos
+
+
+def medir_age_cod(ruta, version, filas_lote=None, memoria_gb=None):
+    """Conteos de age_cod por trimestre en plata/demo_curado: {trimestre: {valor: filas}}."""
+    filas_lote = filas_lote or config.CONTROLES_FILAS_LOTE
+    memoria_gb = memoria_gb or config.CONTROLES_MEMORIA_GB
+    dataset = _dataset(ruta, version)
+    for c in ("trimestre", "age_cod"):
+        if c not in dataset.schema.names:
+            raise ErrorControles(f"demo_curado no tiene la columna {c}")
+    cuentas = {}
+    for lote in dataset.to_batches(columns=["trimestre", "age_cod"], batch_size=filas_lote):
+        t = pa.Table.from_batches([lote])
+        if t.num_rows:
+            for fila in t.group_by(["trimestre", "age_cod"]).aggregate([([], "count_all")]).to_pylist():
+                por_tr = cuentas.setdefault(clave_valor(fila["trimestre"]), Counter())
+                por_tr[clave_valor(fila["age_cod"])] += fila["count_all"]
+        _vigilar_memoria(memoria_gb)
+    return {tr: dict(c) for tr, c in cuentas.items()}
+
+
+def medir_delta(ruta_bronce, ruta_plata, tablas, params, nombre_demo_curado="demo_curado"):
+    """Mide bronce y plata sin Spark. DEMO va primero, para los conjuntos de primaryid.
+
+    Fija la versión Delta de cada tabla al empezar y la vuelve a leer al terminar:
+    si cambia, la ejecución no fue de solo lectura. Devuelve un diccionario con las
+    métricas de bronce por tabla, los conteos de age_cod de plata y las versiones.
+    """
+    ruta_bronce, ruta_plata = Path(ruta_bronce), Path(ruta_plata)
+    rutas = {f"bronce/{t}": ruta_bronce / t for t in tablas}
+    rutas[f"plata/{nombre_demo_curado}"] = ruta_plata / nombre_demo_curado
+    for nombre, ruta in rutas.items():
+        if not (ruta / "_delta_log").is_dir():
+            raise ErrorControles(f"no existe la tabla Delta {nombre}")
+    antes = {nombre: version_delta(ruta) for nombre, ruta in rutas.items()}
+    por_tabla = {}
+    por_columna = {}
+    for c in params.columnas_codigo:
+        tabla, columna = c.split(".")
+        por_columna.setdefault(tabla, []).append(columna)
+    conjuntos = {}
+    orden = ["demo"] + [t for t in tablas if t != "demo"]
+    for tabla in orden:
+        metricas, c = medir_tabla(
+            rutas[f"bronce/{tabla}"], antes[f"bronce/{tabla}"], tabla, por_columna.get(tabla, []),
+            None if tabla == "demo" else conjuntos, params.filas_lote, params.memoria_gb)
+        por_tabla[tabla] = metricas
+        if tabla == "demo":
+            conjuntos = c
+    age = medir_age_cod(rutas[f"plata/{nombre_demo_curado}"], antes[f"plata/{nombre_demo_curado}"],
+                        params.filas_lote, params.memoria_gb)
+    despues = {nombre: version_delta(ruta) for nombre, ruta in rutas.items()}
+    return {
+        "bronce": por_tabla,
+        "plata_age_cod": age,
+        "versiones": {n: {"antes": antes[n], "despues": despues[n]} for n in rutas},
+    }
+
+
+# --- Reglas ---------------------------------------------------------------------------
+
+def _fraccion(x):
+    """Fracción exacta de un umbral escrito en el TOML (0.20 es 1/5, no un float)."""
+    return Fraction(str(x)) if isinstance(x, float) else Fraction(x)
+
+
+def _razon(n, m):
+    """Razón (n+1)/(m+1), exacta. La corrección +1 evita dividir por 0."""
+    return Fraction(n + 1) / (Fraction(m) + 1)
+
+
+def _supera(razon, factor):
+    """«sube» si razón > factor, «cae» si razón < 1/factor (los dos, estrictos), si no None."""
+    g = _fraccion(factor)
+    if razon > g:
+        return "sube"
+    if razon * g < 1:
+        return "cae"
+    return None
+
+
+def _anteriores(trimestres, i, k):
+    return trimestres[i - k:i]
+
+
+def _sentido_delta(n, m):
+    return "sube" if n > m else "cae" if n < m else "ninguno"
+
+
+class _Contadores:
+    """Contadores por control: evaluados, pasan, sin historial, bajo el suelo, hallazgos y aceptados."""
+
+    def __init__(self):
+        self.datos = {}
+
+    def sumar(self, control, **kw):
+        d = self.datos.setdefault(control, dict.fromkeys(CLAVES_CONTADOR, 0))
+        for k, v in kw.items():
+            d[k] += int(v)
+
+
+CLAVES_CONTADOR = ("evaluados", "pasan", "sin_historial", "bajo_suelo", "hallazgos", "aceptados")
+
+
+def completar_contadores(contadores, hallazgos):
+    """Pone en los contadores por control el número de hallazgos y de aceptados.
+
+    Se puede repetir (por ejemplo, tras aplicar las aceptaciones): recalcula desde cero."""
+    for d in contadores.values():
+        d["hallazgos"] = d["aceptados"] = 0
+    for h in hallazgos:
+        d = contadores.setdefault(h.control, dict.fromkeys(CLAVES_CONTADOR, 0))
+        d["hallazgos"] += 1
+        d["aceptados"] += h.estado == "aceptado"
+    return contadores
+
+
+def _evaluar_codigos(tabla, columna, por_trimestre, params, evaluaciones, hallazgos, sin_hist, resumen, cont):
+    trimestres = sorted((t for t in por_trimestre if RE_TRIMESTRE_VALIDO.match(t)), key=clave_trimestre)
+    k = params.historial
+    for i, t in enumerate(trimestres):
+        if i < k:
+            sin_hist.append({"control": "codigo_cambio", "tabla": tabla, "columna": columna, "trimestre": t})
+            cont.sumar("codigo_cambio", sin_historial=1)
+            continue
+        previos = _anteriores(trimestres, i, k)
+        codigos = set(por_trimestre[t])
+        for p in previos:
+            codigos |= set(por_trimestre[p])
+        subidas = bajadas = 0
+        for codigo in sorted(codigos):
+            n = por_trimestre[t].get(codigo, 0)
+            valores = [por_trimestre[p].get(codigo, 0) for p in previos]
+            m = statistics.median(valores)
+            delta = n - m
+            if delta > 0:
+                subidas += delta
+            else:
+                bajadas += delta
+            razon = _razon(n, m)
+            ev = {"control": "codigo_cambio", "tabla": tabla, "columna": columna,
+                  "codigo": etiqueta_codigo(codigo), "trimestre": t, "n": n, "m": m,
+                  "anteriores": [{"trimestre": p, "n": v} for p, v in zip(previos, valores)],
+                  "razon": float(razon), "delta": delta, "resultado": "pasa"}
+            cont.sumar("codigo_cambio", evaluados=1)
+            if max(n, m) < params.codigo_min_reportes:
+                ev["resultado"] = "bajo_suelo"
+                cont.sumar("codigo_cambio", bajo_suelo=1)
+            else:
+                sentido = _supera(razon, params.codigo_factor_max)
+                severidad, umbral = "fallo", params.codigo_factor_max
+                if sentido is None:
+                    sentido = _supera(razon, params.codigo_factor_aviso)
+                    severidad, umbral = "aviso", params.codigo_factor_aviso
+                if sentido is None:
+                    cont.sumar("codigo_cambio", pasan=1)
+                else:
+                    ev["resultado"] = severidad
+                    hallazgos.append(Hallazgo("codigo_cambio", severidad, tabla=tabla, columna=columna,
+                                              codigo=etiqueta_codigo(codigo), trimestre=t, sentido=sentido,
+                                              valor=n, referencia=m, umbral=umbral))
+            evaluaciones.append(ev)
+        resumen.append({"tabla": tabla, "columna": columna, "trimestre": t,
+                        "suma_subidas": subidas, "suma_bajadas": bajadas})
+
+
+def _evaluar_filas(tabla, filas, params, evaluaciones, hallazgos, sin_hist, cont):
+    trimestres = sorted((t for t in filas if RE_TRIMESTRE_VALIDO.match(t)), key=clave_trimestre)
+    k = params.historial
+    for i, t in enumerate(trimestres):
+        if i < k:
+            sin_hist.append({"control": "filas_cambio", "tabla": tabla, "trimestre": t})
+            cont.sumar("filas_cambio", sin_historial=1)
+            continue
+        previos = _anteriores(trimestres, i, k)
+        valores = [filas[p] for p in previos]
+        n, m = filas[t], statistics.median(valores)
+        razon = _razon(n, m)
+        sentido = _supera(razon, params.filas_factor_max)
+        ev = {"control": "filas_cambio", "tabla": tabla, "columna": "", "codigo": "", "trimestre": t, "n": n, "m": m,
+              "anteriores": [{"trimestre": p, "n": v} for p, v in zip(previos, valores)],
+              "razon": float(razon), "delta": n - m, "resultado": "pasa" if sentido is None else "aviso"}
+        cont.sumar("filas_cambio", evaluados=1, pasan=sentido is None)
+        if sentido is not None:
+            hallazgos.append(Hallazgo("filas_cambio", "aviso", tabla=tabla, trimestre=t, sentido=sentido,
+                                      valor=n, referencia=m, umbral=params.filas_factor_max))
+        evaluaciones.append(ev)
+
+
+def _evaluar_nulos(tabla, filas, nulos, params, evaluaciones, hallazgos, sin_hist, cont):
+    trimestres = sorted((t for t in filas if RE_TRIMESTRE_VALIDO.match(t)), key=clave_trimestre)
+    columnas = sorted({c for t in trimestres for c in nulos.get(t, {})})
+    k = params.historial
+    d = _fraccion(params.nulos_dif_max)
+    for columna in columnas:
+        prop = {t: Fraction(nulos[t].get(columna, 0), filas[t]) for t in trimestres if filas[t]}
+        ts = [t for t in trimestres if t in prop]
+        for i, t in enumerate(ts):
+            if i < k:
+                sin_hist.append({"control": "nulos_cambio", "tabla": tabla, "columna": columna, "trimestre": t})
+                cont.sumar("nulos_cambio", sin_historial=1)
+                continue
+            previos = _anteriores(ts, i, k)
+            valores = [prop[p] for p in previos]
+            m = statistics.median(valores)
+            dif = prop[t] - m
+            salta = abs(dif) > d
+            ev = {"control": "nulos_cambio", "tabla": tabla, "columna": columna, "codigo": "", "trimestre": t,
+                  "n": float(prop[t]), "m": float(m),
+                  "anteriores": [{"trimestre": p, "n": float(v)} for p, v in zip(previos, valores)],
+                  "diferencia": float(dif), "delta": float(dif), "resultado": "aviso" if salta else "pasa"}
+            cont.sumar("nulos_cambio", evaluados=1, pasan=not salta)
+            if salta:
+                hallazgos.append(Hallazgo("nulos_cambio", "aviso", tabla=tabla, columna=columna, trimestre=t,
+                                          sentido="sube" if dif > 0 else "cae", valor=float(prop[t]),
+                                          referencia=float(m), umbral=params.nulos_dif_max))
+            evaluaciones.append(ev)
+
+
+def analizar_metricas(medidas, filas_raw, params, trimestres_raw=()):
+    """Aplica las reglas a las métricas de medir_delta. Es puro: no lee nada.
+
+    filas_raw es {(tabla, trimestre): filas esperadas de raw}, o None para saltar
+    ese control; trimestres_raw son los trimestres de raw, para el control de
+    trimestres sin clasificar. Devuelve los hallazgos, todas las evaluaciones
+    (no solo las que saltan), los trimestres sin historial, las sumas de subidas y
+    bajadas por trimestre y columna (R8) y los contadores por control.
+    """
+    hallazgos, evaluaciones, sin_hist, resumen = [], [], [], []
+    cont = _Contadores()
+    bronce = medidas["bronce"]
+    # Trimestres con un formato que no es aaaaqn: no se pueden comparar como tupla.
+    for tabla, m in bronce.items():
+        for t, n in m["filas"].items():
+            cont.sumar("trimestre_no_valido", evaluados=1, pasan=bool(RE_TRIMESTRE_VALIDO.match(t)))
+            if not RE_TRIMESTRE_VALIDO.match(t):
+                hallazgos.append(Hallazgo("trimestre_no_valido", "fallo", tabla=tabla, codigo=limpiar_texto(t),
+                                          valor=n))
+    # filas de raw frente a bronce (C4): una combinación en un solo lado también es fallo.
+    if filas_raw is not None:
+        en_bronce = {(tabla, t): n for tabla, m in bronce.items() for t, n in m["filas"].items()}
+        for clave in sorted(set(en_bronce) | set(filas_raw), key=lambda c: (c[0], c[1])):
+            tabla, t = clave
+            b, r = en_bronce.get(clave), filas_raw.get(clave)
+            if r is None and clave in filas_raw:
+                continue  # raw no pudo contar las líneas (linea_excedida): ya es un fallo aparte.
+            cont.sumar("filas_raw_bronce", evaluados=1)
+            if b == r:
+                cont.sumar("filas_raw_bronce", pasan=1)
+                continue
+            hallazgos.append(Hallazgo(
+                "filas_raw_bronce", "fallo", tabla=tabla, trimestre=t if RE_TRIMESTRE_VALIDO.match(t) else "",
+                codigo="solo_raw" if b is None else "solo_bronce" if r is None else "distinto",
+                valor=b, referencia=r))
+    # claves
+    for t, c in sorted(bronce.get("demo", {}).get("claves", {}).items()):
+        if not RE_TRIMESTRE_VALIDO.match(t):
+            continue
+        cont.sumar("primaryid_demo", evaluados=1, pasan=not (c["nulos"] or c["repetidos"]))
+        for codigo in ("nulos", "repetidos"):
+            if c[codigo]:
+                hallazgos.append(Hallazgo("primaryid_demo", "fallo", tabla="demo", columna="primaryid",
+                                          codigo="nulo" if codigo == "nulos" else "repetido", trimestre=t,
+                                          valor=c[codigo], referencia=0))
+    for tabla, m in sorted(bronce.items()):
+        for t, n in sorted(m.get("huerfanos", {}).items()):
+            if not RE_TRIMESTRE_VALIDO.match(t):
+                continue
+            cont.sumar("huerfanos", evaluados=1, pasan=n == 0)
+            if n:
+                hallazgos.append(Hallazgo("huerfanos", "fallo", tabla=tabla, columna="primaryid", trimestre=t,
+                                          valor=n, referencia=0))
+    # reglas relativas
+    for tabla, m in sorted(bronce.items()):
+        _evaluar_filas(tabla, m["filas"], params, evaluaciones, hallazgos, sin_hist, cont)
+        _evaluar_nulos(tabla, m["filas"], m["nulos"], params, evaluaciones, hallazgos, sin_hist, cont)
+        for columna, por_tr in sorted(m["codigos"].items()):
+            _evaluar_codigos(tabla, columna, por_tr, params, evaluaciones, hallazgos, sin_hist, resumen, cont)
+    # age_cod en plata: igualdad exacta con la de curar_demo.py (sin recortar ni pasar a mayúsculas)
+    normalizados = set(params.age_cod_normalizados)
+    for t, valores in sorted(medidas["plata_age_cod"].items()):
+        for valor, n in sorted(valores.items()):
+            if valor == NULO:
+                continue
+            cont.sumar("age_cod_sin_normalizar", evaluados=1, pasan=valor in normalizados)
+            if valor not in normalizados:
+                hallazgos.append(Hallazgo("age_cod_sin_normalizar", "fallo", tabla="demo", columna="age_cod",
+                                          codigo=etiqueta_codigo(valor),
+                                          trimestre=t if RE_TRIMESTRE_VALIDO.match(t) else "", valor=n))
+    # trimestres posteriores al último de España y sin recodificar (se comparan como tupla)
+    todos = {t for m in bronce.values() for t in m["filas"] if RE_TRIMESTRE_VALIDO.match(t)}
+    todos |= {t for t in trimestres_raw if RE_TRIMESTRE_VALIDO.match(t)}
+    ultimo = clave_trimestre(params.ultimo_trimestre_es)
+    for t in sorted(todos, key=clave_trimestre):
+        if clave_trimestre(t) > ultimo:
+            ok = t in params.trimestres_recodificados
+            cont.sumar("trimestre_sin_clasificar", evaluados=1, pasan=ok)
+            if not ok:
+                hallazgos.append(Hallazgo("trimestre_sin_clasificar", "fallo", trimestre=t,
+                                          referencia=params.ultimo_trimestre_es))
+    hallazgos.sort(key=lambda h: (h.clave_trimestre, h.control, h.tabla, h.columna, h.codigo))
+    return {"hallazgos": hallazgos, "evaluaciones": evaluaciones, "sin_historial": sin_hist,
+            "resumen_codigos": resumen, "contadores": completar_contadores(cont.datos, hallazgos)}
+
+
+# --- Aceptaciones (C6) -------------------------------------------------------------------
+
+def aplicar_aceptaciones(hallazgos, aceptados, ignorar=False):
+    """Marca como aceptados los fallos que casan con una aceptación exacta.
+
+    Casa la tupla (control, tabla, columna, código, sentido) y el trimestre dentro
+    de la lista explícita de la aceptación: otro sentido u otro trimestre no casa, y
+    no hay comodines. Solo cubre fallos. Una pareja (aceptación, trimestre) que no
+    cubre nada da el aviso aceptacion_sin_uso. Con ignorar=True (el modo «sin
+    aceptados») no se aplica ninguna. Devuelve la lista, con los avisos añadidos.
+    """
+    if ignorar:
+        return list(hallazgos)
+    usadas = set()
+    for h in hallazgos:
+        if h.severidad != "fallo" or h.estado != "abierto":
+            continue
+        for i, a in enumerate(aceptados):
+            if (a["control"], a["tabla"], a["columna"], a["codigo"], a["sentido"]) == \
+                    (h.control, h.tabla, h.columna, h.codigo, h.sentido) and h.trimestre in a["trimestres"]:
+                h.estado, h.clase, h.referencia_aceptacion = "aceptado", a["clase"], a["referencia"]
+                usadas.add((i, h.trimestre))
+                break
+    sin_uso = []
+    for i, a in enumerate(aceptados):
+        for t in a["trimestres"]:
+            if (i, t) not in usadas:
+                sin_uso.append(Hallazgo("aceptacion_sin_uso", "aviso", tabla=a["tabla"], columna=a["columna"],
+                                        codigo=a["codigo"], trimestre=t, sentido=a["sentido"],
+                                        valor=a["control"]))
+    return list(hallazgos) + sin_uso
+
+
+def texto_hallazgo(h):
+    """Frase en español de un hallazgo. Habla de cambios en el número de notificaciones,
+    nunca de señales ni de incidencia (R9); lo que viene de los datos va saneado."""
+    plantilla = _TEXTOS.get(h.control)
+    if plantilla is None:
+        return f"{h.control}: {limpiar_texto(h.valor) if h.valor is not None else ''}".strip()
+    return plantilla.format(
+        codigo=limpiar_texto(h.codigo), tabla=h.tabla, columna=h.columna, control=h.valor,
+        valor=limpiar_texto(h.valor) if h.valor is not None else "(sin dato)",
+        referencia=limpiar_texto(h.referencia) if h.referencia is not None else "(sin dato)")
+
+
+def controlar_delta(ruta_bronce, ruta_plata, params, filas_raw=None, trimestres_raw=(), aceptados=(),
+                    sin_aceptados=False, tablas=None):
+    """Mide bronce y plata y aplica las reglas y las aceptaciones. Solo lee.
+
+    tablas son las tablas de bronce a medir (por defecto, las de las cabeceras de
+    config). Devuelve el resultado de analizar_metricas con las aceptaciones
+    aplicadas, las métricas medidas y las versiones Delta antes y después.
+    """
+    tablas = list(tablas or config.CONTROLES_CABECERAS)
+    medidas = medir_delta(ruta_bronce, ruta_plata, tablas, params)
+    r = analizar_metricas(medidas, filas_raw, params, trimestres_raw)
+    r["hallazgos"] = aplicar_aceptaciones(r["hallazgos"], list(aceptados), ignorar=sin_aceptados)
+    r["contadores"] = completar_contadores(r["contadores"], r["hallazgos"])
+    r["medidas"] = medidas
+    r["versiones"] = medidas["versiones"]
+    return r
