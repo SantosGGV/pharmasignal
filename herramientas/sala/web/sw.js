@@ -20,8 +20,10 @@ self.addEventListener("fetch", function (ev) {
   if (url.pathname.indexOf("/api/") === 0) return; // red directa, sin caché
   if (CARCASA.indexOf(url.pathname) === -1) return;
   ev.respondWith(fetch(req).then(function (r) {
-    var copia = r.clone();
-    caches.open(CACHE).then(function (c) { c.put(req, copia); });
+    if (r.ok) {
+      var copia = r.clone();
+      caches.open(CACHE).then(function (c) { c.put(req, copia); });
+    }
     return r;
   }).catch(function () { return caches.match(req); }));
 });

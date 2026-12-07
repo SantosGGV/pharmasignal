@@ -324,6 +324,9 @@ FALSA_LARGA = "abcd1234" + "efgh5678"
     (f"aws configure --secret-key {FALSA}", FALSA),
     ("curl -H 'X-Auth-To" + f"ken: {FALSA}' https://example.org", FALSA),
     ("curl -H 'Authori" + f"zation: {FALSA}' https://example.org", FALSA),
+    ("curl -H 'Authori" + f"zation: Token {FALSA}' https://example.org", FALSA),
+    ("psql postgres://u:" + f"{FALSA}@host/db", FALSA),
+    (f"docker login -u yo -p {FALSA} registro", FALSA),
 ])
 def test_quita_credenciales_en_ordenes(orden, secreto):
     assert secreto not in hook.sanear(orden, None)

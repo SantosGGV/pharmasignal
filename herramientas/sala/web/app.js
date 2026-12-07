@@ -389,7 +389,7 @@
     conCache("hoja", f.hoja, function () { pintaHoja(f); });
     conCache("hist", f.historial, function () { pintaHistorial(f); });
     conCache("act", [f.eventos, filtros], function () { pintaActividad(f); });
-    if (foco) { var n = document.querySelector('[data-foco="' + foco + '"]'); if (n && n !== document.activeElement) n.focus(); }
+    if (foco) { var n = document.querySelector('[data-foco="' + CSS.escape(foco) + '"]'); if (n && n !== document.activeElement) n.focus(); }
   }
 
   function cambiaVista(v) {

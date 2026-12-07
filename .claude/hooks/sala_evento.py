@@ -56,8 +56,9 @@ SECRETOS = [
     re.compile(r"(?i)(?<!\S)(-u|--user)\s+[^\s:]+:\S+"),
     re.compile(r"(?i)\bsshpass\s+-p\s*\S+"),
     re.compile(r"(?i)\b(mysql|mysqldump|mysqladmin)\b[^|;&]*?\s-p\S+"),
-    re.compile(r"(?i)\b(authorization|cookie|set-cookie|x-[a-z0-9-]*(auth|token|key|secret)[a-z0-9-]*)\s*:\s*\S+"),
-    re.compile(r"(?i)(https?://)[^/\s:@]+:[^/\s@]+@"),
+    re.compile(r"(?i)\b(authorization|cookie|set-cookie|x-[a-z0-9-]*(auth|token|key|secret)[a-z0-9-]*)\s*:\s*[^'\"\n]+"),
+    re.compile(r"(?i)\b[a-z][a-z0-9+.\-]*://[^/\s:@]+:[^/\s@]+@"),
+    re.compile(r"(?i)\b(docker|podman)\s+login\b[^|;&]*?\s(-p|--password)[\s=]*\S+"),
     re.compile(r"\b[A-Fa-f0-9]{32,}\b"),
     # Base64 largo con dígitos, minúsculas y mayúsculas (así no se come rutas largas).
     re.compile(r"(?=[A-Za-z0-9+/_\-]*\d)(?=[A-Za-z0-9+/_\-]*[a-z])(?=[A-Za-z0-9+/_\-]*[A-Z])"

@@ -14,8 +14,9 @@ edge="/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 [ -x "$edge" ] || { echo "No encuentro Edge en Windows." >&2; exit 2; }
 fecha="$(date +%F)"
 temporal="$(mktemp -d)"
-ventanas="$(wslpath -w "$(mktemp -d -p /mnt/c/Windows/Temp 2>/dev/null || mktemp -d)")"
-trap 'kill "${pid:-0}" 2>/dev/null || true; rm -rf "$temporal"' EXIT
+ventanas_linux="$(mktemp -d -p /mnt/c/Windows/Temp 2>/dev/null || mktemp -d)"
+ventanas="$(wslpath -w "$ventanas_linux")"
+trap 'kill "${pid:-0}" 2>/dev/null || true; rm -rf "$temporal" "$ventanas_linux"' EXIT
 
 cp -r "$raiz/tests/sala/ejemplo" "$temporal/privado"
 /usr/bin/python3 -I - "$temporal/privado" "$temporal/puerto" "$dir" <<'PY' &

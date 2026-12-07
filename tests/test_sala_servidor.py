@@ -589,3 +589,13 @@ def test_informe_no_pinta_ramas_con_caracteres_raros():
     foto = {"hoja": [], "tareas": [], "puertas": [], "sin_integrar": ["fase0/0.1-x;rm -rf ~", "fase0/0.2-bien"]}
     informe = "\n".join(ordenes.informe_estado(foto))
     assert "rm -rf" not in informe and "fase0/0.2-bien" in informe
+
+
+def test_hsts_y_permissions_policy(sala):
+    srv, _ = sala
+    respuesta, _ = pedir(srv, "GET", "/api/estado", host="sala.ejemplo.ts.net")
+    assert "max-age=" in (respuesta.getheader("Strict-Transport-Security") or "")
+    assert respuesta.getheader("Permissions-Policy")
+    respuesta, _ = pedir(srv, "GET", "/api/estado")
+    assert respuesta.getheader("Strict-Transport-Security") is None
+    assert respuesta.getheader("Permissions-Policy")
