@@ -19,6 +19,7 @@ token de un solo uso que caduca a los 60 s.
 """
 import datetime
 import json
+import re
 import os
 import secrets
 import threading
@@ -103,8 +104,8 @@ class Ordenes:
                 os.write(fd, (json.dumps({"id": entrada["id"], "ts": entrada["ts"], "origen": "web"}) + "\n").encode())
             finally:
                 os.close(fd)
-        elif pausa.exists():
-            pausa.unlink()
+        else:
+            pausa.unlink(missing_ok=True)
         return {"orden": orden, "hecha": True, "id": entrada["id"],
                 "texto": "En la cola. La aplicará el supervisor cuando exista (0.16)."}
 
@@ -145,7 +146,8 @@ def informe_estado(foto, hoy=None):
             lineas.append(f"Puerta ({puerta['tarea']}): {puerta['texto'][:140]}")
     else:
         lineas.append("Sin puertas duras abiertas")
-    ramas = foto.get("sin_integrar", [])
+    # Solo ramas con nombre seguro: el informe se copia a la terminal.
+    ramas = [r for r in foto.get("sin_integrar", []) if re.fullmatch(r"[A-Za-z0-9._/-]+", r)]
     if ramas:
         lineas.append("Sin integrar: " + ", ".join(ramas[:4]) + (" …" if len(ramas) > 4 else ""))
         lineas.append(f"Integrar: scripts/git/integrar.sh {ramas[0]}")

@@ -133,6 +133,8 @@ def test_ordenes_de_lectura_pasan(orden):
     "grep -rniF -f \"$PHARMASIGNAL_PRIVADO/terminos_prohibidos.txt\" docs/",
     "cat ~/pharmasignal_privado/horas.csv",
     "tail -n 3 \"$PHARMASIGNAL_PRIVADO/horas_sesiones.csv\"",
+    "cat \"$PHARMASIGNAL_PRIVADO/sala/clave\"",
+    "head ~/pharmasignal_privado/sala/terminos.sha256",
     "git log && rm -rf x",
     "ls\nrm -rf x",
     "echo x>fichero",

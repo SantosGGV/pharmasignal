@@ -13,6 +13,7 @@ umask 077
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 raiz="$(cd "$dir/../.." && pwd)"
 unidad="pharmasignal-sala"
+servidor="$dir/servidor.py"
 privado="${PHARMASIGNAL_PRIVADO:-}"
 if [ -z "$privado" ] || [ ! -d "$privado" ] || [ "${privado#/}" = "$privado" ]; then
   echo "Falta PHARMASIGNAL_PRIVADO (ruta absoluta a la carpeta privada)." >&2
@@ -50,7 +51,7 @@ fi
 
 if [ "$con_systemd" = 0 ]; then
   pidf="$sala/servidor.pid"
-  if [ -s "$pidf" ] && grep -qa "sala/servidor.py" "/proc/$(cat "$pidf")/cmdline" 2>/dev/null; then
+  if [ -s "$pidf" ] && [ "$(tr '\0' ' ' < "/proc/$(cat "$pidf")/cmdline" 2>/dev/null)" = "/usr/bin/python3 -I $servidor " ]; then
     if [ "$clave_nueva" = 1 ]; then
       kill "$(cat "$pidf")"; sleep 1
     else

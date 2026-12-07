@@ -47,9 +47,12 @@ Opción A, recomendada (WSL2 reenvía `127.0.0.1` a Windows: comprobado el 07/12
 3. `tailscale serve status` debe decir que es solo para la tailnet.
 4. Para quitarlo: `tailscale serve reset`.
 
-Opción B, dentro de WSL (necesita sudo):
-`curl -fsSL https://tailscale.com/install.sh | sh`, `sudo tailscale up` y
-`sudo tailscale serve --bg 127.0.0.1:8765`.
+Opción B, dentro de WSL (necesita sudo): instalar `tailscale` desde el
+repositorio apt oficial de Tailscale (mejor que `curl … | sh` sin revisar),
+`sudo tailscale up` y `sudo tailscale serve --bg 127.0.0.1:8765`.
+
+El nombre `<máquina>.<tailnet>.ts.net` queda en los registros públicos de
+certificados al activar HTTPS: pon a la máquina un nombre neutro, sin nombre de persona.
 
 Desde el móvil: `https://<máquina>.<tailnet>.ts.net/entrar` y la clave.
 
@@ -77,5 +80,10 @@ se confirman en dos pasos (token de un solo uso, 60 s) y se escriben en:
 - El hook sanea secretos, valores de variables, correos y rutas personales, y
   descarta las líneas con un término de la lista privada. Sin huellas, el hook
   no guarda texto libre y la sala oculta los textos privados.
+- El hook guarda 160 caracteres de cada prompt y de cada orden Bash, ya saneados,
+  durante 30 días en la carpeta privada. El saneado es heurístico: no pegues
+  secretos en los prompts.
+- Hasta 32 conexiones a la vez y 10 s para completar una petición; solo
+  cuentan los intentos de entrada fallidos.
 - La sala nunca coge el candado del lanzador ni lanza `git status`, y no abre
   la lista privada, las huellas, la clave ni los ficheros de horas.

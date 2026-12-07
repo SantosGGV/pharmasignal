@@ -512,3 +512,80 @@ def test_arrancar_sin_carpeta_privada_sale_con_2(tmp_path):
 
 def test_herramientas_fuera_de_la_imagen_docker():
     assert "herramientas" in (RAIZ / ".dockerignore").read_text(encoding="utf-8").split()
+
+
+
+# --- Revisión de seguridad intermedia (0.17) -----------------------------------
+
+@pytest.mark.parametrize("contenido", ['{"pasos": "muchos"}', '{"pasos": null, "hechos": [1]}', "[1, 2]", "no es json"])
+def test_progreso_malformado_no_rompe_la_foto(huellas, candado, contenido):
+    (huellas / "progreso.json").write_text(contenido, encoding="utf-8")
+    assert lectores.leer_progreso(str(huellas), "pharmasignal") is None
+    lectores.Sala(huellas, candado=str(candado)).foto()
+
+
+def test_eventos_con_campos_raros(tmp_path):
+    (tmp_path / "eventos-2026-12-07.jsonl").write_text(
+        '{"evento": "PreToolUse", "agente": ["x"], "uso_id": {"a": 1}, "ts": 5}\n', encoding="utf-8")
+    eventos = lectores.Eventos(tmp_path)
+    [evento] = eventos.sondear()
+    assert all(isinstance(evento[k], str) for k in ("agente", "uso_id", "ts"))
+    lectores.estado_agentes(list(eventos.lineas), lectores.definiciones_agentes())
+
+
+def test_lineas_largas_con_secretos_y_tope(huellas):
+    saneador = lectores.Saneador(str(huellas))
+    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    assert token not in saneador.linea("x" * 140 + " " + token, 400)
+    inicio = time.monotonic()
+    saneador.linea("b" * 500_000, 400)
+    assert time.monotonic() - inicio < 0.5
+
+
+def test_acertar_no_gasta_intentos(sala):
+    srv, _ = sala
+    for _ in range(config.SALA_INTENTOS_ENTRADA_MIN - 1):
+        pedir(srv, "POST", "/api/entrar", {"clave": "mala"}, cookie=False)
+    respuesta, _ = pedir(srv, "POST", "/api/entrar", {"clave": CLAVE.decode()}, cookie=False)
+    assert respuesta.status == 200
+    respuesta, _ = pedir(srv, "POST", "/api/entrar", {"clave": CLAVE.decode()}, cookie=False)
+    assert respuesta.status == 200
+
+
+def test_ruta_con_nul_da_404(sala):
+    srv, _ = sala
+    import socket
+    puerto = srv.server_address[1]
+    with socket.create_connection(("127.0.0.1", puerto), timeout=5) as s:
+        s.sendall(b"GET /a\x00b.js HTTP/1.1\r\nHost: 127.0.0.1:" + str(puerto).encode() + b"\r\nConnection: close\r\n\r\n")
+        primera = s.makefile("rb").readline()
+    assert primera.split()[1] in (b"400", b"404")
+
+
+def test_conexiones_a_medias_tienen_tope(sala):
+    import socket
+    srv, _ = sala
+    puerto = srv.server_address[1]
+    antes = threading.active_count()
+    zocalos = []
+    for _ in range(srv.conexiones_max + 10):
+        s = socket.create_connection(("127.0.0.1", puerto), timeout=2)
+        s.sendall(b"GET /api/estado HTTP/1.1\r\n")
+        zocalos.append(s)
+    time.sleep(0.5)
+    assert threading.active_count() - antes <= srv.conexiones_max
+    for s in zocalos:
+        s.close()
+    assert srv.RequestHandlerClass.timeout == 10
+
+
+def test_head_de_eventos_no_abre_el_flujo(sala):
+    srv, _ = sala
+    respuesta, contenido = pedir(srv, "HEAD", "/api/eventos")
+    assert respuesta.status == 200 and contenido == b""
+
+
+def test_informe_no_pinta_ramas_con_caracteres_raros():
+    foto = {"hoja": [], "tareas": [], "puertas": [], "sin_integrar": ["fase0/0.1-x;rm -rf ~", "fase0/0.2-bien"]}
+    informe = "\n".join(ordenes.informe_estado(foto))
+    assert "rm -rf" not in informe and "fase0/0.2-bien" in informe

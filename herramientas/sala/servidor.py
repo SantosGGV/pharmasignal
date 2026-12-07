@@ -121,6 +121,7 @@ class Manejador(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     estado: Estado = None  # type: ignore[assignment]
     puerto = 0
+    timeout = 10  # conexiones a medias: fuera a los 10 s (el SSE no lee del socket)
 
     def version_string(self):  # «Server: sala», sin versiones de Python
         return self.server_version
@@ -137,6 +138,9 @@ class Manejador(http.server.BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Cache-Control", "no-store" if api else "no-cache")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        if (self.headers.get("Host") or "").lower().rsplit(":", 1)[0].endswith(".ts.net"):
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
 
     def _responder(self, codigo, cuerpo=b"", tipo="application/json; charset=utf-8", extra=None):
         if isinstance(cuerpo, (dict, list)):
@@ -208,6 +212,8 @@ class Manejador(http.server.BaseHTTPRequestHandler):
         if ruta == "/api/eventos":
             if not self._autenticado():
                 return self._error(401, "Falta la sesión")
+            if self.command == "HEAD":
+                return self._responder(200, b"", "text/event-stream; charset=utf-8")
             return self._sse()
         if ruta.startswith("/api/"):
             return self._error(404 if ruta not in ("/api/entrar", "/api/orden") else 405, "No existe")
@@ -243,15 +249,17 @@ class Manejador(http.server.BaseHTTPRequestHandler):
     do_DELETE = do_PATCH = do_OPTIONS = do_PUT
 
     def _entrar(self, cuerpo):
+        # Solo cuentan los fallos: los aciertos no gastan intentos.
         with self.estado.cerrojo:
             ahora = time.monotonic()
             while self.estado.intentos and self.estado.intentos[0] < ahora - 60:
                 self.estado.intentos.popleft()
             if len(self.estado.intentos) >= config.SALA_INTENTOS_ENTRADA_MIN:
                 return self._error(429, "Demasiados intentos; espera un minuto")
-            self.estado.intentos.append(ahora)
         dada = cuerpo.get("clave") if isinstance(cuerpo, dict) else None
         if not isinstance(dada, str) or not hmac.compare_digest(dada.strip().encode(), self.estado.clave):
+            with self.estado.cerrojo:
+                self.estado.intentos.append(time.monotonic())
             return self._error(401, "Clave incorrecta")
         cookie = f"{COOKIE}={self.estado.cookie}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000"
         return self._responder(200, {"ok": True}, extra={"Set-Cookie": cookie})
@@ -262,8 +270,12 @@ class Manejador(http.server.BaseHTTPRequestHandler):
         if (len(partes) > 2 or (len(partes) == 2 and partes[0] != "iconos") or any(
                 not p or p.startswith(".") for p in partes) or Path(nombre).suffix not in TIPOS):
             return self._error(404, "No existe")
-        fichero = (WEB / nombre).resolve()
-        if not fichero.is_relative_to(WEB.resolve()) or not fichero.is_file():
+        try:
+            fichero = (WEB / nombre).resolve()
+            existe = fichero.is_relative_to(WEB.resolve()) and fichero.is_file()
+        except (ValueError, OSError):
+            existe = False
+        if not existe:
             return self._error(404, "No existe")
         extra = {"Service-Worker-Allowed": "/"} if nombre == "sw.js" else None
         return self._responder(200, fichero.read_bytes(), TIPOS[fichero.suffix], extra)
@@ -315,7 +327,35 @@ class Manejador(http.server.BaseHTTPRequestHandler):
 class Servidor(http.server.ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 16
+    conexiones_max = 32
     estado = None
+
+    def __init__(self, *args, **kwargs):
+        self._hueco = threading.BoundedSemaphore(self.conexiones_max)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        """Como mucho conexiones_max hilos a la vez; lo que sobra se cierra sin atender."""
+        if not self._hueco.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._hueco.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._hueco.release()
+
+    def handle_error(self, request, client_address):  # sin trazas ni direcciones en el log
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, TimeoutError)):
+            return
+        print(f"Error al atender: {sys.exc_info()[0].__name__}", file=sys.stderr)
 
     def server_close(self):
         if self.estado is not None:

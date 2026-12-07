@@ -108,23 +108,19 @@ class Saneador:
 
     def _linea(self, texto, maximo):
         huellas = self.huellas()
+        # Tope antes de comparar: una línea enorme no bloquea el hilo del servidor.
+        texto = texto[: maximo + max(huellas[1], default=0) if huellas else maximo + 200]
         if huellas is not None and hook.contiene_termino(texto, huellas):
             return RETIRADA
-        limpio = hook.sanear(texto, self.privado) if len(texto) <= hook.RESUMEN_MAX else _sanear_largo(texto, self.privado)
+        limpio = hook.sanear(texto, self.privado, maximo)
         return limpio[:maximo]
 
-    def texto(self, texto, privado_de_santos=False, maximo=TEXTO_MAX):
+    def texto(self, texto, privado_personal=False, maximo=TEXTO_MAX):
         """Un bloque de varias líneas, línea a línea. Los privados se ocultan sin huellas."""
-        if privado_de_santos and self.huellas() is None:
+        if privado_personal and self.huellas() is None:
             return OCULTO
         lineas = [self.linea(x, 400) for x in str(texto or "").splitlines()]
         return "\n".join(lineas)[:maximo]
-
-
-def _sanear_largo(texto, privado):
-    """El saneado del hook recorta a 160: aquí se trocea para conservar líneas largas."""
-    trozos = [texto[i:i + hook.RESUMEN_MAX - 1] for i in range(0, len(texto), hook.RESUMEN_MAX - 1)]
-    return "".join(hook.sanear(t, privado).rstrip("…") for t in trozos)
 
 
 # --- Eventos -------------------------------------------------------------------------
@@ -184,7 +180,7 @@ class Eventos:
                 continue
             if not isinstance(evento, dict) or "evento" not in evento:
                 continue
-            evento = {k: evento.get(k, "") for k in ("ts", "sesion", "evento", "agente", "agente_id",
+            evento = {k: str(evento.get(k) if evento.get(k) is not None else "")[:400] for k in ("ts", "sesion", "evento", "agente", "agente_id",
                                                       "herramienta", "resumen", "rama", "tarea",
                                                       "resultado", "uso_id")}
             evento["id"] = self.siguiente_id
@@ -569,25 +565,24 @@ def leer_bitacora(ruta, saneador):
 
 
 def leer_progreso(privado, nombre_worktree):
+    """El progreso de la tarea del worktree, o None si falta o está mal (entrada externa)."""
     if not privado:
         return None
-    candidatos = []
     if nombre_worktree.startswith("pharmasignal-"):
-        candidatos.append(f"progreso-{nombre_worktree[len('pharmasignal-'):]}.json")
+        nombre = f"progreso-{nombre_worktree[len('pharmasignal-'):]}.json"
     else:
-        candidatos.append("progreso.json")
-    for nombre in candidatos:
-        try:
-            datos = json.loads(leer(Path(privado, nombre), 4000))
-        except (OSError, ValueError):
-            continue
-        if isinstance(datos, dict):
-            pasos = max(int(datos.get("pasos", 1) or 1), 1)
-            return {"tarea": str(datos.get("tarea", ""))[:12], "pasos": pasos,
-                    "hechos": min(max(int(datos.get("hechos", 0) or 0), 0), pasos),
-                    "paso_actual": str(datos.get("paso_actual", ""))[:160],
-                    "agente": str(datos.get("agente", ""))[:40]}
-    return None
+        nombre = "progreso.json"
+    try:
+        datos = json.loads(leer(Path(privado, nombre), 4000))
+        if not isinstance(datos, dict):
+            return None
+        pasos = max(int(datos.get("pasos", 1) or 1), 1)
+        return {"tarea": str(datos.get("tarea", ""))[:12], "pasos": pasos,
+                "hechos": min(max(int(datos.get("hechos", 0) or 0), 0), pasos),
+                "paso_actual": str(datos.get("paso_actual", ""))[:160],
+                "agente": str(datos.get("agente", ""))[:40]}
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def _fecha_fin_fase(titulo):
@@ -658,7 +653,7 @@ def leer_hoja(privado, saneador, hechas=(), en_curso=(), hoy=None):
 def leer_estado_md(privado, saneador):
     if not privado:
         return ""
-    return saneador.texto(leer_o_vacio(Path(privado, "estado.md")), privado_de_santos=True)
+    return saneador.texto(leer_o_vacio(Path(privado, "estado.md")), privado_personal=True)
 
 
 def agentes_de_bitacora(raiz, tarea, conocidos):

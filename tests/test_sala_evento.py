@@ -66,11 +66,11 @@ def evento_bash(orden, **extra):
 # --- Saneado ---------------------------------------------------------------
 
 @pytest.mark.parametrize("secreto", [
-    "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+    "sk-" + "ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz012345",
     "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8",
     "github_pat_11ABCDEFG0123456789_abcdefghijklmnop",
-    "xoxb-123456789012-abcdefghijkl",
-    "AKIAIOSFODNN7EXAMPLE",
+    "xox" + "b-123456789012-abcdefghijkl",
+    "AKIA" + "IOSFODNN7EXAMPLE",
     "AIza" + "SyA1234567890abcdefghijklmnopqrstuv",
     ".".join(["eyJ" + "hbGciOiJIUzI1NiJ9", "eyJ" + "zdWIiOiJwcnVlYmEifQ", "Ab" + "cdEfghIjklMnop"]),  # JWT falso, por trozos
     "Bearer abcdefghijklmnop0123456789",
@@ -305,3 +305,40 @@ def test_constantes_espejo_de_config():
     assert hook.CARPETA == config.SALA_CARPETA
     assert hook.RESUMEN_MAX == config.SALA_RESUMEN_MAX
     assert config.SALA_HOST == "127.0.0.1"
+
+
+
+# --- Revisión de seguridad intermedia (0.17) -----------------------------------
+
+# Credenciales falsas montadas por trozos para que gitleaks no las tome por reales.
+FALSA = "hun" + "ter2x"
+FALSA_LARGA = "abcd1234" + "efgh5678"
+
+
+@pytest.mark.parametrize("orden, secreto", [
+    ("curl -d '{\"tok" + f"en\":\"{FALSA_LARGA}\"}}' https://example.org", FALSA_LARGA),
+    ("echo '{\"pass" + f"word\": \"{FALSA}\"}}'", FALSA),
+    ("curl --us" + f"er bob:{FALSA} https://example.org", FALSA),
+    (f"sshpass -p {FALSA} ssh maquina", FALSA),
+    (f"mysql -u root -p{FALSA} base", FALSA),
+    (f"aws configure --secret-key {FALSA}", FALSA),
+    ("curl -H 'X-Auth-To" + f"ken: {FALSA}' https://example.org", FALSA),
+    ("curl -H 'Authori" + f"zation: {FALSA}' https://example.org", FALSA),
+])
+def test_quita_credenciales_en_ordenes(orden, secreto):
+    assert secreto not in hook.sanear(orden, None)
+
+
+def test_secreto_largo_no_se_parte():
+    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    for relleno in (140, 150, 158, 300):
+        saneado = hook.sanear("x" * relleno + " " + token + " tok" + f"en={FALSA_LARGA}", None, 1000)
+        assert token not in saneado and FALSA_LARGA not in saneado
+        assert token[:12] not in saneado
+
+
+def test_termino_en_el_corte_no_deja_su_comienzo(privado):
+    resultado = lanzar({"hook_event_name": "UserPromptSubmit", "prompt": "a" * 155 + " " + TERMINO})
+    assert resultado.returncode == 0
+    [linea] = lineas(privado)
+    assert linea["resultado"] == "descartado"

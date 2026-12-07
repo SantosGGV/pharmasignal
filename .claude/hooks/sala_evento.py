@@ -49,7 +49,14 @@ SECRETOS = [
     re.compile(r"\bAIza[0-9A-Za-z_\-]{35}"),
     re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),
     re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{12,}"),
-    re.compile(r"(?i)\b(password|passwd|pwd|token|secret|secreto|api[_-]?key|clave|contraseña)\b\s*[:=]\s*(?!<valor>)\S+"),
+    re.compile(r"(?i)[\"']?\b(password|passwd|pwd|token|secret|secreto|api[_-]?key|clave|contraseña)\b[\"']?\s*[:=]\s*"
+               r"(?!<valor>)(\"[^\"]*\"|'[^']*'|\S+)"),
+    # Opciones de línea de órdenes y cabeceras con credenciales (saneado heurístico, ver LEEME).
+    re.compile(r"(?i)--?(password|passwd|pass|token|secret(-key)?|api-?key|clave|auth)[ =]\S+"),
+    re.compile(r"(?i)(?<!\S)(-u|--user)\s+[^\s:]+:\S+"),
+    re.compile(r"(?i)\bsshpass\s+-p\s*\S+"),
+    re.compile(r"(?i)\b(mysql|mysqldump|mysqladmin)\b[^|;&]*?\s-p\S+"),
+    re.compile(r"(?i)\b(authorization|cookie|set-cookie|x-[a-z0-9-]*(auth|token|key|secret)[a-z0-9-]*)\s*:\s*\S+"),
     re.compile(r"(?i)(https?://)[^/\s:@]+:[^/\s@]+@"),
     re.compile(r"\b[A-Fa-f0-9]{32,}\b"),
     # Base64 largo con dígitos, minúsculas y mayúsculas (así no se come rutas largas).
@@ -71,11 +78,13 @@ def privada():
     return os.path.realpath(valor)
 
 
-def sanear(texto, privado):
-    """Quita secretos, valores de variables, correos y rutas personales; recorta."""
+def sanear(texto, privado, maximo=RESUMEN_MAX):
+    """Quita secretos, valores de variables, correos y rutas personales; recorta a «maximo».
+
+    Sanea la línea entera antes de recortar, para que ningún secreto quede partido."""
     if not texto:
         return ""
-    texto = str(texto)[: RESUMEN_MAX * 20]
+    texto = str(texto)[: max(maximo * 4, 4000)]
     texto = CONTROL.sub(" ", texto)
     texto = ASIGNACION.sub(lambda m: f"{m.group(1)}=<valor>", texto)
     for patron in SECRETOS:
@@ -91,8 +100,8 @@ def sanear(texto, privado):
     texto = WINDOWS.sub(lambda m: m.group(1) + "<usuario>", texto)
     texto = HOME.sub("~", texto)
     texto = " ".join(texto.split())
-    if len(texto) > RESUMEN_MAX:
-        texto = texto[: RESUMEN_MAX - 1] + "…"
+    if len(texto) > maximo:
+        texto = texto[: maximo - 1] + "…"
     return texto
 
 
@@ -257,22 +266,27 @@ def construir(datos, privado, huellas, ahora):
         linea["rama"] = ""
         linea["tarea"] = ""
         return linea
-    linea["resumen"] = sanear(texto_libre(evento, datos, raiz), privado)
-    libre = "\n".join([linea["resumen"], linea["rama"], linea["agente"], linea["herramienta"]])
+    # Se compara con la lista antes de recortar: un término partido en el corte no deja su comienzo.
+    margen = max(huellas[1], default=0)
+    largo = sanear(texto_libre(evento, datos, raiz), privado, RESUMEN_MAX + margen)
+    libre = "\n".join([largo, linea["rama"], linea["agente"], linea["herramienta"]])
     if contiene_termino(libre, huellas):
         return {"ts": linea["ts"], "evento": evento, "resultado": "descartado"}
+    linea["resumen"] = largo if len(largo) <= RESUMEN_MAX else largo[: RESUMEN_MAX - 1] + "…"
     return linea
 
 
 def escribir(privado, linea, ahora):
     carpeta = os.path.join(privado, CARPETA)
     os.makedirs(carpeta, mode=0o700, exist_ok=True)
+    if os.stat(carpeta).st_mode & 0o077:
+        os.chmod(carpeta, 0o700)
     ruta = os.path.join(carpeta, f"eventos-{ahora.date().isoformat()}.jsonl")
     datos = json.dumps(linea, ensure_ascii=False, separators=(",", ":"))
     if len(datos.encode("utf-8")) > LINEA_MAX:
         linea["resumen"] = linea.get("resumen", "")[:40]
         datos = json.dumps(linea, ensure_ascii=False, separators=(",", ":"))
-    fd = os.open(ruta, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    fd = os.open(ruta, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         os.write(fd, (datos + "\n").encode("utf-8"))
     finally:
