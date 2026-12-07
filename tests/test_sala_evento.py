@@ -297,3 +297,11 @@ def test_settings_niega_la_clave_y_las_huellas():
     for fichero in ("clave", "terminos.sha256"):
         for operacion in ("Read", "Edit", "Write"):
             assert f"{operacion}(~/pharmasignal_privado/sala/{fichero})" in deny
+
+
+def test_constantes_espejo_de_config():
+    sys.path.insert(0, str(RAIZ))
+    from src import config
+    assert hook.CARPETA == config.SALA_CARPETA
+    assert hook.RESUMEN_MAX == config.SALA_RESUMEN_MAX
+    assert config.SALA_HOST == "127.0.0.1"

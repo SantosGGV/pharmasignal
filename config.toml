@@ -94,6 +94,31 @@ filas_lote = 1000000
 grupos_max = 10000
 limite_filas = 50
 
+[sala]
+# Sala de control (0.17): herramientas/sala/ y .claude/hooks/sala_evento.py.
+# Datos en $PHARMASIGNAL_PRIVADO/<carpeta>, nunca en el repo. Solo escucha en
+# local; Tailscale la publica dentro de la tailnet. El hook copia carpeta y
+# resumen_max en sus constantes (lo comprueba tests/test_sala_evento.py).
+carpeta = "sala"
+host = "127.0.0.1"
+puerto = 8765
+# Sondeo de ficheros en segundos y líneas de eventos que se guardan en memoria.
+sondeo_s = 2
+lineas_memoria = 2000
+resumen_max = 160
+retencion_dias = 30
+# Límite duro de la unidad de systemd y del vigilante del servidor (MB), y el
+# presupuesto medido: memoria en MB y CPU media en % de un núcleo.
+memoria_max_mb = 200
+presupuesto_memoria_mb = 150
+presupuesto_cpu_pct = 2
+# Clientes SSE a la vez, latido SSE en segundos, acciones en el panel de cada
+# agente e intentos de entrada por minuto.
+clientes_sse_max = 4
+latido_s = 15
+acciones_agente = 20
+intentos_entrada_min = 5
+
 [lanzador]
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por
 # base ni por worktree), para que nunca corran dos ejecuciones de Spark a la vez.
