@@ -78,6 +78,7 @@ class Saneador:
         self.privado = str(privado) if privado else None
         self._huellas = None
         self._firma = None
+        self._memo = {}  # (texto, maximo) -> saneado; se vacía si cambian las huellas
 
     def huellas(self):
         if not self.privado:
@@ -92,10 +93,20 @@ class Saneador:
             # La lee el hook, no la sala: la sala solo recibe sal y huellas.
             self._huellas = hook.cargar_huellas(self.privado)
             self._firma = firma
+            self._memo = {}
         return self._huellas
 
     def linea(self, texto, maximo=300):
         texto = str(texto or "")
+        clave = (texto, maximo)
+        if clave in self._memo:
+            return self._memo[clave]
+        if len(self._memo) > 20_000:
+            self._memo = {}
+        self._memo[clave] = resultado = self._linea(texto, maximo)
+        return resultado
+
+    def _linea(self, texto, maximo):
         huellas = self.huellas()
         if huellas is not None and hook.contiene_termino(texto, huellas):
             return RETIRADA
@@ -697,12 +708,33 @@ class Sala:
         self.recursos = Recursos(candado)
         self.git = Git(self.raiz, self.saneador)
         self.definiciones = definiciones_agentes(self.raiz)
+        self._cache = {}
+
+    def _memo(self, clave, firma, funcion):
+        """Recalcula solo si cambia la firma (mtimes, huellas…): cada sondeo es casi gratis."""
+        guardado = self._cache.get(clave)
+        if guardado is None or guardado[0] != firma:
+            guardado = (firma, funcion())
+            self._cache[clave] = guardado
+        return guardado[1]
+
+    @staticmethod
+    def _mtimes(*rutas):
+        marcas = []
+        for ruta in rutas:
+            try:
+                st = os.stat(ruta)
+                marcas.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                marcas.append(None)
+        return tuple(marcas)
 
     def sondear(self):
         return self.eventos.sondear() if self.eventos else []
 
     def foto(self, ahora=None):
         ahora = ahora or datetime.datetime.now().astimezone()
+        self.saneador.huellas()  # refresca la firma de las huellas antes de usar las cachés
         eventos = list(self.eventos.lineas) if self.eventos else []
         agentes, delegaciones = estado_agentes(eventos, self.definiciones, ahora)
         git = self.git.foto()
@@ -712,7 +744,10 @@ class Sala:
             if not wt["tarea"]:
                 continue
             ruta = Path(wt["ruta"])
-            bitacora = leer_bitacora(ultima_bitacora(ruta), self.saneador)
+            fichero = ultima_bitacora(ruta)
+            bitacora = self._memo(("bitacora", str(ruta)), (fichero, self._mtimes(fichero) if fichero else None,
+                                                             self.saneador._firma),
+                                  lambda f=fichero: leer_bitacora(f, self.saneador))
             tareas.append({"tarea": wt["tarea"], "rama": wt["rama"], "worktree": wt["nombre"],
                            "progreso": leer_progreso(self.privado, wt["nombre"]), "bitacora": bitacora,
                            "commits": wt["commits"]})
@@ -729,10 +764,17 @@ class Sala:
             "puertas": puertas,
             "permisos": permisos,
             "eventos": eventos[-200:],
-            "hoja": leer_hoja(self.privado, self.saneador, hechas, en_curso, ahora.date()),
-            "historial": leer_historial(self.raiz, git["fusiones"], self.privado, self.saneador, self.definiciones),
+            "hoja": self._memo("hoja", (self._mtimes(Path(self.privado or "", "hoja_de_ruta.md")),
+                                        frozenset(hechas), frozenset(en_curso), ahora.date(), self.saneador._firma),
+                               lambda: leer_hoja(self.privado, self.saneador, hechas, en_curso, ahora.date())),
+            "historial": self._memo("historial", (self.git._firma, self._mtimes(Path(self.privado or "", "cierres")),
+                                                  self.saneador._firma),
+                                    lambda: leer_historial(self.raiz, git["fusiones"], self.privado, self.saneador,
+                                                           self.definiciones)),
             "sin_integrar": git["sin_integrar"],
-            "estado_md": leer_estado_md(self.privado, self.saneador),
+            "estado_md": self._memo("estado_md", (self._mtimes(Path(self.privado or "", "estado.md")),
+                                                  self.saneador._firma),
+                                    lambda: leer_estado_md(self.privado, self.saneador)),
             "pausa": bool(self.carpeta and (self.carpeta / "pausa").exists()),
             "huellas": self.saneador.huellas() is not None,
         }

@@ -491,3 +491,24 @@ def test_vigilante_de_memoria_solo_en_el_proceso_real(sala):
     assert srv.estado.vigilar_memoria is False
     srv.server_close()
     assert srv.estado.parar.is_set()
+
+
+def test_scripts_de_arranque():
+    for nombre in ("arrancar.sh", "parar.sh"):
+        ruta = SALA / nombre
+        assert os.access(ruta, os.X_OK)
+        subprocess.run(["bash", "-n", str(ruta)], check=True)
+    arrancar = (SALA / "arrancar.sh").read_text(encoding="utf-8")
+    for limite in ("MemoryMax=", "CPUWeight=idle", "Nice=19", "IOSchedulingClass=idle", "nice -n 19", "ionice -c3"):
+        assert limite in arrancar
+    assert "funnel" not in arrancar and "0.0.0.0" not in arrancar
+
+
+def test_arrancar_sin_carpeta_privada_sale_con_2(tmp_path):
+    r = subprocess.run(["bash", str(SALA / "arrancar.sh")], capture_output=True, text=True,
+                       env={**os.environ, "PHARMASIGNAL_PRIVADO": str(tmp_path / "no-existe")})
+    assert r.returncode == 2
+
+
+def test_herramientas_fuera_de_la_imagen_docker():
+    assert "herramientas" in (RAIZ / ".dockerignore").read_text(encoding="utf-8").split()
