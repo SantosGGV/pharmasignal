@@ -39,7 +39,7 @@ def test_constantes_expuestas():
     assert config.CONTROLES_FILAS_LOTE == 1000000
     assert config.RUTAS_CONTROLES.endswith("outputs/controles")
     assert config.CONTROLES_SUMAS_RAW.endswith("data/integridad_faers.sha256")
-    assert config.CONTROLES_ACEPTADOS == []
+    assert len(config.CONTROLES_ACEPTADOS) == 28
 
 
 @pytest.mark.parametrize("clave", [
@@ -231,3 +231,54 @@ def test_cabeceras_iguales_a_la_muestra_byte_a_byte():
             with open(f, "rb") as fh:
                 primera = fh.readline().rstrip(b"\r\n")
             assert primera == esperada.encode("utf-8"), f"{tabla}: {f.parent.parent.name}"
+
+
+# --- Aceptaciones de la primera ejecución real (docs/ciencia/2026-12-07_0.6-hallazgos.md, §6) ---------
+
+EEE_CON_FALLO = {"AT", "BE", "BG", "CZ", "DE", "DK", "ES", "FI", "FR", "GR", "HR",
+                 "HU", "IE", "IT", "NL", "NO", "PL", "PT", "RO", "SE", "SI", "SK"}
+
+
+def _por_referencia(sufijo):
+    return [a for a in config.CONTROLES_ACEPTADOS if a["referencia"].endswith(f", {sufijo}")]
+
+
+def test_hay_28_aceptaciones_y_cubren_76_fallos():
+    assert len(config.CONTROLES_ACEPTADOS) == 28
+    assert sum(len(a["trimestres"]) for a in config.CONTROLES_ACEPTADOS) == 76
+    assert [len(_por_referencia(x)) for x in ("A1", "A2", "B1", "B2", "B3", "K1")] == [23, 1, 1, 1, 1, 1]
+
+
+def test_las_aceptaciones_de_a1_cubren_exactamente_los_trimestres_recodificados():
+    a1 = _por_referencia("A1")
+    assert {a["codigo"] for a in a1} == EEE_CON_FALLO | {"EU"}
+    for a in a1:
+        assert a["trimestres"] == config.GEOGRAFIA_TRIMESTRES_RECODIFICADOS, a["codigo"]
+        assert a["clase"] == "A" and a["control"] == "codigo_cambio"
+        assert (a["tabla"], a["columna"]) == ("demo", "reporter_country")
+        assert a["sentido"] == ("sube" if a["codigo"] == "EU" else "cae")
+
+
+def test_ninguna_aceptacion_tiene_comodines_ni_repite_su_clave():
+    claves = [(a["control"], a["tabla"], a["columna"], a["codigo"], a["sentido"])
+              for a in config.CONTROLES_ACEPTADOS]
+    assert len(claves) == len(set(claves))
+    for a in config.CONTROLES_ACEPTADOS:
+        assert len(a["trimestres"]) == len(set(a["trimestres"]))
+        assert all(re.fullmatch(r"\d{4}q[1-4]", t) for t in a["trimestres"])
+        assert "*" not in a["codigo"]
+        assert "5d2d6a8" in a["evidencia"] or "952ece28" in a["evidencia"] or a["clase"] == "A"
+
+
+def test_hr_lleva_los_24_trimestres_de_raw_explicitos():
+    (hr,) = _por_referencia("K1")
+    esperados = [f"{a}q{n}" for a in range(2020, 2026) for n in range(1, 5)]
+    assert hr["trimestres"] == esperados
+    assert (hr["control"], hr["codigo"], hr["sentido"], hr["clase"]) == ("age_cod_sin_normalizar", "HR", "ninguno", "A")
+
+
+def test_las_de_clase_b_tienen_un_solo_trimestre():
+    for x in ("B1", "B2", "B3"):
+        (a,) = _por_referencia(x)
+        assert a["clase"] == "B" and len(a["trimestres"]) == 1 and a["sentido"] == "sube"
+    assert [_por_referencia(x)[0]["codigo"] for x in ("B1", "B2", "B3")] == ["PR", "RS", "IS"]

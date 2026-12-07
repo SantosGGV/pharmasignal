@@ -414,7 +414,10 @@ def verificar_sumas(raiz, ruta_sumas, shas_conocidos=None, tam_trozo=TAM_TROZO):
         if rel not in entradas:
             hallazgos.append(Hallazgo("fichero_sin_suma", "fallo", codigo=rel,
                                       trimestre=_trimestre_de_ruta(rel)))
-    return hallazgos, {"entradas": len(entradas), "comprobadas": comprobadas}
+    ficheros_txt = _ficheros_txt(raiz)
+    lineas = len(entradas) + sum(h.control in ("suma_mal_formada", "suma_repetida") for h in hallazgos)
+    return hallazgos, {"entradas": len(entradas), "comprobadas": comprobadas, "lineas": lineas,
+                       "ficheros_txt": len(ficheros_txt)}
 
 
 # --- Composición de los controles de raw ------------------------------------------
@@ -448,11 +451,33 @@ def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecer
     h_sumas, resumen_sumas = verificar_sumas(raiz, ruta_sumas, shas, tam_trozo)
     hallazgos += h_sumas
     hallazgos.sort(key=lambda h: (h.clave_trimestre, h.control, h.tabla, h.codigo))
+    with os.scandir(raiz) as it:
+        carpetas = [e.name for e in it if e.is_dir()]
+    n_glob = sum(fnmatch.fnmatchcase(n, PATRON_CARPETA) for n in carpetas)
+    claves = [_ordinal(clave_trimestre(t)) for t, _ in trimestres]
+    combinaciones = len(trimestres) * len(cabeceras)
+    # Cuántas cosas se evaluaron en cada control de raw, para sus contadores: cada
+    # hallazgo es una de ellas, así que pasan = evaluados - hallazgos.
+    evaluados = {
+        "carpeta_mal_formada": n_glob,
+        "carpeta_desconocida": len(carpetas) - n_glob,
+        "trimestre_falta": (max(claves) - min(claves) + 1) if claves else 0,
+        "tabla_falta": combinaciones,
+        "tabla_repetida": combinaciones,
+        "cabecera": len(escaneados),
+        "linea_excedida": len(escaneados),
+        "suma_mal_formada": resumen_sumas["lineas"],
+        "suma_repetida": resumen_sumas["lineas"],
+        "suma_sin_fichero": resumen_sumas["entradas"],
+        "suma_distinta": resumen_sumas["comprobadas"],
+        "fichero_sin_suma": resumen_sumas["ficheros_txt"],
+    }
     return {
         "trimestres": [t for t, _ in trimestres],
         "hallazgos": hallazgos,
         "ficheros": escaneados,
         "sumas": resumen_sumas,
+        "evaluados": evaluados,
     }
 
 
@@ -902,7 +927,8 @@ def analizar_metricas(medidas, filas_raw, params, trimestres_raw=()):
     for t, c in sorted(bronce.get("demo", {}).get("claves", {}).items()):
         if not RE_TRIMESTRE_VALIDO.match(t):
             continue
-        cont.sumar("primaryid_demo", evaluados=1, pasan=not (c["nulos"] or c["repetidos"]))
+        # Dos comprobaciones por trimestre (nulos y repetidos), cada una con su hallazgo.
+        cont.sumar("primaryid_demo", evaluados=2, pasan=(not c["nulos"]) + (not c["repetidos"]))
         for codigo in ("nulos", "repetidos"):
             if c[codigo]:
                 hallazgos.append(Hallazgo("primaryid_demo", "fallo", tabla="demo", columna="primaryid",
@@ -1037,15 +1063,11 @@ def filas_de_raw(raw):
 
 
 def _contadores_de_raw(raw, contadores):
-    """Evaluados y pasan de las comprobaciones de raw que tienen un total claro."""
+    """Contadores de los controles de raw: lo evaluado en cada uno (raw["evaluados"]) y lo que pasa."""
     abiertos = Counter(h.control for h in raw["hallazgos"])
-    total = len(raw["ficheros"])
-    contadores["cabecera"] = dict.fromkeys(CLAVES_CONTADOR, 0) | {
-        "evaluados": total, "pasan": total - abiertos["cabecera"]}
-    sumas = raw["sumas"]["entradas"]
-    contadores["suma_distinta"] = dict.fromkeys(CLAVES_CONTADOR, 0) | {
-        "evaluados": raw["sumas"]["comprobadas"], "pasan": raw["sumas"]["comprobadas"] - abiertos["suma_distinta"]}
-    contadores.setdefault("suma_sin_fichero", dict.fromkeys(CLAVES_CONTADOR, 0))["evaluados"] = sumas
+    for control, evaluados in raw["evaluados"].items():
+        contadores[control] = dict.fromkeys(CLAVES_CONTADOR, 0) | {
+            "evaluados": evaluados, "pasan": evaluados - abiertos[control]}
 
 
 def ejecutar_controles(rutas, aceptados, sin_aceptados, params=None):
@@ -1061,6 +1083,11 @@ def ejecutar_controles(rutas, aceptados, sin_aceptados, params=None):
     hallazgos.sort(key=lambda h: (h.clave_trimestre, h.control, h.tabla, h.columna, h.codigo))
     contadores = delta["contadores"]
     _contadores_de_raw(raw, contadores)
+    # Cada pareja (aceptación, trimestre) se evalúa una vez; pasa si cubre algún fallo.
+    parejas = 0 if sin_aceptados else sum(len(a["trimestres"]) for a in aceptados)
+    sin_uso = sum(h.control == "aceptacion_sin_uso" for h in hallazgos)
+    contadores["aceptacion_sin_uso"] = dict.fromkeys(CLAVES_CONTADOR, 0) | {
+        "evaluados": parejas, "pasan": parejas - sin_uso}
     completar_contadores(contadores, hallazgos)
     return {"raw": raw, "delta": delta, "hallazgos": hallazgos, "contadores": contadores}
 

@@ -102,7 +102,7 @@ def test_raw_correcto_no_da_hallazgos(raw, tmp_path):
     assert r["hallazgos"] == []
     assert r["trimestres"] == ["2024q4", "2025q1", "2025q2"]
     assert len(r["ficheros"]) == 21
-    assert r["sumas"] == {"entradas": 21, "comprobadas": 21}
+    assert r["sumas"] == {"entradas": 21, "comprobadas": 21, "lineas": 21, "ficheros_txt": 21}
 
 
 def test_carpeta_mal_formada_es_fallo(raw):
@@ -331,7 +331,7 @@ def test_el_tamano_de_trozo_no_cambia_el_resultado(tmp_path, datos):
 def test_sumas_correctas_no_dan_hallazgos(raw, tmp_path):
     sumas = _escribir_sumas(raw, tmp_path / "sumas.sha256")
     hs, resumen = ct.verificar_sumas(raw, sumas)
-    assert hs == [] and resumen == {"entradas": 21, "comprobadas": 21}
+    assert hs == [] and resumen == {"entradas": 21, "comprobadas": 21, "lineas": 21, "ficheros_txt": 21}
 
 
 def test_suma_distinta(raw, tmp_path):
@@ -855,7 +855,7 @@ def test_mismo_primaryid_en_dos_trimestres_no_es_repetido(tmp_path):
     drug_extra = {T6[0]: [{"primaryid": "777", "caseid": "c", "role_cod": "PS", "drugname": "x", "trimestre": T6[0]}]}
     r = _controlar(tmp_path, mundo=_mundo(tmp_path, demo_extra=demo_extra, drug_extra=drug_extra))
     assert _por_control(r, "primaryid_demo") == [] and _por_control(r, "huerfanos") == []
-    assert r["contadores"]["primaryid_demo"]["pasan"] == 6
+    assert r["contadores"]["primaryid_demo"]["pasan"] == 12  # dos comprobaciones por trimestre
     assert r["contadores"]["huerfanos"]["evaluados"] == 6
 
 

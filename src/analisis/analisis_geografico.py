@@ -36,7 +36,7 @@ divergencias estadísticamente sostenibles aquellas cuyo intervalo no incluye el
 
 Alvance temporal
 El análisis geográfico nacional se restringe al periodo de 2020Q1-2025Q2. A partir de 2025Q3 FAERS sustituye los códigos de país
-estados miembros de la unión europea por el código agregado "EU", eliminando la trazabilidad nacional. La limitación afecta a la fuente
+de todo el EEE (los 27 de la unión europea más NO e IS) por el código agregado "EU", eliminando la trazabilidad nacional. La limitación afecta a la fuente
 completa como ya vimos en la curación y no es subsanable en la fase de curación.
 
 """

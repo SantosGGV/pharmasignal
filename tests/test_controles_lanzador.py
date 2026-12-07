@@ -118,6 +118,10 @@ def copia(plantilla, tmp_path):
     for antes, despues in cambios:
         assert texto.count(antes) == 1, antes
         texto = texto.replace(antes, despues)
+    # Sin las aceptaciones reales de la 0.6: cada prueba añade las suyas con _aceptar().
+    entradas = list(re.finditer(r"^\[\[controles\.aceptados\]\]$", texto, re.MULTILINE))
+    assert len(entradas) == 28
+    texto = texto[:entradas[0].start()]
     (raiz / "config.toml").write_text(texto, encoding="utf-8")
     return raiz
 
@@ -355,3 +359,67 @@ def test_la_configuracion_lleva_los_controles_en_validacion_y_fuera_de_la_refere
     fuera = {Path(f["script"]).name: f["motivo"] for f in config.REFERENCIA_FUERA}
     assert fuera["controles_trimestre.py"].startswith("no escribe tablas: lee raw, bronce y plata")
     assert "código 65" in fuera["controles_trimestre.py"]
+
+
+# --- Contadores (clase C encontrada en la primera ejecución real) --------------------------------------
+
+def _rutas(raiz):
+    return {"raw": raiz / "data" / "raw", "sumas": raiz / "data" / "integridad_faers.sha256",
+            "bronce": raiz / "data" / "bronce", "plata": raiz / "data" / "plata",
+            "controles": raiz / "outputs" / "controles"}
+
+
+def _estropear(raiz):
+    """Una salida completa sintética con hallazgos de casi todos los controles de raw y de datos."""
+    raw = raiz / "data" / "raw"
+    shutil.rmtree(raw / "faers_ascii_2024q4")                       # trimestre_falta, suma_sin_fichero
+    (raw / "faers_ascii_2025Q3").mkdir()                             # carpeta_mal_formada
+    (raw / "otra_carpeta").mkdir()                                   # carpeta_desconocida
+    ascii_dir = raw / "faers_ascii_2025q1" / "ASCII"
+    (ascii_dir / "OUTC25Q1.txt").unlink()                            # tabla_falta (y suma_sin_fichero)
+    (ascii_dir / "REAC25Q1_otra.txt").write_text("x\n")             # tabla_repetida, fichero_sin_suma
+    (ascii_dir / "DEMO25Q2.txt").write_bytes(b"\xef\xbb\xbf" + (ascii_dir / "DEMO25Q1.txt").read_bytes())  # cabecera, suma
+    with open(raiz / "data" / "integridad_faers.sha256", "a", encoding="utf-8") as f:
+        f.write("sin formato\n")                                     # suma_mal_formada
+
+
+def test_en_todos_los_controles_evaluados_es_pasan_mas_bajo_suelo_mas_hallazgos(copia):
+    _estropear(copia)
+    aceptados = [
+        {"control": "codigo_cambio", "tabla": "demo", "columna": "reporter_country", "codigo": "ES",
+         "trimestres": [ULTIMO, "2026q1"], "sentido": "cae", "clase": "A", "motivo": "m", "evidencia": "e",
+         "referencia": "r"},
+    ]
+    r = ct.ejecutar_controles(_rutas(copia), aceptados, False)
+    contadores = r["contadores"]
+    controles_con_hallazgos = {h.control for h in r["hallazgos"]}
+    # La salida sintética tiene hallazgos de raw, de bronce y plata y de aceptaciones.
+    assert {"trimestre_falta", "carpeta_mal_formada", "carpeta_desconocida", "tabla_falta", "tabla_repetida",
+            "cabecera", "suma_mal_formada", "suma_sin_fichero", "fichero_sin_suma", "filas_raw_bronce",
+            "codigo_cambio", "aceptacion_sin_uso"} <= controles_con_hallazgos
+    for control, d in contadores.items():
+        # sin_historial no cuenta: son trimestres que no se pueden evaluar, no evaluaciones.
+        assert d["evaluados"] == d["pasan"] + d["bajo_suelo"] + d["hallazgos"], (control, d)
+        assert d["aceptados"] <= d["hallazgos"], control
+        assert all(v >= 0 for v in d.values()), (control, d)
+    # Los controles que se medían antes con un contador roto.
+    assert contadores["suma_sin_fichero"]["hallazgos"] > 0
+    assert contadores["suma_sin_fichero"]["pasan"] > 0
+    assert contadores["aceptacion_sin_uso"] == {"evaluados": 2, "pasan": 1, "sin_historial": 0,
+                                                "bajo_suelo": 0, "hallazgos": 1, "aceptados": 0}
+
+
+def test_suma_sin_fichero_cuenta_lo_que_pasa(copia):
+    r = ct.ejecutar_controles(_rutas(copia), [], True)
+    d = r["contadores"]["suma_sin_fichero"]
+    assert d["evaluados"] == len(TABLAS) * len(TRIMESTRES)  # una entrada por .txt
+    assert (d["pasan"], d["hallazgos"]) == (d["evaluados"], 0)
+
+
+def test_sin_aceptados_no_evalua_aceptaciones(copia):
+    aceptados = [{"control": "codigo_cambio", "tabla": "demo", "columna": "reporter_country", "codigo": "ES",
+                  "trimestres": [ULTIMO], "sentido": "cae", "clase": "A", "motivo": "m", "evidencia": "e",
+                  "referencia": "r"}]
+    r = ct.ejecutar_controles(_rutas(copia), aceptados, True)
+    assert r["contadores"]["aceptacion_sin_uso"]["evaluados"] == 0
+    assert r["contadores"]["codigo_cambio"]["aceptados"] == 0
