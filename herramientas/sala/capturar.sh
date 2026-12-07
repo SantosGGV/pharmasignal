@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capturas de la sala para la bitácora (0.17, ADR 0061): móvil oscuro, PC y modo claro.
+# Capturas de la sala para la bitácora (0.17, ADR 0071): móvil oscuro, PC y modo claro.
 # Sirve la web con un servidor temporal sobre la carpeta ficticia tests/sala/ejemplo
 # (copiada a una carpeta temporal, con una clave de un solo uso) y pinta la demo
 # (?demo=1, datos ficticios de web/demo.json) con Edge sin cabeza de Windows.

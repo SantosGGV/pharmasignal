@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Servidor de la sala de control (0.17, ADR 0050): biblioteca estándar, solo en 127.0.0.1.
+"""Servidor de la sala de control (0.17, ADR 0060): biblioteca estándar, solo en 127.0.0.1.
 
 Uso: /usr/bin/python3 -I herramientas/sala/servidor.py [--puerto N] [--privado RUTA]
 Lo arranca herramientas/sala/arrancar.sh como servicio de usuario de systemd con

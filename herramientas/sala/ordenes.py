@@ -1,4 +1,4 @@
-"""Órdenes de la sala de control (0.17, ADR 0052): cola v1 para el supervisor de la 0.16.
+"""Órdenes de la sala de control (0.17, ADR 0062): cola v1 para el supervisor de la 0.16.
 
 Las órdenes nunca se inyectan en la sesión interactiva. Se escriben en
 sala/cola_ordenes.jsonl (contrato v1, solo añadir) y en sala/autorizaciones.jsonl,

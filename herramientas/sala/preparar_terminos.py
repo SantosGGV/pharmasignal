@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Huellas con sal de la lista privada de términos, para el hook de la sala (0.17, ADR 0051).
+"""Huellas con sal de la lista privada de términos, para el hook de la sala (0.17, ADR 0061).
 
 Lee $PHARMASIGNAL_PRIVADO/terminos_prohibidos.txt con la misma regla que
 scripts/git/terminos_prohibidos.sh (sin comentarios ni líneas vacías) y escribe

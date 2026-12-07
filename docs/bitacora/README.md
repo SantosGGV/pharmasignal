@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-07 | 0.17 | Web privada de la sala (agentes, tarea, recursos y puertas) con hook asíncrono, servidor de la biblioteca estándar y cola de órdenes v1; 14 ADR (0060 a 0073) y 0,167 % de un núcleo con cachés | [2026-12-07_0.17-sala-de-control.md](2026-12-07_0.17-sala-de-control.md) |
 | 2026-12-05 | 0.5 | Prueba de referencia con 4 de 4 mutaciones reales detectadas, hook `referencia` y CLAUDE.md descriptivo; revisión de seguridad y dictamen final («favorable con condiciones»); ADR 0026 a 0042 y sección «Prueba de referencia» en `criterio.md`; pruebas de la sesión 2 sin medir | [2026-12-05_0.5-referencia.md](2026-12-05_0.5-referencia.md) |
 | 2026-12-04 | 0.5 | Recálculo a ciegas sin discrepancias con el esperado (N 1.030), primera ejecución sin discrepancias y huella determinista; mutaciones en curso y sin revisar | [2026-12-04_0.5-referencia.md](2026-12-04_0.5-referencia.md) |
 | 2026-11-27 | 0.5 | Plan de la prueba de referencia (nivel A, sin puertas duras); a falta del dictamen previo del cientifico | [2026-11-27_0.5-referencia.md](2026-11-27_0.5-referencia.md) |

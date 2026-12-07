@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mide el consumo de la sala de control (0.17, ADR 0060): CPU media y pico de memoria.
+"""Mide el consumo de la sala de control (0.17, ADR 0070): CPU media y pico de memoria.
 
 Uso: /usr/bin/python3 -I herramientas/sala/medir.py [--segundos 60] [--intervalo 2] [--pid N]
 Sin --pid toma el de sala/servidor.pid (modo de respaldo) o el MainPID de la unidad. Mientras mide, deja
