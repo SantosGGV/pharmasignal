@@ -86,7 +86,7 @@ imagen Docker ni en el repositorio.
 | deltalake | 1.6.2 | Apache-2.0 |
 | deprecated | 1.3.1 | MIT License |
 | emoji | 2.15.0 | BSD License |
-| filelock | 4.2.1 | MIT |
+| filelock | 4.3.0 | MIT |
 | flatbuffers | 25.12.19 | Apache Software License |
 | fsspec | 2026.6.0 | BSD-3-Clause |
 | h11 | 0.16.0 | MIT License |
