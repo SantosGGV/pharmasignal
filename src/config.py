@@ -79,6 +79,9 @@ SALA_CLIENTES_SSE_MAX = _cfg["sala"]["clientes_sse_max"]
 SALA_LATIDO_S = _cfg["sala"]["latido_s"]
 SALA_ACCIONES_AGENTE = _cfg["sala"]["acciones_agente"]
 SALA_INTENTOS_ENTRADA_MIN = _cfg["sala"]["intentos_entrada_min"]
+SALA_PENSANDO_S = _cfg["sala"]["pensando_s"]
+SALA_SIN_RESPUESTA_S = _cfg["sala"]["sin_respuesta_s"]
+SALA_USO_CADUCA_S = _cfg["sala"]["uso_caduca_s"]
 
 LANZADOR_CANDADO = str(Path(_cfg["lanzador"]["candado"]).expanduser())
 LANZADOR_ESPACIO_MIN_GB = _cfg["lanzador"]["espacio_min_gb"]

@@ -118,6 +118,12 @@ clientes_sse_max = 4
 latido_s = 15
 acciones_agente = 20
 intentos_entrada_min = 5
+# Estados del mapa de agentes, en segundos: sin eventos durante pensando_s, un
+# agente pasa a «en reposo»; una herramienta sin respuesta tras sin_respuesta_s
+# se marca en rojo («sin respuesta»), y tras uso_caduca_s se olvida.
+pensando_s = 180
+sin_respuesta_s = 300
+uso_caduca_s = 3600
 
 [lanzador]
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por
