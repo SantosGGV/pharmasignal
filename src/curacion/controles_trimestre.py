@@ -12,7 +12,7 @@ estándar; los de bronce y plata leen las tablas Delta por lotes con deltalake y
 pyarrow, con la versión fijada al empezar. Las funciones reciben las rutas y los
 parámetros como argumentos, para poder probarlas con datos sintéticos; los
 umbrales reales llegan por config.toml (Parametros.de_config). El main y la
-línea de órdenes llegan en un paso posterior.
+línea de órdenes están al final (main).
 
 Estos controles miden si lo que entra cambia de forma, de integridad o de
 codificación. No miden señales: una señal es una hipótesis de trabajo, no una
@@ -36,14 +36,17 @@ Definiciones fijadas en el dictamen previo de la 0.6 (docs/ciencia/):
   sentido) y solo cubren fallos.
 """
 
+import argparse
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import resource
 import statistics
 import sys
 from collections import Counter
+from datetime import date, datetime
 from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from pathlib import Path, PurePosixPath
@@ -53,7 +56,7 @@ import pyarrow.compute as pc
 
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from src import config  # noqa: E402
+from src import config, lanzador, sello  # noqa: E402
 
 # Límites técnicos de la lectura (no son umbrales de los controles): el tamaño de
 # cada trozo y los bytes máximos que se leen buscando el fin de la primera línea.
@@ -1007,3 +1010,209 @@ def controlar_delta(ruta_bronce, ruta_plata, params, filas_raw=None, trimestres_
     r["medidas"] = medidas
     r["versiones"] = medidas["versiones"]
     return r
+
+
+# ==============================================================================
+# Línea de órdenes, JSON y códigos de salida (0.6, paso 5)
+# ==============================================================================
+
+SALIDA_TOPE = 3
+SALIDA_CONTROL = os.EX_DATAERR  # 65: un control ha fallado y el pipeline no sigue
+MAX_HALLAZGOS_EN_CONSOLA = 40
+
+
+def filas_de_raw(raw):
+    """{(tabla, trimestre): filas esperadas} de lo que devuelve controlar_raw.
+
+    Si hay dos ficheros de la misma tabla en un trimestre, la ingesta los lee los dos
+    y se suman; si alguno no pudo contar sus líneas, la combinación queda en None."""
+    filas = {}
+    for f in raw["ficheros"]:
+        clave = (f["tabla"], f["trimestre"])
+        if f["filas_esperadas"] is None or filas.get(clave, 0) is None:
+            filas[clave] = None
+        else:
+            filas[clave] = filas.get(clave, 0) + f["filas_esperadas"]
+    return filas
+
+
+def _contadores_de_raw(raw, contadores):
+    """Evaluados y pasan de las comprobaciones de raw que tienen un total claro."""
+    abiertos = Counter(h.control for h in raw["hallazgos"])
+    total = len(raw["ficheros"])
+    contadores["cabecera"] = dict.fromkeys(CLAVES_CONTADOR, 0) | {
+        "evaluados": total, "pasan": total - abiertos["cabecera"]}
+    sumas = raw["sumas"]["entradas"]
+    contadores["suma_distinta"] = dict.fromkeys(CLAVES_CONTADOR, 0) | {
+        "evaluados": raw["sumas"]["comprobadas"], "pasan": raw["sumas"]["comprobadas"] - abiertos["suma_distinta"]}
+    contadores.setdefault("suma_sin_fichero", dict.fromkeys(CLAVES_CONTADOR, 0))["evaluados"] = sumas
+
+
+def ejecutar_controles(rutas, aceptados, sin_aceptados, params=None):
+    """Raw primero y después bronce y plata, con las filas esperadas y los trimestres de raw.
+
+    Devuelve un diccionario con todo lo que lleva el JSON. Solo lee."""
+    params = params or Parametros.de_config()
+    raw = controlar_raw(rutas["raw"], rutas["sumas"], config.CONTROLES_CABECERAS)
+    delta = controlar_delta(rutas["bronce"], rutas["plata"], params, filas_raw=filas_de_raw(raw),
+                            trimestres_raw=raw["trimestres"], aceptados=[], sin_aceptados=True)
+    hallazgos = list(raw["hallazgos"]) + list(delta["hallazgos"])
+    hallazgos = aplicar_aceptaciones(hallazgos, list(aceptados), ignorar=sin_aceptados)
+    hallazgos.sort(key=lambda h: (h.clave_trimestre, h.control, h.tabla, h.columna, h.codigo))
+    contadores = delta["contadores"]
+    _contadores_de_raw(raw, contadores)
+    completar_contadores(contadores, hallazgos)
+    return {"raw": raw, "delta": delta, "hallazgos": hallazgos, "contadores": contadores}
+
+
+def _fallos_abiertos(hallazgos):
+    return [h for h in hallazgos if h.severidad == "fallo" and h.estado == "abierto"]
+
+
+def _json_valor(x):
+    if isinstance(x, Fraction):
+        return float(x)
+    raise TypeError(f"no se puede escribir en JSON: {type(x).__name__}")
+
+
+def construir_json(resultado, id_ejecucion, origen, commit, sucio, sin_aceptados, sha_sumas, pico_gb, codigo):
+    """El JSON de la ejecución (C7). Sin rutas absolutas: las de raw van relativas a raw."""
+    raw, delta = resultado["raw"], resultado["delta"]
+    return {
+        "ejecucion": id_ejecucion,
+        "origen": origen,
+        "commit": commit,
+        "sucio": sucio,
+        "fecha": date.today().isoformat(),
+        "sin_aceptados": sin_aceptados,
+        "controles": json.loads(json.dumps(config._cfg["controles"])),
+        "sha256_sumas": sha_sumas,
+        "versiones_delta": delta["versiones"],
+        "pico_memoria_gb": round(pico_gb, 2),
+        "raw": {"trimestres": raw["trimestres"], "sumas": raw["sumas"], "ficheros": raw["ficheros"]},
+        "evaluaciones": delta["evaluaciones"],
+        "sin_historial": delta["sin_historial"],
+        "resumen_codigos": delta["resumen_codigos"],
+        "medidas": delta["medidas"],
+        "contadores": resultado["contadores"],
+        "hallazgos": [h.a_dict() for h in resultado["hallazgos"]],
+        "codigo_salida": codigo,
+    }
+
+
+def nombre_json(id_ejecucion, sin_aceptados, ahora=None):
+    """controles_<id>.json, o controles_manual-AAAAMMDD-HHMMSS.json si no hay id del lanzador."""
+    ident = id_ejecucion or f"manual-{(ahora or datetime.now()):%Y%m%d-%H%M%S}"
+    return f"controles_{ident}{'_sin-aceptados' if sin_aceptados else ''}.json"
+
+
+def escribir_json(carpeta, nombre, datos):
+    """Escribe el JSON sin pisar ninguno anterior (se conservan todos, C1)."""
+    carpeta = Path(carpeta)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / nombre
+    with open(ruta, "x", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False, indent=1, default=_json_valor, sort_keys=False)
+        f.write("\n")
+    return ruta
+
+
+def imprimir_resumen(resultado, ruta_json, codigo, salida=None):
+    """Resumen por control y los hallazgos abiertos, con los textos saneados."""
+    salida = salida or sys.stdout
+    print("Controles por trimestre (cambios en la forma, la integridad y la codificación de la entrada)",
+          file=salida)
+    print(f"{'control':26} {'evaluados':>9} {'pasan':>7} {'sin hist.':>9} {'bajo suelo':>10} "
+          f"{'hallazgos':>9} {'aceptados':>9}", file=salida)
+    for control, d in sorted(resultado["contadores"].items()):
+        print(f"{control:26} {d['evaluados']:>9} {d['pasan']:>7} {d['sin_historial']:>9} {d['bajo_suelo']:>10} "
+              f"{d['hallazgos']:>9} {d['aceptados']:>9}", file=salida)
+    abiertos = [h for h in resultado["hallazgos"] if h.estado == "abierto"]
+    print(f"\nHallazgos abiertos: {len(abiertos)} ({len(_fallos_abiertos(abiertos))} fallos)", file=salida)
+    for h in abiertos[:MAX_HALLAZGOS_EN_CONSOLA]:
+        trimestre = f" [{h.trimestre}]" if h.trimestre else ""
+        print(f"  {h.severidad.upper():5} {h.control}{trimestre}: {texto_hallazgo(h)}", file=salida)
+    if len(abiertos) > MAX_HALLAZGOS_EN_CONSOLA:
+        print(f"  ... y {len(abiertos) - MAX_HALLAZGOS_EN_CONSOLA} más en el JSON", file=salida)
+    print(f"\nJSON: {ruta_json}", file=salida)
+    print("Resultado: " + ("el pipeline sigue." if codigo == 0 else
+                           f"hay fallos abiertos, el pipeline se para (código {codigo})."), file=salida)
+
+
+def _rutas_por_defecto():
+    return {"raw": config.RUTAS_RAW, "sumas": config.CONTROLES_SUMAS_RAW, "bronce": config.RUTAS_BRONCE,
+            "plata": config.RUTAS_PLATA, "controles": config.RUTAS_CONTROLES}
+
+
+def main(argv=None, candado=None, rutas=None, entorno=None):
+    """Controles por trimestre. Códigos de salida: 0 sin fallos abiertos, 2 de uso o si falta
+    una entrada, 3 si se pasa el tope de memoria, 65 si falla un control y 75 si el candado
+    está ocupado. Los parámetros con nombre solo los usan las pruebas."""
+    parser = argparse.ArgumentParser(
+        prog="python src/curacion/controles_trimestre.py",
+        description="Controles de calidad por trimestre de raw, bronce y plata. Solo lee.")
+    parser.add_argument("--sin-aceptados", action="store_true",
+                        help="ignora [[controles.aceptados]] y enseña todos los fallos")
+    args = parser.parse_args(argv)
+    rutas = {**_rutas_por_defecto(), **(rutas or {})}
+    entorno = os.environ if entorno is None else entorno
+
+    faltan = [n for n in ("raw", "bronce", "plata") if not Path(rutas[n]).is_dir()]
+    if not Path(rutas["sumas"]).is_file():
+        faltan.append("sumas")
+    if faltan:
+        print(f"Error: falta la entrada de los controles: {', '.join(faltan)}", file=sys.stderr)
+        return lanzador.SALIDA_USO
+
+    id_lanzador = entorno.get(sello.VAR_EJECUCION, "")
+    del_lanzador = bool(sello.RE_ID.fullmatch(id_lanzador))
+    fd = None
+    if not del_lanzador:
+        # Sin lanzador, el candado lo coge el propio script, como la consulta del cientifico.
+        candado = config.LANZADOR_CANDADO if candado is None else candado
+        try:
+            fd, quien = lanzador.coger_candado(candado)
+        except lanzador.CandadoInseguro as e:
+            print(f"Error: candado inseguro: {e}", file=sys.stderr)
+            return lanzador.SALIDA_USO
+        if fd is None:
+            print(f"El lanzador está en marcha ({quien}): los controles esperan a que termine.", file=sys.stderr)
+            return lanzador.SALIDA_OCUPADO
+    try:
+        if fd is not None:
+            lanzador.anotar_candado(fd, f"pid={os.getpid()} controles")
+        try:
+            resultado = ejecutar_controles(rutas, config.CONTROLES_ACEPTADOS, args.sin_aceptados)
+        except TopeMemoriaSuperado as e:
+            print(f"Parada: {e}. No se escribe nada.", file=sys.stderr)
+            return SALIDA_TOPE
+        except (ErrorControles, OSError) as e:
+            print(f"Error: {limpiar_texto(e, 200)}", file=sys.stderr)
+            return lanzador.SALIDA_USO
+        codigo = SALIDA_CONTROL if _fallos_abiertos(resultado["hallazgos"]) else 0
+        if del_lanzador:
+            commit = entorno.get(sello.VAR_COMMIT) or None
+            sucio = {"1": True, "0": False}.get(entorno.get(sello.VAR_SUCIO, ""))
+            origen, ident = "lanzador", id_lanzador
+        else:
+            commit, sucio = sello.estado_git(config.RAIZ_REPO)
+            origen, ident = "manual", None
+        nombre = nombre_json(ident, args.sin_aceptados)
+        id_json = ident or nombre[len("controles_"):].removesuffix(".json").removesuffix("_sin-aceptados")
+        datos = construir_json(resultado, id_json, origen, commit, sucio, args.sin_aceptados,
+                               sha256_fichero(rutas["sumas"]), pico_memoria_gb(), codigo)
+        # Solo al final de una ejecución completa se escribe el JSON y se imprimen las métricas.
+        try:
+            ruta = escribir_json(rutas["controles"], nombre, datos)
+        except FileExistsError:
+            print("Error: ya existe el JSON de esta ejecución y no se pisa.", file=sys.stderr)
+            return lanzador.SALIDA_USO
+        imprimir_resumen(resultado, ruta.name, codigo)
+        return codigo
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

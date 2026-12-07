@@ -48,7 +48,8 @@ def test_no_hay_scripts_repetidos_en_fuera():
 
 
 def test_validacion_y_control_son_fases_aparte():
-    assert FASES["validacion"]["scripts"] == [str(config.RAIZ_REPO / "src/curacion/validar_curacion.py")]
+    assert FASES["validacion"]["scripts"] == [str(config.RAIZ_REPO / "src/curacion/controles_trimestre.py"),
+                                              str(config.RAIZ_REPO / "src/curacion/validar_curacion.py")]
     assert FASES["control"]["scripts"] == [str(config.RAIZ_REPO / "src/analisis/validar_senales.py")]
 
 

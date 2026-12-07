@@ -142,7 +142,9 @@ escribe_tablas = true
 
 [[lanzador.fases]]
 nombre = "validacion"
-scripts = ["src/curacion/validar_curacion.py"]
+# Los controles por trimestre (0.6) van antes: si un control falla (código 65), la
+# fase para y validar_curacion.py no se ejecuta.
+scripts = ["src/curacion/controles_trimestre.py", "src/curacion/validar_curacion.py"]
 entrada = ["plata"]
 salida = []
 escribe_tablas = false
@@ -206,6 +208,10 @@ motivo = "sus umbrales de entidad son de miles de reportes y casos"
 [[referencia.fuera]]
 script = "src/analisis/analisis_explorador_cruces.py"
 motivo = "sus umbrales de entidad son de miles de reportes y casos"
+
+[[referencia.fuera]]
+script = "src/curacion/controles_trimestre.py"
+motivo = "no escribe tablas: lee raw, bronce y plata y solo decide si el pipeline sigue (código 65); sus reglas las fijan sus pruebas con datos sintéticos"
 
 [[referencia.fuera]]
 script = "src/analisis/validar_senales.py"
