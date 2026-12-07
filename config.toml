@@ -294,7 +294,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=858.0 en 2025q3; n=0 frente a m=845.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -306,7 +306,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=1094.0 en 2025q3; n=0 frente a m=988.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -318,7 +318,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=348.0 en 2025q3; n=0 frente a m=315.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -330,7 +330,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=608.0 en 2025q3; n=0 frente a m=608.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -342,7 +342,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=7595.5 en 2025q3; n=0 frente a m=7488.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -354,7 +354,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=404.5 en 2025q3; n=0 frente a m=380.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -366,7 +366,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=4237.0 en 2025q3; n=0 frente a m=4237.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -378,7 +378,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=330.5 en 2025q3; n=0 frente a m=330.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -390,7 +390,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=13688.5 en 2025q3; n=0 frente a m=13688.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -402,7 +402,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=939.5 en 2025q3; n=0 frente a m=881.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -414,7 +414,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=391.5 en 2025q3; n=0 frente a m=391.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -426,7 +426,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=377.0 en 2025q3; n=0 frente a m=377.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -438,7 +438,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=687.5 en 2025q3; n=0 frente a m=610.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -450,7 +450,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=4742.5 en 2025q3; n=0 frente a m=4633.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -462,7 +462,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=1690.5 en 2025q3; n=0 frente a m=1538.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -474,7 +474,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=256.0 en 2025q3; n=0 frente a m=240.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -486,7 +486,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=1901.0 en 2025q3; n=0 frente a m=1888.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -498,7 +498,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=1777.5 en 2025q3; n=0 frente a m=1675.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -510,7 +510,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=638.5 en 2025q3; n=0 frente a m=605.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -522,7 +522,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=1017.0 en 2025q3; n=0 frente a m=1017.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -534,7 +534,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=171.5 en 2025q3; n=0 frente a m=171.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -546,7 +546,7 @@ sentido = "cae"
 clase = "A"
 motivo = "Desde 2025q3 la FDA publica bajo EU el país de todo el EEE (27 de la UE, NO e IS); el volumen pasa a EU (razón 1,07 y 0,98) y occr_country también es EU, así que no se recupera"
 evidencia = "n=0 frente a m=283.5 en 2025q3; n=0 frente a m=276.0 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -558,7 +558,7 @@ sentido = "sube"
 clase = "A"
 motivo = "Contrapartida de A1: EU recibe el volumen de los 29 códigos del EEE (sube 47499.5 y 42481.5 frente a medianas del EEE que suman 44309 y 43452)"
 evidencia = "n=47610 frente a m=110.5 en 2025q3; n=42592 frente a m=110.5 en 2025q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -568,9 +568,9 @@ codigo = "COUNTRY NOT SPECIFIED"
 trimestres = ["2022q4", "2023q1", "2023q2"]
 sentido = "cae"
 clase = "A"
-motivo = "Un remitente (92,1 % del código en 2022q3) deja de codificar el país como no especificado en 2022q4 mientras su volumen sube x3,7; un solo suceso que salta tres trimestres hasta que lo absorbe la mediana"
+motivo = "Fin de un episodio de codificación de un remitente (92,1 % del código en 2022q3): de 2021q4 a 2022q3 envió como no especificado el país que antes y después informa (en 2021q4 ese código sube unas 10.000 y US baja unas 7.800 con su total estable); desde 2022q4, 0. Un solo suceso que salta tres trimestres hasta que lo absorbe la mediana"
 evidencia = "n=543 frente a m=11191.5 en 2022q4; n=430 frente a m=10489.5 en 2023q1; n=537 frente a m=5037.5 en 2023q2. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae; consulta.py en 5d2d6a8 sobre bronce/demo v5"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A2"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, A2; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -580,9 +580,9 @@ codigo = "PR"
 trimestres = ["2022q4"]
 sentido = "sube"
 clase = "B"
-motivo = "Lote de un remitente (749 de 997, frente a 86 en 2022q3), parte de su volumen x3,7 de ese trimestre; sin cambio de codificación"
+motivo = "Lote de notificaciones iniciales de un remitente en 2022q4 (749 de 997, 608 iniciales; su total x3,7); el código PR es correcto. La línea base está deprimida por el episodio de codificación de A2 (16, 50, 4 y 86), que probablemente también hace falta para saltar (razón 2,90 sin él, con su nivel mediano)"
 evidencia = "n=997 frente a m=271.5 en 2022q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae; consulta.py en 5d2d6a8 sobre bronce/demo v5"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B1"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B1; docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -594,7 +594,7 @@ sentido = "sube"
 clase = "B"
 motivo = "Lote de un remitente (242 de 351); sin cambio de codificación"
 evidencia = "n=351 frente a m=113.5 en 2022q4. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae; consulta.py en 5d2d6a8 sobre bronce/demo v5"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B2"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B2; docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "codigo_cambio"
@@ -604,9 +604,9 @@ codigo = "IS"
 trimestres = ["2023q1"]
 sentido = "sube"
 clase = "B"
-motivo = "Aumento real de volumen con código coherente (142 de 152 ocurren en IS, todas expeditas, repartidas entre 31 remitentes); causa del aumento no identificada"
+motivo = "Aumento del número de notificaciones con código coherente (142 de 152 ocurren en IS, todas expeditas, repartidas entre 31 remitentes); causa del aumento no identificada"
 evidencia = "n=152 frente a m=23.0 en 2023q1. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae; consulta.py en 5d2d6a8 sobre bronce/demo v5"
-referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B3"
+referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B3; docs/decisiones/0043-aceptaciones-controles-0-6.md"
 
 [[controles.aceptados]]
 control = "age_cod_sin_normalizar"
@@ -620,4 +620,4 @@ sentido = "ninguno"
 clase = "A"
 motivo = "Fallo conocido: HR (hora) es un código válido de FAERS que curar_demo.py no convierte a años; edad nula. Corrección en la 1.0"
 evidencia = "208 casos en plata/demo_curado v9, en los 24 trimestres (de 2 a 22 por trimestre); coincide con la medida del 05/12 (H4). JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/criterio.md, Fallos conocidos (age_cod); docs/ciencia/2026-12-07_0.6-hallazgos.md, K1"
+referencia = "docs/criterio.md, Fallos conocidos (age_cod); docs/ciencia/2026-12-07_0.6-hallazgos.md, K1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"

@@ -190,7 +190,7 @@ def test_sin_la_opcion_y_con_los_fallos_aceptados_sale_con_0(copia):
     _aceptar(copia, ("ES", "cae"), ("EU", "sube"))
     r = _directo(copia)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert re.fullmatch(r"controles_manual-\d{8}-\d{6}\.json", _jsons(copia)[0].name)
+    assert re.fullmatch(r"controles_manual-\d{8}-01\.json", _jsons(copia)[0].name)
 
 
 def test_una_aceptacion_de_sentido_contrario_no_suprime_el_fallo(copia):
@@ -348,8 +348,9 @@ def test_el_json_no_se_pisa(tmp_path):
 def test_nombre_del_json():
     assert ct.nombre_json("20261207-0123abcd", False) == "controles_20261207-0123abcd.json"
     assert ct.nombre_json("20261207-0123abcd", True) == "controles_20261207-0123abcd_sin-aceptados.json"
-    from datetime import datetime
-    assert ct.nombre_json(None, False, datetime(2026, 12, 7, 8, 9, 10)) == "controles_manual-20261207-080910.json"
+    from datetime import date
+    assert ct.nombre_json(None, False, date(2026, 12, 7), 3) == "controles_manual-20261207-03.json"
+    assert ct.nombre_json(None, True, date(2026, 12, 7)) == "controles_manual-20261207-01_sin-aceptados.json"
 
 
 def test_la_configuracion_lleva_los_controles_en_validacion_y_fuera_de_la_referencia():
@@ -423,3 +424,21 @@ def test_sin_aceptados_no_evalua_aceptaciones(copia):
     r = ct.ejecutar_controles(_rutas(copia), aceptados, True)
     assert r["contadores"]["aceptacion_sin_uso"]["evaluados"] == 0
     assert r["contadores"]["codigo_cambio"]["aceptados"] == 0
+
+
+def test_sin_lanzador_el_nombre_lleva_un_contador_y_nunca_pisa_nada(copia):
+    _aceptar(copia, ("ES", "cae"), ("EU", "sube"))
+    assert _directo(copia).returncode == 0
+    primero = _jsons(copia)[0]
+    contenido = primero.read_bytes()
+    assert re.fullmatch(r"controles_manual-\d{8}-01\.json", primero.name)
+    assert _directo(copia).returncode == 0
+    assert _directo(copia, "--sin-aceptados").returncode == 65
+    nombres = [p.name for p in _jsons(copia)]
+    assert len(nombres) == 3
+    assert [re.fullmatch(r"controles_manual-\d{8}-(\d{2})(_sin-aceptados)?\.json", n).groups() for n in nombres] == [
+        ("01", None), ("01", "_sin-aceptados"), ("02", None)]
+    assert primero.read_bytes() == contenido
+    # Ninguna hora del día en el nombre ni en el JSON.
+    datos = json.loads(_jsons(copia)[2].read_text(encoding="utf-8"))
+    assert re.fullmatch(r"manual-\d{8}-02", datos["ejecucion"]) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", datos["fecha"])

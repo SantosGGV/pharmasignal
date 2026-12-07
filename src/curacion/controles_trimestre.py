@@ -46,7 +46,7 @@ import resource
 import statistics
 import sys
 from collections import Counter
-from datetime import date, datetime
+from datetime import date
 from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from pathlib import Path, PurePosixPath
@@ -560,10 +560,24 @@ def _vigilar_memoria(memoria_gb):
         raise TopeMemoriaSuperado(f"el pico de memoria supera {memoria_gb} GB")
 
 
+def _escapar(c):
+    """Un carácter tal cual si es imprimible (y no es una barra invertida); si no, escapado."""
+    if c == "\\":
+        return "\\\\"
+    return c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+
+
 def limpiar_texto(texto, maximo=MAX_ETIQUETA):
-    """Texto de los datos sin caracteres no imprimibles y cortado a maximo caracteres."""
-    limpio = "".join(c for c in str(texto) if c.isprintable())
-    return limpio if len(limpio) <= maximo else limpio[:maximo - 1] + "…"
+    """Texto de los datos con los caracteres no imprimibles y la barra invertida escapados
+    (como «\\x00»), para que dos valores distintos no den nunca la misma etiqueta, y cortado
+    a maximo caracteres. Si se corta, termina en «…#» y 8 hexadecimales del sha256 del valor
+    completo, así que el corte tampoco hace colisionar dos valores distintos."""
+    texto = str(texto)
+    limpio = "".join(_escapar(c) for c in texto)
+    if len(limpio) <= maximo:
+        return limpio
+    huella = hashlib.sha256(texto.encode("utf-8", "surrogatepass")).hexdigest()[:8]
+    return limpio[:maximo - 10] + "…#" + huella
 
 
 def clave_valor(valor):
@@ -579,7 +593,7 @@ def clave_valor(valor):
 
 
 def etiqueta_codigo(clave):
-    """Texto de un código para los hallazgos: saneado y cortado."""
+    """Texto de un código para los hallazgos: escapado y cortado, único por valor."""
     return limpiar_texto(clave)
 
 
@@ -1127,9 +1141,10 @@ def construir_json(resultado, id_ejecucion, origen, commit, sucio, sin_aceptados
     }
 
 
-def nombre_json(id_ejecucion, sin_aceptados, ahora=None):
-    """controles_<id>.json, o controles_manual-AAAAMMDD-HHMMSS.json si no hay id del lanzador."""
-    ident = id_ejecucion or f"manual-{(ahora or datetime.now()):%Y%m%d-%H%M%S}"
+def nombre_json(id_ejecucion, sin_aceptados, hoy=None, n=1):
+    """controles_<id>.json, o controles_manual-AAAAMMDD-NN.json si no hay id del lanzador,
+    con NN un contador de dos cifras (sin hora del día)."""
+    ident = id_ejecucion or f"manual-{(hoy or date.today()):%Y%m%d}-{n:02d}"
     return f"controles_{ident}{'_sin-aceptados' if sin_aceptados else ''}.json"
 
 
@@ -1224,14 +1239,21 @@ def main(argv=None, candado=None, rutas=None, entorno=None):
         else:
             commit, sucio = sello.estado_git(config.RAIZ_REPO)
             origen, ident = "manual", None
-        nombre = nombre_json(ident, args.sin_aceptados)
-        id_json = ident or nombre[len("controles_"):].removesuffix(".json").removesuffix("_sin-aceptados")
-        datos = construir_json(resultado, id_json, origen, commit, sucio, args.sin_aceptados,
-                               sha256_fichero(rutas["sumas"]), pico_memoria_gb(), codigo)
         # Solo al final de una ejecución completa se escribe el JSON y se imprimen las métricas.
-        try:
-            ruta = escribir_json(rutas["controles"], nombre, datos)
-        except FileExistsError:
+        # Sin lanzador, NN es el primer contador libre del día; con modo «x» no se pisa nada.
+        nombres = ([nombre_json(ident, args.sin_aceptados)] if ident
+                   else [nombre_json(None, args.sin_aceptados, n=n) for n in range(1, 100)])
+        sha_sumas, ruta = sha256_fichero(rutas["sumas"]), None
+        for nombre in nombres:
+            id_json = ident or nombre[len("controles_"):].removesuffix(".json").removesuffix("_sin-aceptados")
+            datos = construir_json(resultado, id_json, origen, commit, sucio, args.sin_aceptados,
+                                   sha_sumas, pico_memoria_gb(), codigo)
+            try:
+                ruta = escribir_json(rutas["controles"], nombre, datos)
+                break
+            except FileExistsError:
+                continue
+        if ruta is None:
             print("Error: ya existe el JSON de esta ejecución y no se pisa.", file=sys.stderr)
             return lanzador.SALIDA_USO
         imprimir_resumen(resultado, ruta.name, codigo)

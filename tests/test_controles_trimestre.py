@@ -817,7 +817,9 @@ def test_sin_historial_no_hay_hallazgos_relativos():
 
 
 def test_los_trimestres_se_ordenan_como_tupla_en_las_reglas():
-    # 2025q2 va antes que 2025q10 si fueran texto; aquí 2024q4 va antes que 2025q1.
+    # Los trimestres válidos (aaaaqn) ordenan igual como texto que como tupla: aquí solo se
+    # comprueba el orden cronológico (2024q4 antes de 2025q1). C2g, como tupla y no como texto,
+    # lo cubre test_trimestres_se_ordenan_como_tupla_y_no_como_texto.
     por = {"2025q1": {"RE": 1000, "ZZ": 500}}
     por.update({t: {"RE": 1000, "ZZ": 0} for t in ("2024q1", "2024q2", "2024q3", "2024q4")})
     r = _analizar(_metricas_codigos(por))
@@ -1088,13 +1090,14 @@ def test_los_textos_no_hablan_de_senales_ni_de_incidencia_ni_de_casos(tmp_path):
     assert ct.texto_hallazgo(ejemplo).startswith("cambio en el número de notificaciones con el código")
 
 
-def test_las_cadenas_de_los_datos_se_sanean_y_se_cortan():
-    assert ct.limpiar_texto("a\x00b‮c\n") == "abc"
+def test_las_cadenas_de_los_datos_se_escapan_y_se_cortan():
+    assert ct.limpiar_texto("a\x00b\u202ec\n") == "a\\x00b\\u202ec\\n"
+    assert ct.limpiar_texto("café ñ") == "café ñ"  # lo imprimible queda como está
     largo = ct.limpiar_texto("x" * 500)
-    assert len(largo) == ct.MAX_ETIQUETA and largo.endswith("…")
+    assert len(largo) == ct.MAX_ETIQUETA and re.fullmatch(r"x+…#[0-9a-f]{8}", largo)
     h = ct.Hallazgo("codigo_cambio", "fallo", tabla="demo", columna="c", codigo="a\x07" + "z" * 200, valor=1, referencia=2)
     texto = ct.texto_hallazgo(h)
-    assert "\x07" not in texto and len(texto) < 400
+    assert "\x07" not in texto and "\\x07" in texto and len(texto) < 400
 
 
 def test_clave_valor_categorias():
@@ -1109,3 +1112,44 @@ def test_la_salida_completa_cuenta_evaluados_pasan_y_el_resto(tmp_path):
     assert set(c) == set(ct.CLAVES_CONTADOR)
     assert c["evaluados"] == c["pasan"] + c["bajo_suelo"] + c["hallazgos"]
     assert c["hallazgos"] == 2
+
+
+def test_dos_valores_distintos_nunca_dan_la_misma_etiqueta():
+    valores = ["ES", "ES\x00", "ES\\x00", "ES ", " ES", "es", "ES\u202e", "ES\u200b", "E\x00S", "ES\n",
+               "ES\r", "ES\t", "\\", "\\\\", "\x00", "\\x00", "\U0001F600", "x" * 100, "x" * 100 + "y",
+               "x" * 59 + "y", "x" * 59 + "z", "x" * 61, "x" * 62]
+    etiquetas = [ct.etiqueta_codigo(v) for v in valores]
+    assert len(set(etiquetas)) == len(valores)
+    assert all(len(e) <= ct.MAX_ETIQUETA for e in etiquetas)
+
+
+def test_el_corte_no_hace_colisionar_valores_que_solo_difieren_despues_del_limite():
+    a, b = "A" * 80 + "1", "A" * 80 + "2"
+    assert ct.etiqueta_codigo(a) != ct.etiqueta_codigo(b)
+    assert ct.etiqueta_codigo(a) == ct.etiqueta_codigo(a)
+
+
+def test_los_codigos_normales_y_las_28_aceptaciones_no_cambian_de_etiqueta():
+    for a in config.CONTROLES_ACEPTADOS:
+        assert ct.etiqueta_codigo(a["codigo"]) == a["codigo"], a["codigo"]
+    assert ct.etiqueta_codigo("COUNTRY NOT SPECIFIED") == "COUNTRY NOT SPECIFIED"
+
+
+def test_una_aceptacion_de_es_no_cubre_es_con_un_caracter_no_imprimible():
+    fallo = ct.Hallazgo("codigo_cambio", "fallo", tabla="demo", columna="reporter_country",
+                        codigo=ct.etiqueta_codigo("ES\x00"), trimestre="2025q3", sentido="cae", valor=0, referencia=9)
+    a = {"control": "codigo_cambio", "tabla": "demo", "columna": "reporter_country", "codigo": "ES",
+         "trimestres": ["2025q3"], "sentido": "cae", "clase": "A", "motivo": "m", "evidencia": "e", "referencia": "r"}
+    r = ct.aplicar_aceptaciones([fallo], [a])
+    assert fallo.estado == "abierto"
+    assert [h.control for h in r] == ["codigo_cambio", "aceptacion_sin_uso"]
+
+
+def test_los_codigos_con_caracteres_no_imprimibles_dan_hallazgos_distintos(tmp_path):
+    base = {t: ["US"] * 300 + ["ES"] * 150 + ["DE"] * 120 for t in T6}
+    paises = {**base, ULTIMO: ["US"] * 300 + ["ES\x00"] * 75 + ["ES\u200b"] * 75 + ["DE"] * 120}
+    r = _controlar(tmp_path, mundo=_mundo(tmp_path, paises=paises), aceptados=[
+        {"control": "codigo_cambio", "tabla": "demo", "columna": "reporter_country", "codigo": "ES",
+         "trimestres": [ULTIMO], "sentido": "cae", "clase": "A", "motivo": "m", "evidencia": "e", "referencia": "r"}])
+    etiquetas = {e["codigo"] for e in r["evaluaciones"] if e["control"] == "codigo_cambio" and e["trimestre"] == ULTIMO}
+    assert {"ES", "ES\\x00", "ES\\u200b"} <= etiquetas

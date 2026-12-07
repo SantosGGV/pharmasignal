@@ -240,7 +240,7 @@ EEE_CON_FALLO = {"AT", "BE", "BG", "CZ", "DE", "DK", "ES", "FI", "FR", "GR", "HR
 
 
 def _por_referencia(sufijo):
-    return [a for a in config.CONTROLES_ACEPTADOS if a["referencia"].endswith(f", {sufijo}")]
+    return [a for a in config.CONTROLES_ACEPTADOS if f"hallazgos.md, {sufijo}" in a["referencia"]]
 
 
 def test_hay_28_aceptaciones_y_cubren_76_fallos():
@@ -282,3 +282,10 @@ def test_las_de_clase_b_tienen_un_solo_trimestre():
         (a,) = _por_referencia(x)
         assert a["clase"] == "B" and len(a["trimestres"]) == 1 and a["sentido"] == "sube"
     assert [_por_referencia(x)[0]["codigo"] for x in ("B1", "B2", "B3")] == ["PR", "RS", "IS"]
+
+
+def test_todas_las_aceptaciones_citan_el_adr_y_las_de_clase_a_el_criterio():
+    for a in config.CONTROLES_ACEPTADOS:
+        assert "docs/decisiones/0043-aceptaciones-controles-0-6.md" in a["referencia"], a["codigo"]
+        assert "docs/ciencia/2026-12-07_0.6-hallazgos.md" in a["referencia"] or a["clase"] == "A"
+        assert ("docs/criterio.md (Fallos conocidos)" in a["referencia"]) == (a["clase"] == "A"), a["codigo"]
