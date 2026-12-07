@@ -270,3 +270,30 @@ def test_el_hook_solo_importa_la_biblioteca_estandar():
                   if linea.startswith(("import ", "from "))}
     assert importados <= {"datetime", "hashlib", "json", "os", "re", "sys", "unicodedata"}
     assert shutil.which("python3")
+
+
+# --- Declaración en .claude/settings.json ------------------------------------
+
+EVENTOS_SALA = ["PreToolUse", "PostToolUse", "PostToolUseFailure", "SessionStart", "SessionEnd", "Stop",
+                "UserPromptSubmit", "SubagentStart", "SubagentStop", "Notification", "PreCompact", "PostCompact"]
+
+
+def test_settings_declara_la_sala_en_todos_los_eventos():
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    for evento in EVENTOS_SALA:
+        bloques = [b for b in ajustes["hooks"][evento]
+                   if any("sala_evento.py" in h["command"] for h in b["hooks"])]
+        assert len(bloques) == 1, evento
+        [manejador] = bloques[0]["hooks"]
+        assert manejador["async"] is True and manejador["command"].startswith("python3 -I -S ")
+        if evento.endswith(("ToolUse", "ToolUseFailure")):
+            assert bloques[0]["matcher"] == "*"
+        # Bloque nuevo al final: los que ya existían siguen delante.
+        assert ajustes["hooks"][evento][-1] is bloques[0]
+
+
+def test_settings_niega_la_clave_y_las_huellas():
+    deny = json.loads((RAIZ / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["deny"]
+    for fichero in ("clave", "terminos.sha256"):
+        for operacion in ("Read", "Edit", "Write"):
+            assert f"{operacion}(~/pharmasignal_privado/sala/{fichero})" in deny

@@ -10,7 +10,7 @@ hooks:
     - matcher: "Edit|Write"
       hooks:
         - type: command
-          command: "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/solo_en.py\" src/app/ scripts/comprobar_interfaz.py tests/"
+          command: "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/solo_en.py\" src/app/ herramientas/sala/web/ scripts/comprobar_interfaz.py tests/"
 ---
 Eres el desarrollador de la interfaz de PharmaSignal.
 

@@ -55,6 +55,12 @@
       "Edit(~/pharmasignal_privado/horas.csv)",
       "Write(~/pharmasignal_privado/horas.csv)",
       "Write(~/pharmasignal_privado/horas_sesiones.csv)",
+      "Read(~/pharmasignal_privado/sala/clave)",
+      "Edit(~/pharmasignal_privado/sala/clave)",
+      "Write(~/pharmasignal_privado/sala/clave)",
+      "Read(~/pharmasignal_privado/sala/terminos.sha256)",
+      "Edit(~/pharmasignal_privado/sala/terminos.sha256)",
+      "Write(~/pharmasignal_privado/sala/terminos.sha256)",
       "Read(~/.ssh/**)",
       "Read(~/.config/gh/**)",
       "Read(~/.git-credentials)",
@@ -82,6 +88,16 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -90,6 +106,15 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/contexto_sesion.sh\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
           }
         ]
       }
@@ -106,6 +131,15 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guardar_cierre.py\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -115,6 +149,105 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/rastro_sesion.py\" fin",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
+            "async": true
           }
         ]
       }
