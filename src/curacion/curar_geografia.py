@@ -6,8 +6,8 @@ Curación de la dimensión geográfica de FAERS.
 Contexto de hallazgo en los datos:
 En la exploración de los datos he identificado una recodificación geográfica
 estructural en FAERS concretamente a partir del tercer trimestre de 2025.
-Los códigos de país de los estados miembros de la Unión Europea son sustituidos por el
-código "EU", eliminando su trazabilidad nacional.
+Los códigos de país de todo el EEE (los 27 estados miembros de la Unión Europea más NO e IS)
+son sustituidos por el código "EU", eliminando su trazabilidad nacional.
 
 Esta verificación se ha realizado mediante las dos vías de acceso a FAERS:
 - Fichero ASCII: el código "ES" desaparece en 2025Q3 y 2025Q4.

@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-07 | 0.6 | Controles por trimestre sin Spark y primer script de `validacion`; primera ejecución real con 76 fallos (46 de cambio de codificación del EEE a `EU`), 28 aceptaciones y código 0 con ellas; dictamen final favorable con condiciones; ADR 0043 a 0055 y sección «Controles por trimestre» en `criterio.md` (sesiones del 06 y del 07, esta reconstruida a partir del rastro) | [2026-12-06_0.6-controles.md](2026-12-06_0.6-controles.md) |
 | 2026-12-05 | 0.5 | Prueba de referencia con 4 de 4 mutaciones reales detectadas, hook `referencia` y CLAUDE.md descriptivo; revisión de seguridad y dictamen final («favorable con condiciones»); ADR 0026 a 0042 y sección «Prueba de referencia» en `criterio.md`; pruebas de la sesión 2 sin medir | [2026-12-05_0.5-referencia.md](2026-12-05_0.5-referencia.md) |
 | 2026-12-04 | 0.5 | Recálculo a ciegas sin discrepancias con el esperado (N 1.030), primera ejecución sin discrepancias y huella determinista; mutaciones en curso y sin revisar | [2026-12-04_0.5-referencia.md](2026-12-04_0.5-referencia.md) |
 | 2026-11-27 | 0.5 | Plan de la prueba de referencia (nivel A, sin puertas duras); a falta del dictamen previo del cientifico | [2026-11-27_0.5-referencia.md](2026-11-27_0.5-referencia.md) |
