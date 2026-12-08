@@ -5,6 +5,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Controles de calidad por trimestre en `src/curacion/controles_trimestre.py`, sin Spark y como primer script de la fase `validacion`: cabeceras, tablas, sumas, líneas, filas, claves, huérfanos, cambios de códigos de país y de `role_cod`, `age_cod` y trimestres sin clasificar (0.6).
+- Código de salida 65 del pipeline cuando un control falla; el lanzador deja de ejecutar la fase en ese punto y da una pista (0.6).
+- Salida de los controles en `outputs/controles/` con un JSON completo: todas las evaluaciones, versiones Delta antes y después, sha256 del fichero de sumas y contadores por control. Códigos de salida 0, 2, 3, 65 y 75 (0.6).
+- Opción `--sin-aceptados` en los controles, para ver los fallos sin aceptar ninguno (0.6).
+- Secciones `[controles]` y `[controles.cabeceras]` en `config.toml`, leídas y validadas en `src/config.py`, con los umbrales preregistrados el 06/12 (0.6).
+- 28 aceptaciones `[[controles.aceptados]]` en `config.toml`, que cubren 76 fallos de la primera ejecución real: 46 de cambio de codificación del EEE a `EU`, 3 de fin de un episodio de codificación de un remitente, 3 de volumen real y 24 de `HR` en `age_cod` (0.6).
+- Pruebas de los controles en `tests/test_controles_config.py`, `tests/test_controles_trimestre.py` y `tests/test_controles_lanzador.py` (0.6).
+- Sección «Controles por trimestre» en `docs/criterio.md`, con el catálogo, las definiciones, las aceptaciones y los límites (0.6).
+- Dictamen previo, hallazgos de la primera ejecución real y dictamen final de la 0.6 en `docs/ciencia/` (0.6).
+- Decisiones 0043 a 0055: aceptaciones, lugar de los controles, capa y sin Spark, regla relativa, severidad, salida y código 65, preregistro, cabecera de ASC_NTS, `age_cod` solo vigilado, referencia, rutas de las sumas, nombre del JSON y textos del EEE (0.6).
 - Umbrales y rutas en config.toml (0.2).
 - Bitácora, decisiones (ADR) y trazabilidad de commits (0.12).
 - Hooks de pre-commit: gitleaks, bandit, pip-audit, términos prohibidos, pruebas y prefijo de tarea; dependencias de desarrollo en requirements-dev.txt (0.12).
@@ -63,6 +73,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- `docs/criterio.md`: en «España y geografía», desde 2025Q3 el cambio de codificación afecta a todo el EEE (los 27 de la UE, NO e IS), no solo a España. La fila de `ultimo_trimestre_es` delimita qué trimestres deben estar clasificados. «Trimestres futuros» queda cubierto por el control, `age_cod` pasa a vigilado con su corrección en la 1.0, y hay una fila nueva por A2 con destino 1.12 (0.6).
+- Comentarios de `config.toml`, `src/curacion/curar_geografia.py`, `src/analisis/analisis_geografico.py` y `src/app/streamlit_app.py`: el cambio de codificación es del EEE, no de España ni de «los estados miembros de la UE». Solo cambia el texto; ninguna cifra cambia (0.6).
+- La fase `validacion` del lanzador ejecuta primero los controles por trimestre (0.6).
 - CLAUDE.md: secciones Configuración, Comandos y Estructura, con `tests/referencia/`, las opciones de la prueba de referencia y `huella.json` (0.5).
 - `docs/criterio.md`: en «Fallos conocidos», las medidas de `pais_solo_espacios` y `age_cod_sin_normalizar` sustituyen a «sin medir» (0.5).
 - Los scripts que escriben tablas exigen el lanzador. Los que se lanzan fuera salen con código 2 (0.4).
@@ -103,10 +116,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
+- Contadores de los controles: en cada control, evaluados = pasan + bajo el suelo + hallazgos. `suma_sin_fichero` daba 433 evaluados y 0 pasan; se corrigió con una prueba de la igualdad (0.6).
 - `.gitignore` sin las líneas repetidas `.venv/`, `__pycache__/` y `*.pyc` (0.9).
 - Comentarios que describían mal el código, solo texto y sin cambio de comportamiento: empate en la deduplicación de `curar_demo.py`, roles del sospechoso en `curar_drug.py`, N de España y d en `analisis_geografico.py`, d en `prr_ror.py` y `tests/test_prr_ror.py`, y secciones `[senal]`, `[interfaz]` y `[listados]` y `min_casos_global` en `config.toml` (0.8).
 
 ### Seguridad
+- Los nombres de los JSON de los controles no llevan la hora del día: `controles_manual-AAAAMMDD-NN.json`, o con el id del lanzador (0.6).
 - La prueba de referencia y sus mutaciones escriben solo en carpetas temporales y comprueban que la base real no cambia (0.5).
 - Validación estricta del sello antes de mostrarlo: `fullmatch`, sin rutas absolutas ni «..», porque el sello viaja en el paquete público (0.4).
 - anyio 4.14.2, GitPython 3.1.60 y urllib3 2.8.0, que corrigen 10 vulnerabilidades conocidas (0.12).

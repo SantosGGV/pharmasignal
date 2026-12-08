@@ -30,6 +30,7 @@ RUTAS_OUTPUTS = str(BASE / _cfg["rutas"]["outputs"])
 RUTAS_LOGS = str(BASE / _cfg["rutas"]["logs"])
 RUTAS_EJECUCIONES = str(BASE / _cfg["rutas"]["ejecuciones"])
 RUTAS_COMPARACIONES = str(BASE / _cfg["rutas"]["comparaciones"])
+RUTAS_CONTROLES = str(BASE / _cfg["rutas"]["controles"])
 
 SENAL_PRR_MIN = _cfg["senal"]["prr_min"]
 SENAL_CASOS_MIN = _cfg["senal"]["casos_min"]
@@ -137,3 +138,91 @@ REFERENCIA_FUERA = [
     {"script": str(RAIZ_REPO / f["script"]), "motivo": f["motivo"]}
     for f in _cfg["referencia"].get("fuera", [])
 ]
+
+
+# Tablas de la ingesta (ingesta_faers.py): las que tienen que traer sus cabeceras.
+_TABLAS_CABECERA = ("demo", "drug", "reac", "outc", "indi", "ther", "rpsr")
+_CLASES_ACEPTACION = ("A", "B", "C", "D")
+_SENTIDOS_ACEPTACION = ("sube", "cae", "ninguno")
+
+
+def _es_numero(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _validar_controles(sec):
+    """Comprueba tipos y rangos de [controles]; falla con un mensaje claro si no encajan."""
+    esperados = {
+        "historial_trimestres": int,
+        "filas_factor_max": float,
+        "nulos_dif_max": float,
+        "codigo_min_reportes": int,
+        "codigo_factor_max": float,
+        "codigo_factor_aviso": float,
+        "memoria_gb": (int, float),
+        "filas_lote": int,
+        "sumas_raw": str,
+    }
+    for clave, tipo in esperados.items():
+        if clave not in sec:
+            raise KeyError(f"config.toml: falta «{clave}» en [controles]")
+        if isinstance(sec[clave], bool) or not isinstance(sec[clave], tipo):
+            raise TypeError(f"config.toml: «{clave}» de [controles] tiene un tipo no válido")
+    for clave in ("historial_trimestres", "filas_factor_max", "nulos_dif_max", "codigo_min_reportes",
+                  "codigo_factor_max", "codigo_factor_aviso", "memoria_gb", "filas_lote"):
+        if not sec[clave] > 0:
+            raise ValueError(f"config.toml: «{clave}» de [controles] tiene que ser mayor que 0")
+    for clave in ("filas_factor_max", "codigo_factor_max", "codigo_factor_aviso"):
+        if not sec[clave] > 1:
+            raise ValueError(f"config.toml: «{clave}» de [controles] tiene que ser mayor que 1")
+    if not sec["codigo_factor_aviso"] <= sec["codigo_factor_max"]:
+        raise ValueError("config.toml: «codigo_factor_aviso» no puede superar a «codigo_factor_max»")
+    for clave in ("columnas_codigo", "age_cod_normalizados"):
+        valor = sec.get(clave)
+        if not isinstance(valor, list) or not valor or not all(isinstance(v, str) and v for v in valor):
+            raise TypeError(f"config.toml: «{clave}» de [controles] tiene que ser una lista de textos no vacía")
+    for c in sec["columnas_codigo"]:
+        partes = c.split(".")
+        if len(partes) != 2 or not all(partes):
+            raise ValueError(f"config.toml: «columnas_codigo» de [controles] necesita la forma tabla.columna, no «{c}»")
+        if partes[0] not in _TABLAS_CABECERA:
+            raise ValueError(f"config.toml: la tabla de «{c}» en [controles] columnas_codigo no es de FAERS")
+    cab = sec.get("cabeceras")
+    if not isinstance(cab, dict):
+        raise KeyError("config.toml: falta [controles.cabeceras]")
+    if set(cab) != set(_TABLAS_CABECERA):
+        raise ValueError(f"config.toml: [controles.cabeceras] tiene que traer exactamente {sorted(_TABLAS_CABECERA)}")
+    for tabla, cabecera in cab.items():
+        if not isinstance(cabecera, str) or not cabecera:
+            raise TypeError(f"config.toml: la cabecera de «{tabla}» tiene que ser un texto no vacío")
+    campos = ("control", "tabla", "columna", "codigo", "sentido", "motivo", "evidencia", "referencia")
+    for a in sec.get("aceptados", []):
+        for campo in campos:
+            if not isinstance(a.get(campo), str) or not a[campo]:
+                raise TypeError(f"config.toml: cada [[controles.aceptados]] necesita «{campo}» de texto no vacío")
+        tr = a.get("trimestres")
+        if not isinstance(tr, list) or not tr or not all(isinstance(t, str) and t for t in tr):
+            raise TypeError("config.toml: «trimestres» de [[controles.aceptados]] tiene que ser una lista explícita de textos")
+        if a["sentido"] not in _SENTIDOS_ACEPTACION:
+            raise ValueError("config.toml: «sentido» de [[controles.aceptados]] tiene que ser «sube», «cae» o «ninguno»")
+        if a.get("clase") not in _CLASES_ACEPTACION:
+            raise ValueError("config.toml: «clase» de [[controles.aceptados]] tiene que ser A, B, C o D")
+
+
+_validar_controles(_cfg["controles"])
+
+# Controles por trimestre (0.6). Las sumas de raw van resueltas contra la raíz del
+# repo (es un fichero versionado), no contra BASE.
+CONTROLES_HISTORIAL_TRIMESTRES = _cfg["controles"]["historial_trimestres"]
+CONTROLES_FILAS_FACTOR_MAX = _cfg["controles"]["filas_factor_max"]
+CONTROLES_NULOS_DIF_MAX = _cfg["controles"]["nulos_dif_max"]
+CONTROLES_CODIGO_MIN_REPORTES = _cfg["controles"]["codigo_min_reportes"]
+CONTROLES_CODIGO_FACTOR_MAX = _cfg["controles"]["codigo_factor_max"]
+CONTROLES_CODIGO_FACTOR_AVISO = _cfg["controles"]["codigo_factor_aviso"]
+CONTROLES_COLUMNAS_CODIGO = list(_cfg["controles"]["columnas_codigo"])
+CONTROLES_AGE_COD_NORMALIZADOS = list(_cfg["controles"]["age_cod_normalizados"])
+CONTROLES_MEMORIA_GB = _cfg["controles"]["memoria_gb"]
+CONTROLES_FILAS_LOTE = _cfg["controles"]["filas_lote"]
+CONTROLES_SUMAS_RAW = str(RAIZ_REPO / _cfg["controles"]["sumas_raw"])
+CONTROLES_CABECERAS = dict(_cfg["controles"]["cabeceras"])
+CONTROLES_ACEPTADOS = [dict(a) for a in _cfg["controles"].get("aceptados", [])]

@@ -26,6 +26,7 @@ outputs/*.txt
 outputs/logs/
 # Fotos del comparador de tablas (0.4)
 outputs/comparaciones/
+outputs/controles/
 
 docker/*.tar.gz
 

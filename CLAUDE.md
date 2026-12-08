@@ -57,7 +57,7 @@ El equipo puede lanzar el pipeline él mismo, pero solo con el lanzador y su can
 ## Seguridad
 - El repositorio es público. En lo que se versiona no puede haber secretos, rutas personales, nombres de usuario, correos, horarios de trabajo ni nada del empleador. Lo privado vive en `$PHARMASIGNAL_PRIVADO`, fuera del repo.
 - Secretos: nunca en código, logs, salidas, bitácora ni capturas. `.env`, `.env.*` y `.streamlit/secrets.toml` no se leen ni se versionan. gitleaks se lanza siempre con `--redact`. Las credenciales de la carpeta personal (`~/.ssh`, `~/.git-credentials`, `~/.config/gh` y `~/.netrc`) están bloqueadas en `.claude/settings.json`.
-- La lista de términos prohibidos solo la lee `scripts/git/terminos_prohibidos.sh`, que enseña fichero:línea y nunca el término. Ni la lista, ni `horas.csv` ni `horas_sesiones.csv` se abren desde Claude Code.
+- La lista de términos prohibidos solo la leen `scripts/git/terminos_prohibidos.sh`, que enseña fichero:línea y nunca el término, y `herramientas/sala/preparar_terminos.py`, que solo escribe huellas con sal (0.17, ADR 0061). Ni la lista, ni `horas.csv` ni `horas_sesiones.csv` se abren desde Claude Code.
 - Código: `bandit` sin hallazgos de severidad media o alta. Nada de `eval`, `exec`, `pickle` con datos externos, `subprocess` con `shell=True` ni `yaml.load` sin `SafeLoader`. Los ficheros de FAERS/AEMS y las respuestas de las APIs son entrada externa: se validan.
 - Dependencias: versiones fijadas, `pip-audit` cada vez que cambien y licencias compatibles (nada «no comercial» ni de pago).
 - Red: descargas solo de las fuentes de la hoja (FDA y openFDA, NLM/RxNav, AEMPS/CIMA, EMA, CMS, AHRQ, OCDE y Europe PMC), con suma sha256 y fecha registradas.
@@ -169,7 +169,7 @@ Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al p
 - Criterio de señal (`es_senal`): PRR ≥ 2, a ≥ 3 y χ² ≥ 4; en España, a ≥ 5. Corrección: +0,5 en a, b y c; d queda en d real − 1 (fallo conocido).
 - ROR con su IC95: columna aparte (`ror_significativo`, límite inferior > 1), que no entra en `es_senal`. Nombres: «señales según criterio PRR» (`es_senal`), «señales confirmadas» (PRR y ROR a la vez; es estadístico, no una confirmación clínica) y «señales con respaldo» (`es_senal` y ≥ 20 casos). PRR y ROR se calculan juntos en la tabla global; España no calcula ROR y varias vistas de la interfaz enseñan el PRR sin el ROR (fallos conocidos).
 - Solo el fármaco sospechoso principal. Se deduplica por caso, con la mayor `caseversion`. La geografía usa `reporter_country` (0 % de nulos).
-- Desde 2025Q3, FAERS mete a España en el agregado europeo, así que el análisis geográfico de todos los países se limita a los casos cuya última versión cae en 2020Q1–2025Q2.
+- Desde 2025Q3, FAERS pasa a `EU` el país de todo el EEE (España incluida), así que el análisis geográfico de todos los países se limita a los casos cuya última versión cae en 2020Q1–2025Q2.
 - De fuera de EE. UU., la FDA solo exige los casos graves e inesperados: España en FAERS es un subconjunto filtrado (se mide en la 1.12).
 - Nunca un denominador común entre bases distintas (FAERS, EudraVigilance, VAERS, MAUDE): cada una se calcula por separado y, como mucho, se replica la señal.
 - Las tasas por exposición (2.10) son tasas de notificación, no incidencias.

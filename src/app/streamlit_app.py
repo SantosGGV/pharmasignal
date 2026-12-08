@@ -1121,10 +1121,12 @@ def panel_geografico():
                                    text="ES→EU", showarrow=False,
                                    font=dict(color=NEG, size=11), yshift=10)
             mostrar(fig, key="geo_evo")
-            st.caption(t("Desde 2025Q3 FAERS agrega España bajo el código EU: se "
-                         "pierde la trazabilidad nacional.",
-                         "From 2025Q3 FAERS aggregates Spain under EU: national "
-                         "traceability is lost."))
+            st.caption(t("Desde 2025Q3 FAERS agrega España y el resto del Espacio "
+                         "Económico Europeo bajo el código EU: se pierde la "
+                         "trazabilidad nacional.",
+                         "From 2025Q3 FAERS aggregates Spain and the rest of the "
+                         "European Economic Area under EU: national traceability "
+                         "is lost."))
 
     # Perfil por nivel de renta
     st.divider()

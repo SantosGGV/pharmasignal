@@ -200,6 +200,13 @@ def test_muerte_por_senal_da_128_mas_n_y_pista(entorno, capsys):
     assert "falta de memoria" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("codigo,texto", [(3, "tope de memoria"), (65, "control de calidad por trimestre")])
+def test_pistas_de_los_controles(entorno, capsys, codigo, texto):
+    fases = [entorno.fase("a", ("a1", f"sys.exit({codigo})"))]
+    assert lanzador.main(["todo"], fases=fases, **entorno.opciones) == codigo
+    assert texto in capsys.readouterr().err
+
+
 def test_escribe_un_log_por_fase_con_codigo_y_duracion(entorno):
     assert lanzador.main(["todo"], fases=_tres_fases(entorno), **entorno.opciones) == 0
     logs = sorted(Path(entorno.opciones["logs"]).iterdir())

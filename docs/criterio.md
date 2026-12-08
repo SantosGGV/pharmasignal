@@ -27,8 +27,8 @@ Las cifras se midieron el 06/11/2026 sobre los 24 trimestres 2020q1–2025q4, an
 | `geografia.min_casos_divergencia` | `30` | Casos mínimos en España para la divergencia (≥) | `analisis_geografico.py` |
 | `geografia.min_global_divergencia` | `150` | Casos globales mínimos para la divergencia de fármacos (≥); en reacciones, el valor por 3 (450) | `analisis_geografico.py` |
 | `geografia.min_reportes_pais` | `5000` | Notificaciones mínimas de un país en los rankings de geografía (≥) | `analisis_geografico.py`, `streamlit_app.py` |
-| `geografia.ultimo_trimestre_es` | `"2025q2"` | Solo marca el último trimestre de España en la gráfica de evolución; no filtra datos | `streamlit_app.py` |
-| `geografia.trimestres_recodificados` | `["2025q3", "2025q4"]` | Trimestres con `geo_analizable = False` | `curar_geografia.py` |
+| `geografia.ultimo_trimestre_es` | `"2025q2"` | Solo marca el último trimestre de España en la gráfica de evolución; no filtra datos. Desde la 0.6 también delimita qué trimestres tienen que estar clasificados: `trimestre_sin_clasificar` falla si hay un trimestre posterior sin clasificar | `streamlit_app.py`, `controles_trimestre.py` |
+| `geografia.trimestres_recodificados` | `["2025q3", "2025q4"]` | Trimestres con `geo_analizable = False` | `curar_geografia.py`, `controles_trimestre.py` |
 | `explorador.min_reportes_farmaco` | `5000` | Fármaco en los cruces del constructor y «Lectura fiable» (≥) | `analisis_explorador.py`, `analisis_explorador_cruces.py`, `consultas_explorador.py` |
 | `explorador.min_casos_reaccion` | `1000` | Reacción en los cruces del constructor y «Lectura fiable» (≥) | `analisis_explorador.py`, `analisis_explorador_cruces.py`, `consultas_explorador.py` |
 | `explorador.min_reportes_pais` | `10000` | País en los cruces del constructor (≥) | `analisis_explorador_cruces.py` |
@@ -81,6 +81,7 @@ PRR y ROR se calculan juntos en la tabla global. Van juntos en la descarga del p
 
 ## España y geografía
 
+- **Alcance desde 2025Q3:** FAERS pasa a `EU` el país de **todo el EEE**: los 27 países de la UE, Noruega (NO) e Islandia (IS), y España con ellos. No es solo España. `occr_country` tampoco lo conserva: en 2025q3, el 98,9 % de los reportes con `reporter_country` = `EU` tienen también `occr_country` = `EU`. Lo midió la 0.6 en bronce (ver [ADR 0055](decisiones/0055-espana-a-eee-en-textos.md) y «Controles por trimestre»).
 - **País:** se usa `reporter_country`, sin nulos en `demo_geo`.
 - **Corte:** `geo_analizable` es falso en los trimestres recodificados. El análisis geográfico y los cruces por país exigen `geo_analizable` y `nivel_geografico = NACIONAL`. Por tanto:
   - El corte afecta a **todos los países**, no solo a España, y deja 22 trimestres (2020q1–2025q2).
@@ -107,16 +108,17 @@ No se corrigen todavía. Cada uno tiene su destino.
 | `d` sin +0,5: queda en d real − 1, en `prr_ror.py`, `analisis_geografico.py` y `medir_escalabilidad.py`; `tests/test_prr_ror.py` lo da por bueno | Con `d` corregida, y también con N + 2 en χ², no cambia ninguna señal global ni de España | Fase 1, con la 1.4 |
 | `a + b ≥ 200` se compara con valores corregidos: equivale a 199 reportes reales | 227 combinaciones con 199 reportes; 186 son señal y 183 de ellas pasan también `c ≥ 100` | Fase 1, con la 1.4 |
 | Empate sin resolver en la deduplicación: mismo `caseversion` y mismo `primaryid` en dos trimestres, así que la fila que queda es arbitraria | 144 casos; puede variar su trimestre entre ejecuciones. En los 157 `primaryid` presentes en dos trimestres, que incluyen esos 144, el país no difiere, ninguno es de España y ninguno cruza el corte | Con la 1.0, que ya cambia la curación y obliga a reconstruir |
-| Casos españoles que salen del análisis nacional: la última versión cae en un trimestre recodificado | 1.411 casos con una versión ES anterior (1.409 acaban como `EU`, 1 `US` y 1 `CN`) | Tarea nueva en la Fase 1, junto a la 1.12 |
+| Casos que salen del análisis nacional: la última versión cae en un trimestre recodificado, en cualquier país (en el EEE, la versión queda como `EU`) | 1.411 casos de España con una versión ES anterior (1.409 acaban como `EU`, 1 `US` y 1 `CN`). Para los demás países, sin medir | Tarea nueva en la Fase 1, junto a la 1.12 |
 | Ventanas distintas al comparar: España usa 22 trimestres y el PRR global 24 | Afecta a la lectura de las 1.443 exclusivas (sin medir cuánto) | Con la 1.6 |
 | España sin ROR | `geo_senales_espana` no tiene columnas de ROR | Con la 1.6 |
 | La interfaz muestra PRR sin ROR: la regla anterior decía «siempre juntos» y el código nunca la cumplió | Panel de señales en pantalla, Inicio, familias y constructor | Con la 1.6 en España (fila anterior) y con la 3.9 en la interfaz |
-| Trimestres futuros: lo que no esté en `trimestres_recodificados` cuenta como analizable | Hoy ninguno; 2026Q1 y 2026Q2 entrarían sin aviso al cargarse en la 3.1 | Con la 0.6 |
+| Trimestres futuros: lo que no esté en `trimestres_recodificados` cuenta como analizable | Hoy ninguno. Un trimestre posterior a `ultimo_trimestre_es` sin clasificar hace fallar `trimestre_sin_clasificar` (2026Q1 y 2026Q2, en la 3.1) | Cubierto con la 0.6: el control falla y el pipeline para en `validacion` (código 65) |
 | N distinto: en España cuenta todos los reportes y en `prr_ror.py` solo los que forman pares | 75.609 frente a 75.503 reportes españoles; con 75.503 salen 6.987 señales en vez de 6.991 (4 menos) | Con la 1.6 |
 | `drugname_norm` puede acabar en espacio: «FARMACO X .» da «farmaco x » porque no se recorta tras quitar la puntuación final (`curar_drug.py`:100-111) | Sin medir | Fase 1, con la 1.1 (RxNorm) |
 | La puntuación final que se quita es solo `[.,;]+$` (`curar_drug.py`:106): un guion final se conserva («FARMACO X-» es otro fármaco), aunque el docstring (`curar_drug.py`:22) dice que se quitan guiones. Los paréntesis cerrados se quitan en cualquier punto del nombre; uno sin cerrar se queda | Sin medir | Fase 1, con la 1.1 (RxNorm) |
 | Un `reporter_country` de solo espacios queda como `""` y acaba en nivel `NACIONAL`, no en `NO_ESPECIFICADO` (`curar_demo.py`:108; `curar_geografia.py`:78-86) | 0 filas en `plata/demo_geo` (versión Delta 4) con un país que se ordena antes de «A». Hoy no tiene efecto (medido el 05/12 en a845ce2) | Fase 1, con la 1.12 |
-| `age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula (`curar_demo.py`:72-77) | 208 casos con `HR` en `plata/demo_curado` (versión Delta 9), con edad nula. No hay «yr» ni « YR» en los datos (medido el 05/12 en a845ce2) | Con la 0.6 (controles por trimestre) |
+| `age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula (`curar_demo.py`:72-77) | 208 casos con `HR` en `plata/demo_curado` (versión Delta 9), con edad nula. No hay «yr» ni « YR» en los datos (medido el 05/12 en a845ce2) | Control con la 0.6 (`age_cod_sin_normalizar`, solo vigilado); corrección propuesta con la 1.0 |
+| `COUNTRY NOT SPECIFIED` cae de 2022q4 a 2023q2 (fin de un episodio de codificación de un remitente), y el denominador de `geo_evolucion_espana` (reportes `NACIONAL` del trimestre) cambia con él | En bronce, este código pesa el 8,8 % y el 8,7 % en 2021q1 y 2021q2; entre el 2,1 % y el 4,2 % de 2021q3 a 2022q3, y entre el 0,1 % y el 0,2 % desde 2022q4. Sale de `NACIONAL`, así que parte de la evolución del peso de España, y de cualquier recuento de US, es un artefacto de codificación. Medido en bronce; sin medir en plata | 1.12: medir en plata el efecto y decidir si se corrige o solo se avisa |
 
 ## Prueba de referencia
 
@@ -163,3 +165,59 @@ Estas reglas cambian cifras de la muestra. Describen lo que hace el código; no 
 - **N del χ²** (`prr_ror.py`:186-194). Es la N real de reportes con al menos un par fármaco-reacción. No es la suma de las casillas corregidas, que da N + 0,5, y no se le suma la corrección.
 
 Cambiar una de estas reglas cambia cifras. Pide su propia tarea, con la bitácora que enumera las cifras que cambian.
+
+## Controles por trimestre
+
+Los controles por trimestre (tarea 0.6) leen raw, bronce y plata sin Spark. Se ejecutan en la fase `validacion`, antes de `validar_curacion.py`. Si uno falla, el pipeline para con código 65 y no se calcula ninguna cifra de oro.
+
+- **No cambian ninguna cifra.** Solo deciden si el pipeline sigue.
+- **Miden notificaciones y códigos, no casos ni pacientes.** Un cambio en el número de notificaciones de un país es un cambio en la notificación, no en la incidencia. Una señal es una hipótesis de trabajo, no una prueba de causalidad.
+- Sus reglas las fijan sus pruebas con datos sintéticos (`tests/test_controles_*.py`). El JSON de cada ejecución va a `outputs/controles/`.
+
+### Catálogo
+
+| Control | Capa | Regla | Severidad |
+| --- | --- | --- | --- |
+| `cabecera` | raw | Primera línea igual a la de `[controles.cabeceras]`, sin terminador. Distingue mayúsculas; un BOM, un espacio o un `$` final cuentan como diferencia | fallo |
+| `tabla_falta`, `tabla_repetida` | raw | Exactamente un `{TABLA}*.txt` por trimestre | fallo |
+| `carpeta_mal_formada` | raw | Carpeta que casa con `faers_ascii_*` pero no con `faers_ascii_<aaaa>q<1-4>`, que la ingesta leería | fallo |
+| `carpeta_desconocida` | raw | Carpeta que no casa con ningún patrón de trimestre | aviso |
+| `trimestre_falta` | raw | Hueco en la secuencia de trimestres entre el primero y el último | fallo |
+| `suma_distinta`, `suma_sin_fichero` | raw | Cada fichero, PDF incluidos, tiene su sha256 registrado y coincide; una suma sin su fichero también es fallo | fallo |
+| `linea_excedida` | raw | Una línea sin terminador que supera el tope de 16 MiB de lectura | fallo |
+| `filas_raw_bronce` | raw y bronce | Líneas físicas − líneas en blanco − 1 = filas de bronce, por tabla y trimestre | fallo |
+| `filas_cambio` | bronce | Razón (n+1)/(m+1) fuera de [1/1,5; 1,5] frente a la mediana de los 4 trimestres anteriores | aviso |
+| `nulos_cambio` | bronce | Proporción de nulos que se separa más de 0,20 de la mediana, en cada columna | aviso |
+| `primaryid_demo` | bronce (DEMO) | `primaryid` nulo o repetido dentro del trimestre | fallo |
+| `huerfanos` | bronce | Registros de detalle cuyo `primaryid` no está en el DEMO del mismo trimestre | fallo |
+| `codigo_cambio` | bronce (DEMO `reporter_country`; DRUG `role_cod`) | Por código: max(n, m) ≥ 100 y razón (n+1)/(m+1) fuera de [1/3; 3] | fallo; aviso si sale de [1/2; 2] |
+| `trimestre_sin_clasificar` | bronce y `config.toml` | Trimestre posterior a `ultimo_trimestre_es` que no está en `trimestres_recodificados` | fallo |
+| `age_cod_sin_normalizar` | plata (`demo_curado`) | `age_cod` no nulo fuera de `YR`, `DEC`, `MON`, `WK` y `DY`. Solo se vigila: `HR` no se corrige hasta la 1.0 | fallo |
+| `aceptacion_sin_uso` | `config.toml` | Una aceptación que no cubre ningún hallazgo | aviso |
+
+### Definiciones
+
+- **Línea.** Como Hadoop: termina en LF, en CRLF o en un CR suelto. La última línea sin terminador cuenta. Las líneas con solo caracteres de U+0000 a U+0020 se cuentan aparte, porque Spark las descarta. El JSON informa, por fichero, de las líneas en blanco y de los CR sueltos.
+- **Mediana.** `statistics.median` de los 4 trimestres anteriores presentes, en orden cronológico. Con 4 valores, la media de los dos centrales. Los 4 trimestres de 2020 no tienen historial («sin historial»): los controles relativos cubren 20 trimestres y los absolutos, 24.
+- **Códigos.** Se evalúa la unión de los códigos del trimestre y de los 4 anteriores. Un código ausente vale 0, en n y en la mediana.
+- **Nulo y vacío.** El nulo y el texto vacío o de solo espacios son categorías propias en `codigo_cambio`.
+- **Valores tal cual.** Sin `trim` ni `upper`. `age_cod` se compara con la igualdad exacta de `curar_demo.py`.
+- **Bordes.** El factor salta si la razón es estrictamente mayor que g o menor que 1/g. El suelo es inclusivo: max(n, m) ≥ 100. Los nulos saltan si la diferencia es estrictamente mayor que 0,20.
+- **Trimestres.** Se comparan como (año, trimestre), no como texto.
+
+Los umbrales están en `[controles]` de `config.toml`: `historial_trimestres` = 4, `filas_factor_max` = 1,5, `nulos_dif_max` = 0,20, `codigo_min_reportes` = 100, `codigo_factor_max` = 3,0 y `codigo_factor_aviso` = 2,0. Se preregistraron el 06/12 y no cambian dentro de la 0.6. No están en la tabla de valores de arriba.
+
+### Aceptaciones
+
+- Hay 28 entradas `[[controles.aceptados]]` en `config.toml`. Cada una es la tupla exacta (control, tabla, columna, código, trimestres, sentido), sin comodines, con su clase, motivo, evidencia y referencia. Un sentido distinto no casa.
+- Cubren 76 fallos: 46 de la clase A1 (el EEE pasa a `EU`), 3 de A2 (fin de un episodio de codificación de un remitente), 3 de clase B (volumen sin cambio de codificación) y 24 de K1 (`HR` en `age_cod`, fallo conocido). Ninguno es de clase C ni D.
+- Regla de evidencia y decisión en el [ADR 0043](decisiones/0043-aceptaciones-controles-0-6.md).
+- Medido el 07/12 con datos reales: sin aceptaciones, el código es 65 con 76 fallos; con ellas, el código es 0, con 76 aceptados, 0 abiertos y 22 avisos. Las cifras de las señales no cambian.
+
+### Límites
+
+- **T9 · Límite de detección.** Con factor 3 y suelo 100 no se detectan las recodificaciones parciales ni las de países con pocas notificaciones. Con datos reales, siete países del EEE (CY, EE, IS, LT, LU, LV y MT) caen a 0 y quedan bajo el suelo: no dan hallazgo. Una recodificación limitada a países pequeños pasaría sin verse. El aviso a 2,0 reduce el problema sin parar el pipeline.
+- **T10 · Enmascaramiento entre remitentes.** El control cuenta por código, sumando todos los remitentes. Un cambio de codificación de un solo remitente puede compensarse con otro o quedar pequeño frente al total del código. El inicio del episodio de codificación de 2021q4 no saltó. Un control por remitente queda como estudio para la 3.2 (aviso, no obligatorio).
+- **T7 y R7 · Controles que se saltan.** `--desde analisis` y `--solo analisis` calculan oro sin pasar por `validacion`, y el lanzador no lo impide. El aviso del lanzador (R7) va a la 3.2.
+- **Columnas sin vigilar.** `occr_country` (R11, se revisa en la 1.12); las versiones de MedDRA; los nulos de columnas clave por debajo de 0,20 (R5, 3.2); las edades con `age_cod` nulo (R6, 1.0).
+- **Sin validar.** El umbral `codigo_factor_max` = 3,0 no se ha validado con datos no vistos. Eso se hace con 2026q1 y 2026q2 en la 3.1. Los controles tampoco dicen nada de la sensibilidad ni la especificidad de las señales: eso es de las tareas 1.9, 1.10 y 1.12.

@@ -62,6 +62,8 @@ PERMISOS_LOG = 0o600
 MAX_BYTES_QUIEN = 200
 
 PISTAS = {
+    3: "se pasó el tope de memoria de los controles o de la consulta",
+    65: "un control de calidad por trimestre ha fallado: mira el JSON en outputs/controles/ y la bitácora de la 0.6",
     137: "posible falta de memoria",
     139: "SIGSEGV, revisa la versión de pyarrow (fijada en 24.0.0)",
 }
