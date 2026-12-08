@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="oscuro">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0f1419">
+<meta name="referrer" content="no-referrer">
+<title>Sala de control</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="iconos/icono-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar al contenido</a>
+<header class="cabecera">
+  <h1><img src="iconos/icono.svg" alt="" width="32" height="32"> Sala de control</h1>
+  <div class="cabecera-botones">
+    <span id="conexion" class="insignia" role="status">Conectando…</span>
+    <button type="button" id="b-notif" class="boton">Avisos</button>
+    <button type="button" id="b-tema" class="boton">Tema claro</button>
+  </div>
+</header>
+<div id="avisos"></div>
+<main id="principal" tabindex="-1">
+  <section id="v-ahora" class="vista" aria-labelledby="t-ahora">
+    <h2 id="t-ahora">Ahora mismo</h2>
+    <div id="destacadas"></div>
+    <div class="rejilla">
+      <div class="col">
+        <h3>Tareas activas</h3>
+        <div id="tareas-activas"></div>
+        <h3>Recursos</h3>
+        <div id="recursos"></div>
+        <h3>Órdenes</h3>
+        <div id="ordenes"></div>
+      </div>
+      <div class="col">
+        <h3>Equipo</h3>
+        <div id="delegaciones"></div>
+        <ul id="mapa" class="mapa"></ul>
+      </div>
+    </div>
+  </section>
+  <section id="v-actividad" class="vista" aria-labelledby="t-actividad" hidden>
+    <h2 id="t-actividad">Actividad</h2>
+    <div class="filtros">
+      <label>Agente <select id="f-agente"></select></label>
+      <label>Herramienta <select id="f-herr"></select></label>
+      <label>Tarea <select id="f-tarea"></select></label>
+    </div>
+    <ol id="linea" class="linea"></ol>
+  </section>
+  <section id="v-tarea" class="vista" aria-labelledby="t-tarea" hidden>
+    <h2 id="t-tarea">Tarea</h2>
+    <div id="detalle-tarea"></div>
+  </section>
+  <section id="v-hoja" class="vista" aria-labelledby="t-hoja" hidden>
+    <h2 id="t-hoja">Hoja de ruta</h2>
+    <div id="tablero" class="tablero"></div>
+  </section>
+  <section id="v-historial" class="vista" aria-labelledby="t-historial" hidden>
+    <h2 id="t-historial">Historial</h2>
+    <p class="nota">Sin CI: sin red, no se consulta.</p>
+    <div id="cerradas"></div>
+  </section>
+</main>
+<footer class="pie">
+  <p>La sala enseña el trabajo del equipo. Una señal no es causalidad y una tasa de notificación no es una incidencia.</p>
+</footer>
+<nav class="pestanas" aria-label="Vistas">
+  <button type="button" class="pestana" data-vista="ahora" aria-current="page">Ahora</button>
+  <button type="button" class="pestana" data-vista="actividad">Actividad</button>
+  <button type="button" class="pestana" data-vista="tarea">Tarea</button>
+  <button type="button" class="pestana" data-vista="hoja">Hoja</button>
+  <button type="button" class="pestana" data-vista="historial">Historial</button>
+</nav>
+<div id="vivo" class="solo-lectores" aria-live="polite" aria-atomic="true"></div>
+<dialog id="dialogo" aria-labelledby="d-titulo">
+  <h2 id="d-titulo"></h2>
+  <div id="d-cuerpo"></div>
+  <div id="d-botones" class="botones"></div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

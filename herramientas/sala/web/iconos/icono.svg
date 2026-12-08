@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sala de control">
+  <rect width="64" height="64" rx="12" fill="#0f1419"/>
+  <path d="M8 36h12l6-16 10 28 6-12h14" fill="none" stroke="#7cc4ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

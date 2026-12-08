@@ -10,7 +10,7 @@ hooks:
     - matcher: "Edit|Write"
       hooks:
         - type: command
-          command: "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/solo_en.py\" .github/ docker/ requirements.txt requirements-interfaz.txt requirements-traduccion.txt requirements-dev.txt .pre-commit-config.yaml scripts/git/ scripts/deps/ tests/"
+          command: "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/solo_en.py\" .github/ docker/ requirements.txt requirements-interfaz.txt requirements-traduccion.txt requirements-dev.txt .pre-commit-config.yaml scripts/git/ scripts/deps/ herramientas/sala/ tests/ --excepto herramientas/sala/web/"
 ---
 Eres el responsable de DevOps de PharmaSignal.
 

@@ -137,5 +137,32 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - `git add -f`, comillas invertidas y `export SKIP=` pasan a preguntar o bloquear, según el caso; `SKIP=` solo cuenta fuera de los here-docs (0.14).
 - `.claude/settings.json` deniega Edit y Write de la lista de términos prohibidos y de los ficheros de horas, también en la sesión principal (0.14).
 
+### Sala de control (0.17)
+
+#### Añadido
+- Sala de control: web privada para ver qué agente trabaja, en qué, cómo va la tarea, los recursos y las puertas abiertas (0.17).
+- Hook asíncrono `.claude/hooks/sala_evento.py`, que guarda una línea saneada por evento en la carpeta privada (0.17).
+- `herramientas/sala/preparar_terminos.py`: huellas con sal de la lista privada de términos (0.17).
+- `herramientas/sala/lectores.py`: lecturas sin efectos de eventos, agentes, recursos, candado, git, bitácora y estado (0.17).
+- `herramientas/sala/servidor.py` y `ordenes.py`: servidor con la biblioteca estándar, SSE y cola de órdenes v1 con `estado`, `pausar` y `anular_pausa` (0.17).
+- `herramientas/sala/arrancar.sh`, `parar.sh` y `medir.py`: arranque con límites de systemd de usuario o modo de respaldo, parada y medida de CPU y memoria (0.17).
+- Web de la sala en `herramientas/sala/web/`, sin framework y sin CDN (0.17).
+- Sección `[sala]` en `config.toml` y constantes `SALA_*` en `src/config.py` (0.17).
+- Decisiones 0060 a 0073 (0.17).
+
+#### Cambiado
+- `.claude/settings.json`: bloques de hooks para todos los eventos de Claude Code, asíncronos (0.17).
+- Guardas de escritura: la interfaz escribe en `herramientas/sala/web/` y devops en el resto de `herramientas/sala/` (0.17).
+- Pre-commit: bandit y las pruebas cubren `herramientas/` (0.17).
+- CLAUDE.md: en «Método», desde 2025Q3 FAERS pasa a `EU` el país de todo el EEE, España incluida (corrección de un hecho, sin cambio de cifras ni de método); en «Seguridad», la lista privada la lee también `herramientas/sala/preparar_terminos.py`, que solo escribe huellas con sal (puerta P7, opción A, aceptada por Santos) (0.17).
+
+#### Seguridad
+- Servidor solo en `127.0.0.1`, con `Host` en lista blanca, `Origin` obligatorio en los POST, cuerpos de 4 KB como mucho y CSP estricta (0.17).
+- Cookie `HttpOnly; Secure; SameSite=Strict` derivada de la clave con HMAC; 5 intentos fallidos por minuto; 32 conexiones a la vez y 10 s por petición (0.17).
+- Clave en la carpeta privada, con permisos 0600 y rotable con `--clave-nueva`; la sala no la abre y Claude Code la tiene denegada (0.17).
+- El hook sanea secretos, valores de variables, correos y rutas personales, y descarta las líneas con un término de la lista privada. Guarda 160 caracteres saneados de cada prompt y de cada orden Bash, durante 30 días (0.17).
+- La sala no coge el candado del lanzador, no ejecuta `git status` y no abre la lista privada, las huellas, la clave ni los ficheros de horas (0.17).
+- Correcciones de la revisión intermedia de seguridad: saneado sin cortes y con más credenciales, término en el corte, clave vedada a los revisores, tope de conexiones, progreso malformado y capturas (0.17).
+
 ## [1.0-tfb] - 2026-10-16
 - Versión defendida del TFB (etiqueta v1.0-tfb).

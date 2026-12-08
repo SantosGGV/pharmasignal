@@ -14,7 +14,7 @@ repos:
     hooks:
       - id: bandit
         args: ["-ll"]
-        files: ^(src/|\.claude/hooks/|scripts/)
+        files: ^(src/|\.claude/hooks/|scripts/|herramientas/)
   - repo: https://github.com/pypa/pip-audit
     rev: v2.10.1
     hooks:
@@ -50,7 +50,7 @@ repos:
         entry: scripts/git/pruebas.sh
         language: script
         pass_filenames: false
-        files: ^(src/|tests/|config\.toml$|\.claude/|scripts/|requirements.*\.txt$|docker/|\.pre-commit-config\.yaml$|\.github/)   # .claude/: settings, skills, agentes y hooks; bloqueos, Docker y CI: tests/test_dependencias.py (0.7)
+        files: ^(src/|tests/|config\.toml$|\.claude/|scripts/|herramientas/|requirements.*\.txt$|docker/|\.pre-commit-config\.yaml$|\.github/)   # .claude/: settings, skills, agentes y hooks; bloqueos, Docker y CI: tests/test_dependencias.py (0.7)
       # Lanza Spark (unos minutos y unos 5 GB), solo cuando cambian las rutas del pipeline (0.5).
       - id: referencia
         name: Prueba de referencia (pipeline real sobre la muestra)
