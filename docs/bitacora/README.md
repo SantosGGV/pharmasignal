@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-08 | 0.17 | Fusión de main (0.5 y 0.6) en la rama de la 0.17 y dos correcciones de CLAUDE.md (EEE en «Método» y puerta P7 cerrada); 922 pruebas en verde y 17 saltadas (referencia) | [2026-12-08_0.17-fusion-main.md](2026-12-08_0.17-fusion-main.md) |
 | 2026-12-07 | 0.17 | Web privada de la sala (agentes, tarea, recursos y puertas) con hook asíncrono, servidor de la biblioteca estándar y cola de órdenes v1; 14 ADR (0060 a 0073) y 0,167 % de un núcleo con cachés | [2026-12-07_0.17-sala-de-control.md](2026-12-07_0.17-sala-de-control.md) |
 | 2026-12-07 | 0.6 | Controles por trimestre sin Spark y primer script de `validacion`; primera ejecución real con 76 fallos (46 de cambio de codificación del EEE a `EU`), 28 aceptaciones y código 0 con ellas; dictamen final favorable con condiciones; ADR 0043 a 0055 y sección «Controles por trimestre» en `criterio.md` (sesiones del 06 y del 07, esta reconstruida a partir del rastro) | [2026-12-06_0.6-controles.md](2026-12-06_0.6-controles.md) |
 | 2026-12-05 | 0.5 | Prueba de referencia con 4 de 4 mutaciones reales detectadas, hook `referencia` y CLAUDE.md descriptivo; revisión de seguridad y dictamen final («favorable con condiciones»); ADR 0026 a 0042 y sección «Prueba de referencia» en `criterio.md`; pruebas de la sesión 2 sin medir | [2026-12-05_0.5-referencia.md](2026-12-05_0.5-referencia.md) |

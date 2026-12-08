@@ -154,6 +154,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - `.claude/settings.json`: bloques de hooks para todos los eventos de Claude Code, asíncronos (0.17).
 - Guardas de escritura: la interfaz escribe en `herramientas/sala/web/` y devops en el resto de `herramientas/sala/` (0.17).
 - Pre-commit: bandit y las pruebas cubren `herramientas/` (0.17).
+- CLAUDE.md: en «Método», desde 2025Q3 FAERS pasa a `EU` el país de todo el EEE, España incluida (corrección de un hecho, sin cambio de cifras ni de método); en «Seguridad», la lista privada la lee también `herramientas/sala/preparar_terminos.py`, que solo escribe huellas con sal (puerta P7, opción A, aceptada por Santos) (0.17).
 
 #### Seguridad
 - Servidor solo en `127.0.0.1`, con `Host` en lista blanca, `Origin` obligatorio en los POST, cuerpos de 4 KB como mucho y CSP estricta (0.17).
