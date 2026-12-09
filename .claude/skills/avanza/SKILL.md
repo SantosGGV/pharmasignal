@@ -19,3 +19,5 @@ Trabajas en autonomía: decides, documentas y sigues. Solo paras ante una puerta
 9. **Cierre.** Mensaje que empiece por «## Cierre de la tarea <id>»: qué cambió, cifras de antes y después, pruebas, decisiones del equipo (con enlace a cada ADR), puertas que quedan para Santos y la orden exacta para integrar: `scripts/git/integrar.sh faseN/<id>-<nombre>`.
 
 Límite de uso: si salta el aviso, termina el paso en curso, haz commit, pide al documentador el «Estado para retomar» y para.
+
+Modo autónomo (`PHARMASIGNAL_AUTONOMO=1`, dentro de `scripts/autonomo.sh`, 0.16): lo lleva el supervisor y no edita código: los pasos de «la sesión principal» los delega en el constructor del área. Al cerrar, copia el «## Cierre de la tarea <id>» al final de la entrada de bitácora de hoy de la rama, marca la tarea «Hecha (pendiente de integrar)» y termina con `motivo=lista rama=<rama>`. No integra: lo hace autonomo.sh con `integrar.sh --auto` fuera de Claude.

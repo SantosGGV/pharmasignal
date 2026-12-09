@@ -18,7 +18,7 @@
 
 ## Reglas de trabajo
 1. Una tarea de la hoja por rama: `faseN/<id>-<nombre-corto>`, por ejemplo `fase0/0.3-orden`. Nunca trabajes en `main` ni mezcles tareas en una rama.
-2. **Commits en la rama, nunca en main.** Claude Code hace commit en la rama de la tarea tras cada paso en verde, con el prefijo `[<id>]`, sin `Co-Authored-By` ni `Claude-Session` y sin saltarse pre-commit. Integrar en main y publicar lo hace Santos con `scripts/git/integrar.sh`.
+2. **Commits en la rama, nunca en main.** Claude Code hace commit en la rama de la tarea tras cada paso en verde, con el prefijo `[<id>]`, sin `Co-Authored-By` ni `Claude-Session` y sin saltarse pre-commit. Integra en main `scripts/autonomo.sh` con `integrar.sh --auto` (copia instalada de solo lectura, fuera de Claude) cuando la tarea está cerrada, todo está en verde y no toca ficheros protegidos; espera al CI y, si falla, revierte solo. Lo protegido (`[autonomia].ficheros_protegidos`) lo integra Santos a mano con `scripts/git/integrar.sh`. Claude nunca lanza `integrar.sh` ni hace push.
 3. **Autonomía.** Las tareas se llevan con `/avanza`. El equipo planifica, decide, implementa, revisa y documenta sin pedir validación a Santos. Cada decisión con alternativas queda en un ADR «aceptada (decidida por el equipo)». Solo se para en las puertas duras.
 4. Pasos pequeños y `pytest tests/ -q` después de cada cambio. Una tarea con pruebas en rojo no está terminada.
 5. Spark, siempre con el lanzador y su candado, y nunca dos ejecuciones a la vez: una fase completa tarda minutos y el pico de memoria llega a unos 15,7 GB. El equipo lo lanza sin esperar a Santos si hay memoria (ver «Spark sin esperar»).
@@ -26,7 +26,7 @@
 7. Conserva los comentarios del código tal cual, incluidas las grafías informales intencionadas («pandemos», «órden», «distringuir», «fronten»).
 8. Comentarios, mensajes, documentación y textos de la interfaz, en español. No renombres funciones, tablas ni columnas sin que lo pida la tarea.
 9. Umbrales y rutas, solo desde `config.toml` a través de `src/config.py`. Ni números mágicos ni rutas escritas a mano.
-10. Pide confirmación antes de instalar paquetes nuevos o borrar ficheros. Los cambios en `.claude/` y en las reglas de CLAUDE.md son la puerta P7; CI y Docker los lleva devops.
+10. Instalar paquetes fuera de los bloqueos y borrar datos que no se regeneran son puertas duras; lo demás se decide sin preguntar. CI y Docker los lleva devops.
 11. Al terminar, el «## Cierre de la tarea <id>» resume qué cambió, cifras de antes y después, pruebas, decisiones del equipo con su ADR, puertas abiertas y la orden de integrar. Nunca inventes una cifra: si no se midió, dilo.
 
 ## Autonomía y puertas duras
@@ -36,13 +36,14 @@
 ### Puertas duras: lo único que para el trabajo y le llega a Santos
 | # | Puerta | Ejemplos |
 | --- | --- | --- |
-| P1 | Publicar fuera del PC | `git push`, releases, etiquetas remotas, DOI, web pública, publicar paquetes de datos |
-| P2 | Irreversible | Reescribir historial; borrar `data/raw` o tablas que no se regeneran; VACUUM con retención por debajo de 7 días; borrar ramas sin fusionar |
-| P3 | Dinero, legal o empleador | Cualquier coste; licencias de datos o terminologías (MedDRA, UMLS…); cualquier cosa relacionada con el empleador de Santos |
-| P4 | Decisión cerrada del proyecto | Cambiar algo de «Método» o de los principios de CLAUDE.md fuera de una tarea de la hoja que lo pida explícitamente |
-| P5 | Fuera de la hoja | Una tarea nueva, o ampliar una más de un 25 % de su esfuerzo estimado |
-| P6 | Seguridad real | Un secreto real, un dato personal o un término de la lista privada en algo que ya está commiteado |
-| P7 | Las propias reglas | Cambiar `.claude/` (agentes, hooks, settings, skills) o las reglas de CLAUDE.md, salvo en una tarea de la hoja hecha para eso, como esta 0.14 |
+| P1 | Publicar fuera de main | Releases de datos, etiquetas, DOI, web pública, reescribir el historial |
+| P2 | Irreversible sobre datos | Borrar `data/raw` o tablas que no se regeneran; VACUUM por debajo de 7 días |
+| P3 | Dinero, legal o empleador | Cualquier coste, licencias de terminologías o de datos, cualquier cosa del empleador |
+| P4 | Decisión cerrada del proyecto | Cambiar «Método» o los principios de CLAUDE.md fuera de una tarea que lo pida |
+| P5 | Fuera de la hoja | Tarea nueva o ampliar una más de un 25 % |
+| P6 | Seguridad real | Secreto, dato personal o término de la lista privada en algo ya commiteado |
+
+Integrar en `main` y hacer push ya no es puerta (0.16): lo hace `autonomo.sh` cuando todo pasa, y un push a main se deshace con `git revert`. Cambiar `.claude/` o CLAUDE.md (la antigua P7) es una decisión del equipo con ADR, salvo que afloje una puerta, una regla `deny`, `guarda_git.py` o `autorizar.py`: eso es P4. Lo protegido no se integra solo: lo integra Santos.
 
 Al llegar a una puerta, el equipo deja hecho todo el trabajo preparatorio, escribe la decisión pendiente con las opciones y su recomendación, y para. Si puede, sigue con otra parte de la tarea que no dependa de esa puerta.
 
@@ -57,15 +58,16 @@ El equipo puede lanzar el pipeline él mismo, pero solo con el lanzador y su can
 ## Seguridad
 - El repositorio es público. En lo que se versiona no puede haber secretos, rutas personales, nombres de usuario, correos, horarios de trabajo ni nada del empleador. Lo privado vive en `$PHARMASIGNAL_PRIVADO`, fuera del repo.
 - Secretos: nunca en código, logs, salidas, bitácora ni capturas. `.env`, `.env.*` y `.streamlit/secrets.toml` no se leen ni se versionan. gitleaks se lanza siempre con `--redact`. Las credenciales de la carpeta personal (`~/.ssh`, `~/.git-credentials`, `~/.config/gh` y `~/.netrc`) están bloqueadas en `.claude/settings.json`.
-- La lista de términos prohibidos solo la leen `scripts/git/terminos_prohibidos.sh`, que enseña fichero:línea y nunca el término, y `herramientas/sala/preparar_terminos.py`, que solo escribe huellas con sal (0.17, ADR 0061). Ni la lista, ni `horas.csv` ni `horas_sesiones.csv` se abren desde Claude Code.
+- La lista de términos prohibidos solo la lee `scripts/git/terminos_prohibidos.sh`, que enseña fichero:línea y nunca el término. Ni la lista, ni `horas.csv`, ni `horas_sesiones.csv` ni el token de `autonomo.sh` se abren desde Claude Code.
 - Código: `bandit` sin hallazgos de severidad media o alta. Nada de `eval`, `exec`, `pickle` con datos externos, `subprocess` con `shell=True` ni `yaml.load` sin `SafeLoader`. Los ficheros de FAERS/AEMS y las respuestas de las APIs son entrada externa: se validan.
 - Dependencias: versiones fijadas, `pip-audit` cada vez que cambien y licencias compatibles (nada «no comercial» ni de pago).
 - Red: descargas solo de las fuentes de la hoja (FDA y openFDA, NLM/RxNav, AEMPS/CIMA, EMA, CMS, AHRQ, OCDE y Europe PMC), con suma sha256 y fecha registradas.
 - `pre-commit` pasa antes de cada commit gitleaks, bandit y la lista privada de términos prohibidos; pip-audit, si cambian los requisitos; y las pruebas, si cambia código. Nunca se salta con `--no-verify`.
 - Docker sin usuario root (tarea 3.6). La web futura, con CSP estricta y sin cookies de seguimiento.
+- Permisos (0.16): `.claude/hooks/autorizar.py` resuelve en PreToolUse y PermissionRequest lo que antes se preguntaba: aprueba lo que no es puerta y deniega P1–P6 con motivo, y anota cada decisión, saneada, en `$PHARMASIGNAL_PRIVADO/autorizaciones.log`. Si falla, bloquea (`onFailure: "block"`), y no puede depender de ningún módulo que se pueda retirar (`tests/test_autorizar.py`). En modo autónomo es de lista blanca. Sandbox de Bash (bubblewrap y socat) con los dominios exactos de `[autonomia].dominios`; en modo autónomo es obligatorio.
 - Ante la duda, para y pregunta.
 
-## Equipo de agentes (`.claude/agents/`, 0.13 y 0.14)
+## Equipo de agentes (`.claude/agents/`, 0.13, 0.14 y 0.16)
 | Grupo | Agente | Modelo | Esfuerzo | Qué hace | Dónde escribe |
 | --- | --- | --- | --- | --- | --- |
 | Decisión | **arquitecto** | opus | xhigh | Plan, riesgos, nivel de la tarea, decisiones técnicas y arbitraje | Nada (solo lee) |
@@ -81,6 +83,7 @@ El equipo puede lanzar el pipeline él mismo, pero solo con el lanzador y su can
 | Apoyo | **investigador** | sonnet | low | Documentación oficial, artículos y licencias en la web, con cita | Nada (solo lee) |
 | Apoyo | **jefe-proyecto** | sonnet | low | Elige la siguiente tarea por dependencias, lleva el estado y avisa de los retrasos | `$PHARMASIGNAL_PRIVADO/hoja_de_ruta.md` (solo la columna Estado) y `$PHARMASIGNAL_PRIVADO/estado.md` |
 | Apoyo | **documentador** | haiku | medium | Bitácora, índice, ADR, CHANGELOG, README y «Para contar» | `docs/` (salvo `docs/ciencia/`), `CHANGELOG.md`, `README.md` |
+| Apoyo | **supervisor** | sonnet | medium | Solo en modo autónomo (`autonomo.sh`, `--agent supervisor`): encadena tareas con el flujo de /avanza delegando cada paso, arbitra los atascos y termina con `motivo=…` | `$PHARMASIGNAL_PRIVADO/estado.md`, `supervisor.log` y `progreso.json` |
 
 
 Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al planificarla; en el nivel C, la sesión principal.
@@ -95,8 +98,8 @@ Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al p
 - La sesión principal va en sonnet y orquesta. Opus solo en arquitecto, cientifico, metodo y estadistico.
 - Nunca dos agentes de opus a la vez.
 - Búsquedas en el código con el agente integrado Explore, no leyendo ficheros enteros.
-- `guarda_git.py` (en `.claude/settings.json`, para la sesión principal y todos los agentes) bloquea el commit en main, el push, el merge en main, rebase, reset --hard, clean, tag, branch -D y cualquier forma de saltarse pre-commit.
-- Los avisos al móvil son los de Remote Control: en `/config`, «Push when Claude decides» y «Push when actions required».
+- `guarda_git.py` (en `.claude/settings.json`, para la sesión principal y todos los agentes) bloquea el commit en main, el push, el merge en main, rebase, reset --hard, clean, tag, branch -D, cualquier forma de saltarse pre-commit y lanzar `integrar.sh` o `autonomo.sh` (0.16).
+- Los avisos al móvil son los de Remote Control: en `/config`, «Push when Claude decides» y «Push when actions required». En modo autónomo (`claude -p`) no hay avisos push: las puertas y el CI en rojo quedan al final de `estado.md` y en `supervisor.log`.
 - La sesión principal implementa los pasos que el plan no da a un constructor. Los revisores devuelven «hay que arreglar sí o sí» y «opcional/menor»; lo primero se corrige antes de cerrar, con dos vueltas de revisión como mucho.
 - El límite de uso del plan es compartido: los revisores solo entran cuando cambia su área y nunca se lanzan agentes «por si acaso».
 - Varias tareas a la vez: una por worktree (`git worktree add ../pharmasignal-<id> -b faseN/<id>-<nombre>` y `claude` dentro). Los datos se comparten con `PHARMASIGNAL_BASE`; Spark, de uno en uno.
@@ -124,7 +127,7 @@ Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al p
 - Umbrales y rutas en `config.toml`, leídos con `src/config.py`, que los expone con el prefijo de su sección (por ejemplo, `config.SENAL_PRR_MIN`). `PHARMASIGNAL_BASE` cambia la raíz de los datos (worktrees y Docker).
 - Secciones: `[rutas]` (raw, bronce, plata, oro, diccionarios, outputs, logs, ejecuciones y comparaciones; `curated` y `migrar_capas.py` se retiraron en la 0.9); `[senal]` (prr_min 2.0, casos_min 3, chi2_min 4.0 y ror_ic_inf_umbral 1.0; su significado, en `docs/criterio.md`); `[interfaz]` (min_casos_respaldo 20); `[proyecto]` (url_codigo y url_licencia, los enlaces del pie de la interfaz); `[listados]` (trivial_min_c 100 y trivial_min_reportes_farmaco 200); `[geografia]` (min_casos_es 5, min_casos_global 20, min_casos_divergencia 30, min_global_divergencia 150, min_reportes_pais 5000, último trimestre de España 2025q2 y trimestres recodificados 2025q3 y 2025q4); `[explorador]` (min_reportes_farmaco 5000, min_casos_reaccion 1000 y min_reportes_pais 10000); `[comparador]` (rtol 1e-9, filas_lote 1.000.000 y cruzar_max_filas 2.000.000, de `scripts/comparar_tablas.py`); `[ciencia]` (memoria_gb 6, filas_lote 1.000.000, grupos_max 10.000 y limite_filas 50, de `scripts/ciencia/consulta.py`); `[lanzador]` (candado en `~/.cache/pharmasignal/pipeline.lock`, espacio_min_gb 25 en el disco con menos libre entre la base, la temporal y `discos_extra` (`/mnt/c`, el que se llena de verdad en WSL2), espera_terminar_s 30, las cinco `[[lanzador.fases]]` con sus scripts y claves de `[rutas]`, y `[[lanzador.fuera]]` con `traducir_terminos.py`); `[referencia]` (muestra en `tests/referencia/muestra`, memoria_min_gb 18, rtol 1e-9 y `[[referencia.fuera]]` con los scripts que la prueba de referencia no ejecuta y su motivo; 0.5).
 - Si esta sección no coincide con lo que dejó la tarea 0.2, manda el código: corrígela aquí.
-- `[sala]` (0.17): carpeta en `PHARMASIGNAL_PRIVADO`, host 127.0.0.1, puerto 8765, sondeo, líneas en memoria, resumen de 160, retención de 30 días, límite de 200 MB, presupuesto de 150 MB y 2 % de un núcleo, clientes SSE, latido, intentos de entrada y los segundos de los estados de los agentes.
+- `[autonomia]` (0.16): espera al CI (30 min), `ficheros_protegidos` (no se integran solos), `ficheros_maquinaria` (no se editan en modo autónomo), `dominios` y `dominios_consulta` (exactos), retrocesos tras el límite de uso, tope de sesiones por día, horas máximas por sesión y retención de logs. `autorizar.py`, `integrar.sh --auto` y `autonomo.sh` la leen de la copia instalada, nunca del árbol de trabajo.
 
 ## Comandos
 - Entorno: `source .venv/bin/activate`
@@ -132,13 +135,13 @@ Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al p
 - Calidad antes del commit: `pre-commit run --all-files`
 - Pipeline, siempre con el lanzador (0.3): `python src/lanzador.py --lista` (plan, sin ejecutar), `todo`, `--desde <fase>` o `--solo <fase>`. Las fases, en su orden obligatorio, son `ingesta`, `curacion`, `validacion`, `analisis` y `control`, y se declaran en `config.toml`. Sobre la base del repositorio, las fases que escriben tablas piden `--confirmar`; para reconstruir sin pisar los datos, base aparte con `PHARMASIGNAL_BASE`. Logs en `outputs/logs/`. Códigos de salida: el del script que falle, 2 (uso o comprobaciones previas), 75 (candado ocupado) y 130 (interrumpido). Cada ejecución tiene un id que sella las tablas que escribe y queda anotada en `data/ejecuciones` (0.4); los scripts que escriben tablas salen con 2 si no los lanza el lanzador. `traducir_terminos.py` queda fuera: se ejecuta a mano con su propio venv (`requirements-traduccion.txt`) y sella como «manual».
 - Comparar tablas sin Spark (0.4), siempre con el candado: `python scripts/comparar_tablas.py foto --etiqueta <e>` antes y después de reconstruir y `comparar <antes.json> <después.json>`; `cruzar` (tablas pequeñas), `empates`, `acotar` (tablas grandes, por clave), `agregada` (tablas de oro por trimestre) y `senales`. Fotos en `outputs/comparaciones/`.
-- Avanzar: `/avanza` o `/avanza <id>` (`/tarea <id>` queda como alias). Estado: `/estado`.
+- Avanzar: `/avanza` o `/avanza <id>` (`/tarea <id>` queda como alias). Estado: `/estado`. Sin cabeza: `/continuo`, solo dentro de `scripts/autonomo.sh`.
 - Integrar una tarea (Santos): `scripts/git/integrar.sh faseN/<id>-<nombre>`. Pasa pruebas y pre-commit en la rama, pide `s/n`, avisa si falta publicar una release de datos, fusiona con `--no-ff`, sube y comprueba que main coincide con origin.
 - Prueba de referencia (0.5): `pytest tests/test_referencia_pipeline.py -q --referencia` lanza el pipeline real con el lanzador y su candado sobre la muestra sintética de `tests/referencia/muestra`, en una base temporal, y compara con `tests/referencia/esperado.json` (calculado sin el código del pipeline) y con la huella `tests/referencia/huella.json`. Si falta memoria o Java, falla; no se salta. `--referencia-mutaciones` aplica cuatro mutaciones reales a una copia temporal del código y comprueba que se detectan (una ejecución completa cada una). `--huella-nueva <ruta>` escribe la huella fuera del repo en vez de compararla; la del repo nunca se sobrescribe sola. El hook de pre-commit `referencia` la lanza cuando cambian las rutas del pipeline.
 - Consultas del cientifico, sin Spark y solo agregadas (0.14): `python scripts/ciencia/consulta.py <capa>/<tabla> [--version V] [--agrupar c…] [--filtro "c >= 5"] [--suma c…]` o `--esquema`. Coge el candado; código 3 si pasa el tope de memoria o de grupos.
 - Interfaz, comprobación: `python scripts/comprobar_interfaz.py` (12 recorridos con AppTest).
 - Interfaz: `streamlit run src/app/streamlit_app.py`
-- Sala de control (0.17), solo local y por Tailscale: `herramientas/sala/arrancar.sh` (`--clave-nueva` rota la clave), `herramientas/sala/parar.sh`, `/usr/bin/python3 -I herramientas/sala/medir.py` y `herramientas/sala/capturar.sh`. Guía, contrato de la cola y Tailscale en `herramientas/sala/LEEME.md`. Los datos viven en `$PHARMASIGNAL_PRIVADO/sala/`; la clave solo la ve Santos en su terminal.
+- Modo autónomo (0.16), lo lanza Santos: `scripts/autonomo.sh --instalar` (una vez, y tras integrar cambios de maquinaria: copia origin/main a `~/.local/lib/pharmasignal`, genera los ajustes de la sesión y el clon `../pharmasignal-autonomo`), `scripts/autonomo.sh` (bucle: una sesión `claude -p "/continuo" --agent supervisor` por tarea, integra con `integrar.sh --auto`, espera al CI y al límite de uso; Ctrl+C para pararlo), `--una`, `--tarea <id>` y `--estado`. Códigos: 0, 1, 2 (sin instalar, sin sandbox o huellas cambiadas), 3 (maquinaria del clon cambiada) y 75 (ya en marcha). `integrar.sh --auto <rama> --desde <clon>` solo corre desde la copia instalada: 0 integrada, 1 precondición, 3 puerta (protegidos, secretos, términos, rutas personales o release ausente; main intacto), 4 CI en rojo revertido (sigue en `<rama>-rN`) y 5 revert fallido. `/continuo` solo tiene sentido dentro de autonomo.sh.
 - Docker, solo la interfaz: `docker build -f docker/Dockerfile -t pharmasignal:1.0 .` y `docker run --rm -p 8501:8501 pharmasignal:1.0`. Los datos de demo se descargan de la release `datos-demo-v3` de GitHub, con las tablas selladas y `data/ejecuciones` (0.4); `docker/preparar_demo.sh` regenera ese paquete y comprueba el sello. `datos-demo-v2` (capas sin sello) y `datos-demo` (estructura vieja, imagen de `v1.0-tfb`) no se borran. Cada cambio de datos publica una release con el número siguiente. El `.dockerignore` va en la raíz del repo.
 - Otra tarea en paralelo: `git worktree add ../pharmasignal-<id> -b faseN/<id>-<nombre>`, `cd` allí, `source ~/pharmasignal/.venv/bin/activate` y `claude`. El worktree usa el entorno virtual y los datos del principal (`PHARMASIGNAL_BASE`).
 
@@ -149,8 +152,8 @@ Qué agentes entran según el nivel de la tarea. El arquitecto la clasifica al p
 - `src/app` (2): `streamlit_app.py` y `consultas_explorador.py`.
 - `src/config.py` y `config.toml` (0.2); `src/lanzador.py` (0.3); `src/sello.py` y `scripts/comparar_tablas.py` (0.4); `scripts/deps/comprobar_bloqueo.py` y `scripts/comprobar_interfaz.py` (0.7); `scripts/git/integrar.sh` y `scripts/ciencia/consulta.py` (0.14); `LICENSE`, `THIRD_PARTY_NOTICES.md` y `scripts/deps/generar_avisos.py`, que regenera los avisos si cambia un bloqueo (0.10); `tests/` con `test_prr_ror.py`, `test_lanzador.py`, `test_capas.py`, `test_dependencias.py`, `test_repo_limpio.py` (0.9), `test_licencia.py` (0.10), `test_criterio.py` (0.8), `test_sello.py` y `test_comparar_tablas.py` (0.4) y las pruebas de los hooks (`test_hooks_commit.py`, `test_hooks_agentes.py`, `test_hooks_sesion.py` y, desde la 0.14, `test_hooks_autonomia.py`), `test_integrar.py` y `test_consulta.py`; `test_referencia.py` (rápida, sin Spark) y `test_referencia_pipeline.py` (de extremo a extremo), con `tests/referencia/` (muestra sintética, `generar_muestra.py`, `calcular_esperado.py`, `calculo_independiente.py`, `esperado.json`, `huella.json` y `LEEME.md`; 0.5).
 - `docs/criterio.md` (0.8), `docs/bitacora`, `docs/decisiones`, `docs/ciencia` (dictámenes del cientifico, 0.14) y `docs/img`; `CHANGELOG.md`.
-- `herramientas/sala/` (0.17): `servidor.py`, `lectores.py`, `ordenes.py`, `preparar_terminos.py`, los scripts de arranque, medida y capturas, y `web/`. Hook `.claude/hooks/sala_evento.py`, asíncrono en todos los eventos. Pruebas: `test_sala_evento.py`, `test_sala_servidor.py` y `test_sala_web.py`, con datos ficticios en `tests/sala/ejemplo/`.
-- `.claude/agents` (13, 0.14), `.claude/skills/avanza`, `estado`, `tarea` (alias) y `cerrar`, `.claude/hooks` (con `guarda_git.py`, 0.14) y `.claude/settings.json`; `scripts/git` (hooks de pre-commit); `.pre-commit-config.yaml`.
+- Autonomía total (0.16): `.claude/hooks/autorizar.py` y `saneado.py`, `.claude/agents/supervisor.md`, `.claude/skills/continuo/`, `scripts/autonomo.sh` y `autonomo.py`, e `integrar.sh --auto`. Pruebas: `test_autorizar.py`, `test_autonomo.py` y `test_integrar.py`. La sala de control de la 0.17 se retiró en la 0.16 (ADR 0081).
+- `.claude/agents` (14, 0.14 y 0.16), `.claude/skills/avanza`, `estado`, `tarea` (alias), `cerrar` y `continuo` (0.16), `.claude/hooks` (con `guarda_git.py`, 0.14) y `.claude/settings.json`; `scripts/git` (hooks de pre-commit); `.pre-commit-config.yaml`.
 
 ## Datos
 - `data/raw/`: 24 carpetas, de `faers_ascii_2020q1` a `faers_ascii_2025q4`. Cada una tiene `ASCII/` con las 7 tablas y una carpeta `Deleted` o `DELETED` con los casos eliminados por la FDA, en cuatro formatos de nombre (se aplican en la 1.0). `integridad_faers.sha256` usa rutas relativas a `data/raw`.

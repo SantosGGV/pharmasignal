@@ -32,6 +32,8 @@ LECTURA = {
     "fetch", "whatchanged", "count-objects", "var",
 }
 PROHIBIDAS = {"push", "rebase", "clean", "filter-repo", "filter-branch"}
+# Integran en main o lanzan sesiones autónomas: fuera de Claude siempre (0.16, ADR 0075).
+INTEGRADORES = {"integrar.sh", "autonomo.sh"}
 PUNTUACION = set("();<>|&")
 ASIGNACION = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -234,7 +236,7 @@ def variable_vetada(asignacion):
 
 def decidir(orden, cwd):
     """Devuelve ("ok" | "preguntar" | "bloquear", motivo) para una orden de Bash."""
-    if not re.search(r"\bgit\b", orden):
+    if not re.search(r"\bgit\b|integrar\.sh|autonomo\.sh", orden):
         return OK
     if "`" in quitar_heredocs(orden):  # en un here-doc es texto; fuera, puede ejecutar git
         return preguntar("git con comillas invertidas: no se puede revisar")
@@ -256,6 +258,9 @@ def decidir(orden, cwd):
             destino = next((a for a in argumentos[1:] if not a.startswith("-")), os.path.expanduser("~"))
             carpeta = os.path.join(carpeta, os.path.expandvars(os.path.expanduser(destino)))
             continue
+        if programa in INTEGRADORES or (programa in ("bash", "sh", "zsh", "dash", "env", "nohup", "timeout", "setsid")
+                                        and any(os.path.basename(a) in INTEGRADORES for a in argumentos[1:])):
+            return bloquear("integrar.sh y autonomo.sh los lanza Santos o autonomo.sh, nunca Claude (0.16)")
         if programa in ("bash", "sh", "zsh", "dash", "eval", "xargs") and any(
                 re.search(r"\bgit\b", a) for a in argumentos[1:]):
             decision = preguntar(f"git dentro de {programa}: no se puede revisar")

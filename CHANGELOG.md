@@ -5,6 +5,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Autonomía total: `.claude/hooks/autorizar.py` y `saneado.py` deciden los permisos por hook; en autónomo, lista blanca (ADR 0074 y 0082) (0.16).
+- `scripts/git/integrar.sh --auto`, que corre solo desde una copia instalada de solo lectura, fuera de Claude (ADR 0075) (0.16).
+- `scripts/autonomo.sh` y `scripts/autonomo.py`: bucle sin cabeza en un clon aparte, con huellas sha256 de la instalación, tope de sesiones y retrocesos por límite de uso (ADR 0076) (0.16).
+- Agente supervisor (`.claude/agents/supervisor.md`) y skill `/continuo` (0.16).
+- Sección `[autonomia]` en `config.toml` (0.16).
+- Sandbox de bubblewrap con dominios exactos en `.claude/settings.json` (ADR 0077) (0.16).
+- Avisos sin servicio de pago: la puerta abierta y el CI en rojo van al final de `estado.md`, a `supervisor.log` y a `estado.json` (ADR 0078) (0.16).
+- Consulta del CI por la API pública de GitHub, sin credenciales; revert si sale en rojo; revisión de cada commit antes del push (ADR 0079) (0.16).
+- Decisiones 0074 a 0082 (0.16).
 - Controles de calidad por trimestre en `src/curacion/controles_trimestre.py`, sin Spark y como primer script de la fase `validacion`: cabeceras, tablas, sumas, líneas, filas, claves, huérfanos, cambios de códigos de país y de `role_cod`, `age_cod` y trimestres sin clasificar (0.6).
 - Código de salida 65 del pipeline cuando un control falla; el lanzador deja de ejecutar la fase en ese punto y da una pista (0.6).
 - Salida de los controles en `outputs/controles/` con un JSON completo: todas las evaluaciones, versiones Delta antes y después, sha256 del fichero de sumas y contadores por control. Códigos de salida 0, 2, 3, 65 y 75 (0.6).
@@ -73,6 +82,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- CLAUDE.md: Parte D con las puertas P1 a P6; la antigua P7 pasa a decisión del equipo, salvo que afloje una puerta, y entonces es P4 (0.16).
+- CLAUDE.md, regla 7: la lista de fuentes amplía `pypi.org`, `files.pythonhosted.org`, `repo1.maven.org` y los dominios de consulta (ADR 0077) (0.16).
 - `docs/criterio.md`: en «España y geografía», desde 2025Q3 el cambio de codificación afecta a todo el EEE (los 27 de la UE, NO e IS), no solo a España. La fila de `ultimo_trimestre_es` delimita qué trimestres deben estar clasificados. «Trimestres futuros» queda cubierto por el control, `age_cod` pasa a vigilado con su corrección en la 1.0, y hay una fila nueva por A2 con destino 1.12 (0.6).
 - Comentarios de `config.toml`, `src/curacion/curar_geografia.py`, `src/analisis/analisis_geografico.py` y `src/app/streamlit_app.py`: el cambio de codificación es del EEE, no de España ni de «los estados miembros de la UE». Solo cambia el texto; ninguna cifra cambia (0.6).
 - La fase `validacion` del lanzador ejecuta primero los controles por trimestre (0.6).
@@ -112,6 +123,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - `solo_en.py` con las opciones `--excepto` y `--privado`; `solo_lectura.py` deja lanzar `consulta.py` (0.14).
 
 ### Eliminado
+- Sala de control (0.17): se retira por no aportar lo suficiente para su coste (ADR 0081).
 - `src/migrar_capas.py`, el traslado de un solo uso de la 0.11 (0.9).
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
@@ -121,6 +133,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Comentarios que describían mal el código, solo texto y sin cambio de comportamiento: empate en la deduplicación de `curar_demo.py`, roles del sospechoso en `curar_drug.py`, N de España y d en `analisis_geografico.py`, d en `prr_ror.py` y `tests/test_prr_ror.py`, y secciones `[senal]`, `[interfaz]` y `[listados]` y `min_casos_global` en `config.toml` (0.8).
 
 ### Seguridad
+- `guarda_git.py` bloquea los comandos `scripts/git/integrar.sh` y `scripts/autonomo.sh` (0.16).
+- `autorizar.py` (ADR 0082): en interactivo, el hook no decide las reglas, la maquinaria ni lo que esté fuera del repo; deniega credenciales, `/proc` y `dangerouslyDisableSandbox`; deniega escribir en `data/`, también con `cp`, redirección, `tee`, `dd` y `sed -i` (0.16).
+- Un fallo de `autorizar.py` por un módulo retirado bloqueó todas las herramientas. Se sustituye por `saneado.py`, y una prueba exige que `autorizar.py` no dependa de módulos retirables (0.16).
 - Los nombres de los JSON de los controles no llevan la hora del día: `controles_manual-AAAAMMDD-NN.json`, o con el id del lanzador (0.6).
 - La prueba de referencia y sus mutaciones escriben solo en carpetas temporales y comprueban que la base real no cambia (0.5).
 - Validación estricta del sello antes de mostrarlo: `fullmatch`, sin rutas absolutas ni «..», porque el sello viaja en el paquete público (0.4).

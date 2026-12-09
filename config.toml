@@ -96,36 +96,54 @@ filas_lote = 1000000
 grupos_max = 10000
 limite_filas = 50
 
-[sala]
-# Sala de control (0.17): herramientas/sala/ y .claude/hooks/sala_evento.py.
-# Datos en $PHARMASIGNAL_PRIVADO/<carpeta>, nunca en el repo. Solo escucha en
-# local; Tailscale la publica dentro de la tailnet. El hook copia carpeta y
-# resumen_max en sus constantes (lo comprueba tests/test_sala_evento.py).
-carpeta = "sala"
-host = "127.0.0.1"
-puerto = 8765
-# Sondeo de ficheros en segundos y líneas de eventos que se guardan en memoria.
-sondeo_s = 2
-lineas_memoria = 2000
-resumen_max = 160
+[autonomia]
+# Autonomía total (0.16): scripts/autonomo.sh, integrar.sh --auto y el hook
+# .claude/hooks/autorizar.py, que lee esta sección de origin/main, nunca del
+# árbol de trabajo. Minutos de espera al CI tras el push a main.
+ci_espera_min = 30
+# Ficheros y carpetas que una rama no puede llevar a main sola: si los toca,
+# o si cambia esta sección [autonomia], integrar.sh --auto para con código 3 y
+# lo integra Santos a mano. Una entrada que acaba en «/» es una carpeta; las
+# demás son prefijos de la ruta (revisión de seguridad de la 0.16, punto 8).
+ficheros_protegidos = [
+  ".claude/", "CLAUDE.md", "scripts/", "src/lanzador.py", "docker/",
+  ".github/", "requirements", ".pre-commit-config.yaml", ".gitleaks", ".gitignore",
+  ".gitattributes", ".dockerignore", ".bandit", "pyproject.toml", "setup.cfg",
+  "tests/test_repo_limpio.py", "tests/test_autorizar.py", "docs/img/",
+]
+# Los de esta lista, además, no se editan en modo autónomo: los ejecutan los
+# hooks, autonomo.sh o el integrador fuera del sandbox.
+ficheros_maquinaria = [
+  ".claude/", "CLAUDE.md", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py",
+  ".pre-commit-config.yaml",
+]
+# Dominios exactos (sin subdominios) a los que el sandbox y el hook dejan salir:
+# las fuentes de CLAUDE.md y los índices de paquetes y de jars de Spark. GitHub
+# no está: el estado del CI lo consulta integrar.sh --auto, fuera de la sesión.
+dominios = [
+  "www.fda.gov", "fis.fda.gov", "api.fda.gov", "download.open.fda.gov", "open.fda.gov",
+  "rxnav.nlm.nih.gov", "www.nlm.nih.gov", "download.nlm.nih.gov",
+  "cima.aemps.es", "www.aemps.gob.es", "www.ema.europa.eu", "data.cms.gov", "www.cms.gov",
+  "www.ahrq.gov", "stats.oecd.org", "www.oecd.org", "sdmx.oecd.org",
+  "www.ebi.ac.uk", "europepmc.org",
+  "pypi.org", "files.pythonhosted.org", "repo1.maven.org",
+]
+# Dominios que WebFetch puede consultar en modo autónomo, además de los de
+# arriba: documentación técnica y bibliografía (solo lectura, con cita).
+dominios_consulta = [
+  "code.claude.com", "docs.anthropic.com", "docs.python.org", "spark.apache.org",
+  "docs.delta.io", "delta-io.github.io", "delta.io", "arrow.apache.org", "pandas.pydata.org",
+  "docs.streamlit.io", "plotly.com", "duckdb.org", "pubmed.ncbi.nlm.nih.gov",
+  "www.ncbi.nlm.nih.gov", "doi.org", "who-umc.org", "ich.org", "docs.github.com",
+]
+# Relanzamientos tras el límite de uso: esperas en minutos si la salida no
+# trae la hora de reinicio y tope de sesiones por día.
+retrocesos_min = [15, 30, 60, 120]
+sesiones_dia_max = 12
+# Horas como mucho de una sesión de claude -p (después se corta el grupo de procesos).
+sesion_max_h = 8
+# Días que se guardan los logs de autonomo.sh y el registro de autorizaciones.
 retencion_dias = 30
-# Límite duro de la unidad de systemd y del vigilante del servidor (MB), y el
-# presupuesto medido: memoria en MB y CPU media en % de un núcleo.
-memoria_max_mb = 200
-presupuesto_memoria_mb = 150
-presupuesto_cpu_pct = 2
-# Clientes SSE a la vez, latido SSE en segundos, acciones en el panel de cada
-# agente e intentos de entrada por minuto.
-clientes_sse_max = 4
-latido_s = 15
-acciones_agente = 20
-intentos_entrada_min = 5
-# Estados del mapa de agentes, en segundos: sin eventos durante pensando_s, un
-# agente pasa a «en reposo»; una herramienta sin respuesta tras sin_respuesta_s
-# se marca en rojo («sin respuesta»), y tras uso_caduca_s se olvida.
-pensando_s = 180
-sin_respuesta_s = 300
-uso_caduca_s = 3600
 
 [lanzador]
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por

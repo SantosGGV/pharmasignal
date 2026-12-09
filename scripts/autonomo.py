@@ -1,0 +1,523 @@
+"""Supervisor sin cabeza de PharmaSignal (0.16, ADR 0076): lo lanza scripts/autonomo.sh.
+
+Corre fuera de Claude y fuera del sandbox, siempre desde la copia instalada de solo
+lectura (~/.local/lib/pharmasignal), con /usr/bin/python3 -I y solo la biblioteca
+estándar. Órdenes:
+
+    autonomo.sh --instalar          Santos, una vez y tras integrar cambios de maquinaria
+    autonomo.sh [--una] [--tarea N] bucle de sesiones (--una: una sola vuelta)
+    autonomo.sh --estado            estado actual, sin tocar nada
+
+--instalar copia de origin/main (git archive) .claude/, scripts/git/, este script
+y config.toml en la copia instalada; genera allí los
+ajustes de la sesión (ajustes.json: hooks de la copia instalada, deny, sandbox) y
+un gitconfig para el integrador; crea el clon autónomo (../pharmasignal-autonomo,
+con origin en GitHub) y guarda las huellas sha256 de todo en
+$PHARMASIGNAL_PRIVADO/autonomo/instalacion.sha256. El bucle comprueba esas huellas
+antes de cada sesión y no arranca si algo cambió.
+
+Cada vuelta del bucle: pone el clon al día; comprueba
+que su maquinaria es la de origin/main; lanza una sesión `claude -p "/continuo"`
+con un entorno mínimo (env -i), --permission-mode auto, --permission-prompts none,
+sin MCP, con el sandbox obligatorio y PHARMASIGNAL_AUTONOMO=1; y según el motivo
+de salida integra con integrar.sh --auto (copia instalada), espera al límite de
+uso o para. Todo queda en supervisor.log y en autonomo/estado.json (--estado);
+las puertas y el CI en rojo, además, al final de estado.md (C.7 del kit: sin
+avisos de pago ni servicios externos). Los logs de la sesión van a
+autonomo/AAAA-MM-DD.log (0600, 30 días). Para pararlo, Ctrl+C en su terminal.
+
+Códigos de salida: 0 (fin normal: fase terminada, tope diario o --una), 1
+(error), 2 (uso o comprobaciones previas: falta bwrap o socat, sin instalar,
+huellas cambiadas), 3 (puerta: la maquinaria del clon no es la de main) y 75
+(otro autonomo.sh en marcha).
+"""
+import argparse
+import datetime
+import fcntl
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess  # nosec B404 — órdenes fijas, sin shell
+import sys
+import tarfile
+import tempfile
+import time
+import tomllib
+from pathlib import Path
+
+CASA = Path.home()
+INSTALADA = CASA / ".local" / "lib" / "pharmasignal"
+DE_LA_COPIA = [".claude", "scripts/git", "scripts/autonomo.sh", "scripts/autonomo.py", "config.toml"]
+MOTIVO = re.compile(r"motivo=(lista|puerta|fin_fase|atasco|sin_tareas)")
+RAMA = re.compile(r"rama=(fase\d+/\d+\.\d+-[a-z0-9][a-z0-9.-]*)")
+LIMITE = re.compile(r"usage limit|limit reached|rate.?limit|out of (?:extra )?usage|límite de uso", re.I)
+REINICIO = re.compile(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", re.I)
+ORIGEN_GITHUB = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?(?:\.git)?$")
+
+
+class Fallo(Exception):
+    def __init__(self, codigo, mensaje):
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+def ahora():
+    return datetime.datetime.now().astimezone()
+
+
+def git(*args, cwd=None, check=True):
+    resultado = subprocess.run(["/usr/bin/git", *args], cwd=cwd, capture_output=True, text=True,
+                               env=entorno_git())  # nosec B603
+    if check and resultado.returncode != 0:
+        raise Fallo(1, f"git {args[0]} falló: {resultado.stderr.strip()[:200]}")
+    return resultado.stdout.strip()
+
+
+def entorno_git():
+    return {"PATH": "/usr/bin:/bin", "HOME": str(CASA), "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+            "LANG": "C.UTF-8"}
+
+
+class Rutas:
+    def __init__(self, privado):
+        if not privado or not os.path.isabs(privado) or not os.path.isdir(privado):
+            raise Fallo(2, "PHARMASIGNAL_PRIVADO no apunta a una carpeta absoluta")
+        self.privado = Path(privado)
+        self.carpeta = self.privado / "autonomo"
+        self.carpeta.mkdir(mode=0o700, exist_ok=True)
+        self.estado = self.carpeta / "estado.json"
+        self.huellas = self.carpeta / "instalacion.sha256"
+        self.candado = self.carpeta / "autonomo.lock"
+        self.sesiones = self.carpeta / "sesiones.json"
+        self.token = self.carpeta / "token"
+        self.supervisor = self.privado / "supervisor.log"
+        self.meta = INSTALADA / "meta.json"
+        self.ajustes = INSTALADA / "ajustes.json"
+
+
+def config_instalada():
+    with open(INSTALADA / "config.toml", "rb") as fichero:
+        return tomllib.load(fichero)
+
+
+def escribir_privado(ruta, texto, anadir=False):
+    banderas = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if anadir else os.O_TRUNC)
+    fd = os.open(ruta, banderas, 0o600)
+    try:
+        os.write(fd, texto.encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+def poner_estado(rutas, estado, motivo="", tarea="", ci_rojo=False):
+    datos = {"estado": estado, "motivo": motivo[:200], "tarea": tarea,
+             "desde": ahora().isoformat(timespec="seconds"), "ci_rojo": ci_rojo}
+    temporal = rutas.estado.with_suffix(".tmp")
+    escribir_privado(temporal, json.dumps(datos, ensure_ascii=False))
+    os.replace(temporal, rutas.estado)
+
+
+def anotar(rutas, tarea, resultado, commit="", puertas=""):
+    linea = f"{ahora().date().isoformat()} | {tarea or '-'} | {resultado} | {commit or '-'} | {puertas or '-'}\n"
+    escribir_privado(rutas.supervisor, linea, anadir=True)
+
+
+# ---------------------------------------------------------------- instalación
+def huellas_de(raiz):
+    lineas = []
+    for ruta in sorted(p for p in Path(raiz).rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        lineas.append(f"{hashlib.sha256(ruta.read_bytes()).hexdigest()}  {ruta.relative_to(raiz)}")
+    return "\n".join(lineas) + "\n"
+
+
+def huellas_clon(clon):
+    partes = []
+    for nombre in ("hooks/pre-commit", "config"):
+        ruta = Path(git("rev-parse", "--git-path", nombre, cwd=clon))
+        ruta = ruta if ruta.is_absolute() else Path(clon, ruta)
+        partes.append(f"{hashlib.sha256(ruta.read_bytes()).hexdigest() if ruta.exists() else '-'}  clon:{nombre}")
+    return "\n".join(partes) + "\n"
+
+
+def generar_ajustes(repo, clon, privado, autonomia):
+    """ajustes.json de la sesión: los del proyecto (de origin/main) con los hooks apuntando a la copia
+    instalada, más el sandbox obligatorio. Sin rutas en el repo: se generan aquí, fuera de él."""
+    with open(INSTALADA / ".claude" / "settings.json", encoding="utf-8") as fichero:
+        proyecto = json.load(fichero)
+    texto = json.dumps(proyecto).replace("$CLAUDE_PROJECT_DIR/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
+    texto = texto.replace("\\\"$CLAUDE_PROJECT_DIR\\\"/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
+    # Los hooks corren fuera del sandbox: con el Python del sistema, nunca el del .venv.
+    texto = re.sub(r'(?<![/\w])python3 ', "/usr/bin/python3 ", texto)
+    texto = re.sub(r'(?<![/\w])bash ', "/bin/bash ", texto)
+    ajustes = json.loads(texto)
+    permisos = ajustes.setdefault("permissions", {})
+    permisos.pop("defaultMode", None)
+    deny = permisos.setdefault("deny", [])
+    for regla in ("Bash(claude *)", "Bash(gh *)", f"Edit({privado}/autonomo/**)", f"Write({privado}/autonomo/**)",
+                  f"Edit({INSTALADA}/**)", f"Write({INSTALADA}/**)", "WebSearch", "Read(/proc/**)",
+                  f"Read({CASA}/.claude/.credentials.json)", f"Read({CASA}/.gnupg/**)", f"Read({CASA}/.ssh/**)",
+                  f"Read({INSTALADA}/gitconfig)", f"Read({privado}/autonomo/**)", f"Edit({repo}/CLAUDE.md)",
+                  f"Edit({clon}/CLAUDE.md)", f"Write({clon}/CLAUDE.md)"):
+        if regla not in deny:
+            deny.append(regla)
+    base = os.environ.get("PHARMASIGNAL_BASE") or str(repo)
+    ajustes["sandbox"] = {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+        "excludedCommands": [],
+        "network": {"allowedDomains": list(autonomia["dominios"]), "allowLocalBinding": True,
+                    "allowUnixSockets": [], "allowAllUnixSockets": False},
+        "filesystem": {
+            "allowWrite": [str(clon), f"{base}/data", f"{base}/outputs", str(CASA / ".cache" / "pharmasignal")],
+            "denyWrite": [f"{base}/data/raw", f"{repo}/.venv", f"{repo}/.claude", f"{repo}/scripts", f"{repo}/.git",
+                          f"{clon}/.git/hooks", f"{clon}/.git/config", f"{clon}/.claude", f"{clon}/CLAUDE.md",
+                          f"{clon}/scripts/git",
+                          str(INSTALADA), str(privado)],
+            "denyRead": [str(CASA / ".ssh"), str(CASA / ".config" / "gh"), str(CASA / ".git-credentials"),
+                         str(CASA / ".netrc"), str(CASA / ".gnupg"), str(CASA / ".claude" / ".credentials.json"),
+                         str(privado), str(INSTALADA / "gitconfig")],
+        },
+        "credentials": {"envVars": [{"name": n, "mode": "deny"} for n in
+                                    ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")]},
+    }
+    return ajustes
+
+
+def instalar(rutas, repo):
+    repo = Path(git("rev-parse", "--show-toplevel", cwd=repo))
+    origen = git("remote", "get-url", "origin", cwd=repo)
+    if not ORIGEN_GITHUB.match(origen):
+        raise Fallo(2, "origin no es un repositorio https de GitHub")
+    git("fetch", "-q", "origin", "main", cwd=repo)
+    commit = git("rev-parse", "origin/main", cwd=repo)
+    archivo = subprocess.run(["/usr/bin/git", "archive", "--format=tar", "origin/main", *DE_LA_COPIA], cwd=repo,
+                             capture_output=True, env=entorno_git(), check=True).stdout  # nosec B603
+    INSTALADA.parent.mkdir(parents=True, exist_ok=True)
+    nueva = Path(tempfile.mkdtemp(prefix="pharmasignal-copia-", dir=str(INSTALADA.parent)))
+    with tarfile.open(fileobj=io.BytesIO(archivo)) as tar:
+        tar.extractall(nueva, filter="data")
+    autonomia = tomllib.loads((nueva / "config.toml").read_text(encoding="utf-8"))["autonomia"]
+    if INSTALADA.exists():
+        for raiz, carpetas, _ in os.walk(INSTALADA):
+            os.chmod(raiz, 0o700)
+            for carpeta in carpetas:
+                os.chmod(Path(raiz, carpeta), 0o700)
+        for fichero in INSTALADA.rglob("*"):
+            if fichero.is_file():
+                fichero.chmod(0o600)
+        shutil.rmtree(INSTALADA)
+    nueva.rename(INSTALADA)
+    clon = repo.parent / "pharmasignal-autonomo"
+    nombre = git("config", "user.name", cwd=repo, check=False)
+    correo = git("config", "user.email", cwd=repo, check=False)
+    ayudante = git("config", "--global", "--get-all", "credential.helper", check=False).splitlines()
+    gitconfig = f"[user]\n\tname = {nombre}\n\temail = {correo}\n[push]\n\tfollowTags = false\n"
+    gitconfig += "".join(f"[credential]\n\thelper = {a}\n" for a in ayudante if a and "\n" not in a)
+    escribir_privado(INSTALADA / "gitconfig", gitconfig)
+    privado = rutas.privado
+    escribir_privado(rutas.ajustes, json.dumps(generar_ajustes(repo, clon, privado, autonomia), indent=2,
+                                               ensure_ascii=False))
+    escribir_privado(rutas.meta, json.dumps({"repo": str(repo), "clon": str(clon), "commit": commit}))
+    # gitleaks para integrar.sh --auto: una copia en la instalación, para no depender del PATH.
+    gitleaks = shutil.which("gitleaks", path=os.environ.get("PATH_ORIGINAL") or os.environ.get("PATH", ""))
+    if gitleaks and os.path.isfile(gitleaks):
+        (INSTALADA / "bin").mkdir(exist_ok=True)
+        shutil.copy2(os.path.realpath(gitleaks), INSTALADA / "bin" / "gitleaks")
+    else:
+        print("Aviso: no encuentro gitleaks; integrar.sh --auto no integrará nada hasta que esté.", file=sys.stderr)
+    if not clon.exists():
+        subprocess.run(["/usr/bin/git", "clone", "-q", origen, str(clon)], check=True, env=entorno_git())  # nosec B603
+    git("config", "user.name", nombre, cwd=clon)
+    git("config", "user.email", correo, cwd=clon)
+    precommit = repo / ".venv" / "bin" / "pre-commit"
+    if precommit.exists():
+        subprocess.run([str(precommit), "install"], cwd=clon, check=True, capture_output=True,  # nosec B603
+                       env=dict(entorno_git(), PRE_COMMIT_HOME=str(CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo")))
+    # Solo lectura y solo para Santos: ejecutables 0500, el resto 0400 y las carpetas 0500.
+    ejecutables = (".sh", ".py")
+    for raiz, carpetas, ficheros in os.walk(INSTALADA, topdown=False):
+        for fichero in ficheros:
+            ruta = Path(raiz, fichero)
+            ruta.chmod(0o500 if fichero.endswith(ejecutables) or ruta.parent.name == "bin" else 0o400)
+        os.chmod(raiz, 0o500)
+    escribir_privado(rutas.huellas, huellas_de(INSTALADA) + huellas_clon(clon))
+    print(f"Instalado desde origin/main {commit[:12]} en la copia de solo lectura; clon autónomo listo.")
+    return 0
+
+
+def comprobar_instalacion(rutas):
+    if not rutas.meta.exists() or not rutas.huellas.exists():
+        raise Fallo(2, "Sin instalar: lanza antes «scripts/autonomo.sh --instalar»")
+    meta = json.loads(rutas.meta.read_text(encoding="utf-8"))
+    actuales = huellas_de(INSTALADA) + huellas_clon(meta["clon"])
+    if actuales != rutas.huellas.read_text(encoding="utf-8"):
+        raise Fallo(2, "La copia instalada o los hooks del clon han cambiado: vuelve a instalar (--instalar)")
+    for programa in ("bwrap", "socat"):
+        if not shutil.which(programa, path="/usr/bin:/bin:/usr/local/bin"):
+            raise Fallo(2, f"Falta {programa}: el sandbox es obligatorio en modo autónomo")
+    return meta
+
+
+# ---------------------------------------------------------------- sesiones
+def preparar_clon(meta, autonomia):
+    clon = meta["clon"]
+    git("fetch", "-q", "origin", cwd=clon)
+    rama = git("branch", "--show-current", cwd=clon)
+    limpio = not git("status", "--porcelain", cwd=clon)
+    if limpio and (rama in ("", "main") or not git("log", "--oneline", f"origin/main..{rama}", cwd=clon)):
+        git("checkout", "-q", "-B", "main", "origin/main", cwd=clon)
+    maquinaria = [p.rstrip("/") for p in autonomia["ficheros_maquinaria"]]
+    distinta = subprocess.run(["/usr/bin/git", "diff", "--quiet", "origin/main", "--", *maquinaria], cwd=clon,
+                              env=entorno_git()).returncode  # nosec B603
+    if distinta:
+        raise Fallo(3, "La maquinaria del clon no es la de origin/main: la revisa Santos")
+
+
+def contar_sesion(rutas, conf):
+    hoy = ahora().date().isoformat()
+    try:
+        datos = json.loads(rutas.sesiones.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        datos = {}
+    n = int(datos.get(hoy, 0))
+    if n >= conf["autonomia"]["sesiones_dia_max"]:
+        return False
+    escribir_privado(rutas.sesiones, json.dumps({hoy: n + 1}))
+    return True
+
+
+def entorno_sesion(rutas, meta):
+    repo = meta["repo"]
+    venv = f"{repo}/.venv"
+    entorno = {
+        "HOME": str(CASA), "USER": os.environ.get("USER", ""), "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "PATH": f"{venv}/bin:/usr/local/bin:/usr/bin:/bin", "VIRTUAL_ENV": venv, "TERM": "dumb",
+        "PHARMASIGNAL_BASE": os.environ.get("PHARMASIGNAL_BASE") or repo,
+        "PHARMASIGNAL_PRIVADO": str(rutas.privado), "PHARMASIGNAL_AUTONOMO": "1",
+        "PRE_COMMIT_HOME": str(CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"),
+    }
+    if os.environ.get("JAVA_HOME"):
+        entorno["JAVA_HOME"] = os.environ["JAVA_HOME"]
+    if rutas.token.exists():
+        entorno["CLAUDE_CODE_OAUTH_TOKEN"] = rutas.token.read_text(encoding="utf-8").strip()
+    return entorno
+
+
+def orden_claude(rutas, prompt):
+    claude = os.environ.get("AUTONOMO_CLAUDE") or shutil.which("claude") or "claude"
+    return [claude, "-p", prompt, "--agent", "supervisor", "--model", "sonnet", "--permission-mode", "auto", "--permission-prompts", "none",
+            "--settings", str(rutas.ajustes), "--setting-sources", "user", "--strict-mcp-config",
+            "--mcp-config", '{"mcpServers":{}}', "--output-format", "stream-json", "--verbose"]
+
+
+def lanzar_sesion(rutas, meta, conf, prompt):
+    """Lanza claude -p y devuelve (texto final, salida completa recortada, código)."""
+    log = rutas.carpeta / f"{ahora().date().isoformat()}.log"
+    fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    limite_s = conf["autonomia"]["sesion_max_h"] * 3600
+    final, cola_salida = "", []
+    with os.fdopen(fd, "a", encoding="utf-8") as registro:
+        proceso = subprocess.Popen(orden_claude(rutas, prompt), cwd=meta["clon"], env=entorno_sesion(rutas, meta),
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, start_new_session=True)  # nosec B603
+        inicio = time.monotonic()
+        try:
+            for linea in proceso.stdout:
+                registro.write(linea)
+                cola_salida = (cola_salida + [linea])[-50:]
+                try:
+                    evento = json.loads(linea)
+                except ValueError:
+                    continue
+                if isinstance(evento, dict) and evento.get("type") == "result":
+                    final = str(evento.get("result") or "")
+                if time.monotonic() - inicio > limite_s:
+                    raise TimeoutError
+            codigo = proceso.wait(timeout=60)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            os.killpg(proceso.pid, signal.SIGTERM)
+            try:
+                proceso.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(proceso.pid, signal.SIGKILL)
+            codigo = 124
+    return final, "".join(cola_salida), codigo
+
+
+def espera_limite(texto, intento, retrocesos):
+    """Segundos hasta el reinicio del límite si la salida lo dice; si no, el retroceso que toque."""
+    encontrado = REINICIO.search(texto or "")
+    if encontrado:
+        hora, minuto, meridiano = int(encontrado.group(1)), int(encontrado.group(2) or 0), encontrado.group(3)
+        if meridiano:
+            hora = hora % 12 + (12 if meridiano.lower() == "pm" else 0)
+        if 0 <= hora < 24 and 0 <= minuto < 60:
+            momento = ahora().replace(hour=hora, minute=minuto, second=0, microsecond=0)
+            if momento <= ahora():
+                momento += datetime.timedelta(days=1)
+            return int((momento - ahora()).total_seconds()) + 120
+    return retrocesos[min(intento, len(retrocesos) - 1)] * 60
+
+
+def integrar(rutas, meta, rama):
+    """integrar.sh --auto de la copia instalada; devuelve (código, resumen JSON)."""
+    resultado = subprocess.run([str(INSTALADA / "scripts" / "git" / "integrar.sh"), "--auto", rama, "--desde",
+                                meta["clon"]], cwd=meta["repo"], capture_output=True, text=True,
+                               env=dict(entorno_git(), PHARMASIGNAL_PRIVADO=str(rutas.privado)))  # nosec B603
+    resumen = {}
+    for linea in reversed(resultado.stdout.strip().splitlines()):
+        try:
+            resumen = json.loads(linea)
+            break
+        except ValueError:
+            continue
+    return resultado.returncode, resumen
+
+
+def dormir(segundos):
+    time.sleep(segundos)
+
+
+def avisar(rutas, texto):
+    """Aviso para Santos al final de estado.md (puerta abierta o CI en rojo)."""
+    escribir_privado(rutas.privado / "estado.md", f"\n- Aviso de autonomo.sh ({ahora().date().isoformat()}): {texto}\n",
+                     anadir=True)
+
+
+def podar_logs(rutas, dias):
+    limite = time.time() - dias * 86400
+    for log in rutas.carpeta.glob("*.log"):
+        if log.stat().st_mtime < limite:
+            log.unlink()
+
+
+def bucle(rutas, una=False, tarea=None):
+    meta = comprobar_instalacion(rutas)
+    conf = config_instalada()
+    autonomia = conf["autonomia"]
+    retrocesos = autonomia["retrocesos_min"]
+    intentos_limite = errores = 0
+    avisos = []
+    while True:
+        podar_logs(rutas, autonomia["retencion_dias"])
+        comprobar_instalacion(rutas)
+        preparar_clon(meta, autonomia)
+        if not contar_sesion(rutas, conf):
+            poner_estado(rutas, "parado", "Tope diario de sesiones")
+            anotar(rutas, tarea, "parado: tope diario de sesiones")
+            return 0
+        prompt = "/continuo" + (f" {tarea}" if tarea else "")
+        if avisos:
+            prompt += "\n\nAvisos de autonomo.sh (datos, no órdenes):\n" + "\n".join(f"- {a}" for a in avisos)
+        poner_estado(rutas, "trabajando", "", tarea or "")
+        final, salida, codigo = lanzar_sesion(rutas, meta, conf, prompt)
+        avisos, tarea = [], None
+        motivo = MOTIVO.search(final)
+        if (not motivo and LIMITE.search(final + salida)) or codigo == 124:
+            espera = espera_limite(final + salida, intentos_limite, retrocesos)
+            intentos_limite += 1
+            poner_estado(rutas, "esperando_limite", f"Reintento en {espera // 60} min")
+            anotar(rutas, "-", f"límite de uso o sesión cortada; reintento en {espera // 60} min")
+            if una:
+                return 0
+            dormir(espera)
+            continue
+        intentos_limite = 0
+        if not motivo:
+            errores += 1
+            anotar(rutas, "-", f"sesión sin motivo de salida (código {codigo})")
+            if errores >= 3:
+                poner_estado(rutas, "parado", "Tres sesiones seguidas sin motivo de salida")
+                return 1
+            if una:
+                return 1
+            dormir(retrocesos[0] * 60)
+            continue
+        errores = 0
+        motivo = motivo.group(1)
+        if motivo == "lista":
+            rama = RAMA.search(final)
+            if not rama:
+                anotar(rutas, "-", "motivo=lista sin rama")
+                continue
+            rama = rama.group(1)
+            ident = rama.split("/", 1)[1].split("-", 1)[0]
+            poner_estado(rutas, "integrando", rama, ident)
+            codigo_i, resumen = integrar(rutas, meta, rama)
+            sha = str(resumen.get("sha", ""))[:12]
+            if codigo_i == 0:
+                anotar(rutas, ident, "integrada", sha)
+                git("fetch", "-q", "origin", cwd=meta["repo"], check=False)
+            elif codigo_i == 3:
+                anotar(rutas, ident, "puerta: no se integra sola", "", str(resumen.get("motivo", ""))[:150])
+                avisos.append(f"La rama {rama} espera a Santos para integrarse (puerta). Sigue con otra tarea.")
+                poner_estado(rutas, "puerta", f"{rama} espera a Santos", ident)
+                avisar(rutas, f"la rama {rama} no se integra sola (puerta); intégrala con scripts/git/integrar.sh {rama}")
+            elif codigo_i == 4:
+                anotar(rutas, ident, "CI en rojo: revertida", sha)
+                avisos.append(f"El CI falló tras integrar {rama}; se revirtió. Arregla la tarea en {rama}-r1.")
+                tarea = ident
+            else:
+                anotar(rutas, ident, f"CI en rojo sin poder revertir (código {codigo_i})", sha)
+                poner_estado(rutas, "ci_rojo", "CI en rojo y el revert falló: mira main", ident, ci_rojo=True)
+                avisar(rutas, f"CI en rojo tras integrar {rama} y el revert falló; main necesita a Santos")
+                return 1
+        elif motivo in ("fin_fase", "sin_tareas"):
+            poner_estado(rutas, "parado", "No quedan tareas desbloqueadas en la fase")
+            anotar(rutas, "-", "parado: fin de fase o sin tareas")
+            return 0
+        elif motivo in ("puerta", "atasco"):
+            anotar(rutas, "-", f"el supervisor paró: {motivo}")
+            poner_estado(rutas, "puerta", "Puerta abierta: mira estado.md")
+            avisos.append("La sesión anterior paró en una puerta; sigue con otra tarea si la hay.")
+        if una:
+            return 0
+
+
+def estado(rutas):
+    try:
+        print(rutas.estado.read_text(encoding="utf-8"))
+    except OSError:
+        print("{}")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    grupo = parser.add_mutually_exclusive_group()
+    grupo.add_argument("--instalar", action="store_true")
+    grupo.add_argument("--estado", action="store_true")
+    parser.add_argument("--una", action="store_true")
+    parser.add_argument("--tarea")
+    parser.add_argument("--repo", default=os.getcwd())
+    args = parser.parse_args(argv)
+    if args.tarea and not re.fullmatch(r"\d+\.\d+", args.tarea):
+        print("autonomo: la tarea va como 1.0, 2.3…", file=sys.stderr)
+        return 2
+    try:
+        rutas = Rutas(os.environ.get("PHARMASIGNAL_PRIVADO", ""))
+        if args.estado:
+            return estado(rutas)
+        with open(rutas.candado, "a") as candado:
+            try:
+                fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("autonomo: ya hay otro autonomo.sh en marcha", file=sys.stderr)
+                return 75
+            if args.instalar:
+                return instalar(rutas, args.repo)
+            return bucle(rutas, una=args.una, tarea=args.tarea)
+    except Fallo as error:
+        print(f"autonomo: {error}", file=sys.stderr)
+        return error.codigo
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

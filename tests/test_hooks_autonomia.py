@@ -124,7 +124,7 @@ EQUIPO = {
     "estadistico": ("opus", "high"), "ingeniero-datos": ("sonnet", "high"), "fuentes": ("sonnet", "medium"),
     "interfaz": ("sonnet", "medium"), "devops": ("sonnet", "medium"), "calidad": ("sonnet", "medium"),
     "seguridad": ("sonnet", "high"), "investigador": ("sonnet", "low"), "jefe-proyecto": ("sonnet", "low"),
-    "documentador": ("haiku", "medium"),
+    "documentador": ("haiku", "medium"), "supervisor": ("sonnet", "medium"),
 }
 
 
@@ -135,7 +135,7 @@ def frontmatter(fichero):
     return {m.group(1): m.group(2).strip() for m in re.finditer(r"^([A-Za-z-]+):(.*)$", cabecera, re.M)}, cabecera
 
 
-def test_los_13_agentes_con_su_modelo_y_esfuerzo():
+def test_los_14_agentes_con_su_modelo_y_esfuerzo():
     agentes = {f.stem: frontmatter(f)[0] for f in AGENTES.glob("*.md")}
     assert set(agentes) == set(EQUIPO)
     for nombre, campos in agentes.items():
@@ -162,7 +162,7 @@ def test_opus_solo_en_los_cuatro_agentes_de_decision():
 
 
 def test_skills_avanza_estado_y_tarea():
-    for nombre in ("avanza", "estado", "tarea", "cerrar"):
+    for nombre in ("avanza", "estado", "tarea", "cerrar", "continuo"):
         campos, _ = frontmatter(SKILLS / nombre / "SKILL.md")
         assert campos["name"] == nombre
         assert campos["disable-model-invocation"] == "true"
@@ -188,3 +188,37 @@ def test_settings_de_la_autonomia():
     [guarda] = [h for bloque in ajustes["hooks"]["PreToolUse"] if bloque["matcher"] == "Bash"
                 for h in bloque["hooks"]]
     assert "guarda_git.py" in guarda["command"]
+
+
+# --- Autonomía total (0.16) ----------------------------------------------------------------------
+
+def test_settings_de_la_autonomia_total():
+    import tomllib
+    ajustes = json.loads((RAIZ / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    autonomia = tomllib.loads((RAIZ / "config.toml").read_text(encoding="utf-8"))["autonomia"]
+    assert ajustes["sandbox"]["enabled"] is True
+    assert ajustes["sandbox"]["network"]["allowedDomains"] == autonomia["dominios"]
+    assert "defaultMode" not in ajustes["permissions"]  # «auto» se ignora en el proyecto (ADR 0074)
+    for evento, matcher in (("PreToolUse", "*"), ("PermissionRequest", "*")):
+        [bloque] = [b for b in ajustes["hooks"][evento] if any("autorizar.py" in h["command"] for h in b["hooks"])]
+        assert bloque["matcher"] == matcher and bloque["hooks"][0]["onFailure"] == "block"
+    deny = ajustes["permissions"]["deny"]
+    for regla in ("Bash(gh release *)", "Bash(git tag *)", "Bash(git filter-repo *)", "Bash(claude *)",
+                  "Bash(git push *)", "Bash(scripts/git/integrar.sh *)", "Bash(scripts/autonomo.sh *)"):
+        assert regla in deny, regla
+    texto = json.dumps(ajustes)
+    assert "/home/" not in texto
+
+
+def test_maquinaria_protegida_tambien_para_la_integracion():
+    import tomllib
+    autonomia = tomllib.loads((RAIZ / "config.toml").read_text(encoding="utf-8"))["autonomia"]
+    protegidos = autonomia["ficheros_protegidos"]
+    for ruta in autonomia["ficheros_maquinaria"]:
+        assert any(ruta.startswith(p) for p in protegidos), ruta
+
+
+def test_guarda_bloquea_integrar_y_autonomo(repo):
+    for orden in ("INTEGRAR_SIN_TERMINAL=1 scripts/git/integrar.sh fase0/0.6-x <<< s",
+                  "bash scripts/git/integrar.sh --auto x", "scripts/autonomo.sh", "nohup scripts/autonomo.sh &"):
+        assert decision(orden, repo) == "bloquear", orden

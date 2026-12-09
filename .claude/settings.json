@@ -55,12 +55,6 @@
       "Edit(~/pharmasignal_privado/horas.csv)",
       "Write(~/pharmasignal_privado/horas.csv)",
       "Write(~/pharmasignal_privado/horas_sesiones.csv)",
-      "Read(~/pharmasignal_privado/sala/clave)",
-      "Edit(~/pharmasignal_privado/sala/clave)",
-      "Write(~/pharmasignal_privado/sala/clave)",
-      "Read(~/pharmasignal_privado/sala/terminos.sha256)",
-      "Edit(~/pharmasignal_privado/sala/terminos.sha256)",
-      "Write(~/pharmasignal_privado/sala/terminos.sha256)",
       "Read(~/.ssh/**)",
       "Read(~/.config/gh/**)",
       "Read(~/.git-credentials)",
@@ -75,27 +69,44 @@
       "Bash(git push)",
       "Bash(git merge *)",
       "Bash(gh release *)",
-      "Bash(git tag *)"
+      "Bash(git tag *)",
+      "Bash(git filter-repo *)",
+      "Bash(git filter-branch *)",
+      "Bash(claude *)",
+      "Bash(scripts/autonomo.sh *)",
+      "Bash(scripts/git/integrar.sh *)",
+      "Edit(~/.local/lib/pharmasignal/**)",
+      "Write(~/.local/lib/pharmasignal/**)",
+      "Edit(./.venv/**)",
+      "Write(./.venv/**)",
+      "Read(~/pharmasignal_privado/autonomo/token)",
+      "Edit(~/pharmasignal_privado/autonomo/**)",
+      "Write(~/pharmasignal_privado/autonomo/**)",
+      "Read(/proc/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.local/lib/pharmasignal/gitconfig)",
+      "Read(~/pharmasignal_privado/autonomo/**)"
     ]
   },
   "hooks": {
     "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/autorizar.py\"",
+            "onFailure": "block"
+          }
+        ]
+      },
       {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
           }
         ]
       }
@@ -106,15 +117,6 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/contexto_sesion.sh\""
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
           }
         ]
       }
@@ -131,15 +133,6 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guardar_cierre.py\""
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
       }
     ],
     "SessionEnd": [
@@ -151,106 +144,74 @@
             "timeout": 10
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
       }
     ],
-    "PostToolUse": [
+    "PermissionRequest": [
       {
         "matcher": "*",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "PreCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
-          }
-        ]
-      }
-    ],
-    "PostCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/sala_evento.py\"",
-            "async": true
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/autorizar.py\"",
+            "onFailure": "block"
           }
         ]
       }
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowedDomains": [
+        "www.fda.gov",
+        "fis.fda.gov",
+        "api.fda.gov",
+        "download.open.fda.gov",
+        "open.fda.gov",
+        "rxnav.nlm.nih.gov",
+        "www.nlm.nih.gov",
+        "download.nlm.nih.gov",
+        "cima.aemps.es",
+        "www.aemps.gob.es",
+        "www.ema.europa.eu",
+        "data.cms.gov",
+        "www.cms.gov",
+        "www.ahrq.gov",
+        "stats.oecd.org",
+        "www.oecd.org",
+        "sdmx.oecd.org",
+        "www.ebi.ac.uk",
+        "europepmc.org",
+        "pypi.org",
+        "files.pythonhosted.org",
+        "repo1.maven.org"
+      ],
+      "allowLocalBinding": true
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.cache/pharmasignal",
+        "~/pharmasignal/data",
+        "~/pharmasignal/outputs"
+      ],
+      "denyWrite": [
+        "./data/raw",
+        "./.venv",
+        "~/pharmasignal/data/raw",
+        "~/pharmasignal/.venv"
+      ],
+      "denyRead": [
+        "~/.ssh",
+        "~/.config/gh",
+        "~/.git-credentials",
+        "~/.netrc",
+        "~/.gnupg",
+        "~/pharmasignal_privado/terminos_prohibidos.txt",
+        "~/pharmasignal_privado/horas.csv",
+        "~/pharmasignal_privado/horas_sesiones.csv",
+        "~/pharmasignal_privado/autonomo"
+      ]
+    },
+    "allowUnsandboxedCommands": false
   }
 }
