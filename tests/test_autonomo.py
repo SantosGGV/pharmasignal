@@ -123,6 +123,9 @@ def test_instalacion(entorno):
     assert any(".ssh" in r for r in sandbox["filesystem"]["denyRead"])
     assert "github.com" not in sandbox["network"]["allowedDomains"]
     assert "Bash(gh *)" in ajustes["permissions"]["deny"]
+    assert "Read(/proc/**)" in ajustes["permissions"]["deny"]
+    assert any(r.startswith("Read(") and r.endswith("/autonomo/**)") for r in ajustes["permissions"]["deny"])
+    assert any(r.endswith("/CLAUDE.md") for r in sandbox["filesystem"]["denyWrite"])
     assert (e["repo"].parent / "pharmasignal-autonomo" / ".git").exists()
     assert oct((e["privado"] / "autonomo" / "instalacion.sha256").stat().st_mode & 0o777) == "0o600"
 

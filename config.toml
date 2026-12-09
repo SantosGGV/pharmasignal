@@ -109,12 +109,13 @@ ficheros_protegidos = [
   ".claude/", "CLAUDE.md", "scripts/", "src/lanzador.py", "docker/",
   ".github/", "requirements", ".pre-commit-config.yaml", ".gitleaks", ".gitignore",
   ".gitattributes", ".dockerignore", ".bandit", "pyproject.toml", "setup.cfg",
-  "tests/test_repo_limpio.py", "tests/test_autorizar.py",
+  "tests/test_repo_limpio.py", "tests/test_autorizar.py", "docs/img/",
 ]
 # Los de esta lista, además, no se editan en modo autónomo: los ejecutan los
 # hooks, autonomo.sh o el integrador fuera del sandbox.
 ficheros_maquinaria = [
-  ".claude/", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py", ".pre-commit-config.yaml",
+  ".claude/", "CLAUDE.md", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py",
+  ".pre-commit-config.yaml",
 ]
 # Dominios exactos (sin subdominios) a los que el sandbox y el hook dejan salir:
 # las fuentes de CLAUDE.md y los índices de paquetes y de jars de Spark. GitHub

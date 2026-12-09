@@ -219,12 +219,15 @@ class ApiFalsa:
 
     def __init__(self):
         self.cuerpo = SIN_RUNS
+        self.estados = []  # códigos HTTP que se sirven primero (403, 429...); luego 200
+        self.siempre = None  # si se fija, todas las respuestas llevan este código
         api = self
 
         class Manejador(BaseHTTPRequestHandler):
             def do_GET(self):
                 datos = json.dumps(api.cuerpo).encode()
-                self.send_response(200)
+                estado = api.siempre or (api.estados.pop(0) if api.estados else 200)
+                self.send_response(estado)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(datos)))
                 self.end_headers()
@@ -263,8 +266,8 @@ class Auto:
         self.tmp = tmp_path
         self.api = api
         base = {"GIT_CONFIG_GLOBAL": os.devnull, "PATH": "/usr/bin:/bin",
-                "GIT_AUTHOR_NAME": "prueba", "GIT_AUTHOR_EMAIL": "prueba@example.invalid",
-                "GIT_COMMITTER_NAME": "prueba", "GIT_COMMITTER_EMAIL": "prueba@example.invalid"}
+                "GIT_AUTHOR_NAME": "autonomo", "GIT_AUTHOR_EMAIL": "autonomo@example.invalid",
+                "GIT_COMMITTER_NAME": "autonomo", "GIT_COMMITTER_EMAIL": "autonomo@example.invalid"}
         self.base = base
         self.origen = tmp_path / "origen.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origen)], check=True, env=base)
@@ -309,10 +312,10 @@ class Auto:
             destino.parent.mkdir(parents=True, exist_ok=True)
             destino.write_text(contenido, encoding="utf-8")
 
-    def trabajo(self, ficheros, mensaje="[0.99] Paso"):
+    def trabajo(self, ficheros, mensaje="[0.99] Paso", entorno=None):
         self.escribir(self.desde, ficheros)
         git(self.desde, self.base, "add", "-A")
-        git(self.desde, self.base, "commit", "-q", "-m", mensaje)
+        git(self.desde, entorno or self.base, "commit", "-q", "-m", mensaje)
 
     def lanzar(self, *argumentos, script=None, **extra):
         entorno = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "TMPDIR": str(self.tmp),
@@ -416,6 +419,60 @@ def test_auto_termino_prohibido(auto):
     resultado, salida = auto.lanzar()
     assert resultado.returncode == 3 and "términos" in salida["motivo"]
     assert "TERMINOINVENTADO" not in resultado.stdout + resultado.stderr
+
+
+def test_auto_termino_solo_en_commit_intermedio(auto):
+    auto.trabajo({"notas.txt": "aquí va TERMINOINVENTADO\n"})
+    auto.trabajo({"notas.txt": "limpio\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "historial" in salida["motivo"], resultado.stdout + resultado.stderr
+    assert "TERMINOINVENTADO" not in resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_termino_en_mensaje_de_commit(auto):
+    auto.trabajo({"otro.txt": "limpio\n"}, mensaje="[0.99] menciona TERMINOINVENTADO")
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "historial" in salida["motivo"]
+    assert "TERMINOINVENTADO" not in resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_ruta_personal_en_commit_intermedio(auto):
+    auto.trabajo({"notas.txt": RUTA_PERSONAL + "\n"})
+    auto.trabajo({"notas.txt": "limpio\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "historial" in salida["motivo"]
+    assert "alguien" not in resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_autor_con_otro_correo(auto):
+    otro = dict(auto.base, GIT_AUTHOR_EMAIL="otra@example.invalid")
+    auto.trabajo({"otro.txt": "x\n"}, entorno=otro)
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "otro correo" in salida["motivo"]
+    assert "otra@example" not in resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_api_403_no_cuenta_como_rojo(auto):
+    auto.api.cuerpo = ROJO
+    auto.api.siempre = 403
+    (auto.inst / "config.toml").write_text(CONFIG_BASE.replace("ci_espera_min = 0.5", "ci_espera_min = 0.03"),
+                                           encoding="utf-8")
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 4, resultado.stdout + resultado.stderr
+    assert salida["motivo"].startswith("CI sin dato (límite de la API)") and "CI rojo" not in salida["motivo"]
+    assert "403" in salida["aviso"]
+
+
+def test_auto_api_403_y_luego_verde_integra(auto):
+    auto.api.cuerpo = VERDE
+    auto.api.estados = [403, 429]
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 0 and salida["resultado"] == "integrada", resultado.stdout + resultado.stderr
+    assert "límite" in salida["aviso"]
 
 
 def test_auto_release_ausente(auto):

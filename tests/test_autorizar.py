@@ -82,6 +82,9 @@ def bash(repo, privado, orden, **kw):
 
 
 @pytest.mark.parametrize("orden", [
+    "ls data/oro > /tmp/lista.txt",
+    "cp data/oro/x.json /tmp/copia.json",
+    "python -c \"spark.sql('VACUUM t RETAIN 168 HOURS')\"",
     "pytest tests/ -q",
     "ls -la data/oro",
     "python src/lanzador.py --lista",
@@ -108,6 +111,19 @@ def test_aprueba_lo_que_no_es_puerta(repo, privado, orden):
     ("rm -rf data/raw/faers_ascii_2020q1", "P2"),
     ("rm -r data/oro/senales_prr_ror", "P2"),
     ("find data/plata -name '*.parquet' -delete", "P2"),
+    ("cp x.txt data/raw/faers_ascii_2020q1/ASCII/DEMO20Q1.txt", "P2"),
+    ("echo hola > data/oro/senales_prr_ror/x.parquet", "P2"),
+    ("echo hola >> data/raw/integridad_faers.sha256", "P2"),
+    ("tee data/plata/demo_curado/_delta_log/0.json < x", "P2"),
+    ("dd if=/dev/zero of=data/raw/x bs=1 count=1", "P2"),
+    ("sed -i s/a/b/ data/raw/faers_ascii_2020q1/ASCII/DEMO20Q1.txt", "P2"),
+    ("ln -s /tmp/x data/bronce/demo", "P2"),
+    ("python - <<'EOF'\nimport shutil; shutil.rmtree('data/raw/x')\nEOF", "P2"),
+    ("git merge main", "git"),
+    ("git clean -fdx", "git"),
+    ("git branch -D fase0/0.1-x", "git"),
+    ("SKIP=gitleaks git commit -m x", "git"),
+    ("git -C . push origin main", "git"),
     ("python -c \"import shutil; shutil.rmtree('data/bronce/demo')\"", "P2"),
     ("python -c \"spark.sql('VACUUM t RETAIN 24 HOURS')\"", "P2"),
     ("python -c \"DeltaTable('x').vacuum(retention_hours=0, enforce_retention_duration=False)\"", "P2"),
@@ -163,7 +179,7 @@ def test_rutas(repo, privado):
 
 def test_maquinaria_solo_en_modo_autonomo(repo, privado):
     hook = {"file_path": str(repo / ".claude" / "hooks" / "autorizar.py")}
-    assert decision(repo, privado, "Edit", hook) == "allow"
+    assert decision(repo, privado, "Edit", hook) == "nada"  # interactivo: lo decide Santos
     assert decision(repo, privado, "Edit", hook, autonomo=True) == "deny"
     assert decision(repo, privado, "Write", {"file_path": str(repo / "scripts" / "git" / "integrar.sh")},
                     autonomo=True) == "deny"
@@ -304,3 +320,44 @@ def test_autorizar_no_depende_de_la_sala(tmp_path):
     assert r.stdout.strip() == "[]", r.stdout
     texto = (HOOK.parent / "autorizar.py").read_text(encoding="utf-8")
     assert "sala_evento" not in texto and "herramientas/sala" not in texto and "import cola" not in texto
+
+
+# --- Segunda vuelta de seguridad (0.16) ----------------------------------------------------------
+
+@pytest.mark.parametrize("ruta", ["/proc/self/environ", "~/.claude/.credentials.json", "~/.gnupg/pubring.kbx",
+                                  "~/.ssh/id_ed25519", "~/.local/lib/pharmasignal/gitconfig", "~/.netrc"])
+@pytest.mark.parametrize("autonomo", [False, True])
+def test_credenciales_no_se_leen(repo, privado, ruta, autonomo):
+    home = casa(privado, True)
+    real = ruta.replace("~", str(home))
+    assert decision(repo, privado, "Read", {"file_path": real}, autonomo=autonomo) == "deny"
+    assert decision(repo, privado, "Grep", {"pattern": "x", "path": real}, autonomo=autonomo) == "deny"
+
+
+def test_autonomo_no_lee_la_casa_fuera_del_repo(repo, privado):
+    home = casa(privado, True)
+    assert decision(repo, privado, "Read", {"file_path": str(home / ".bashrc")}, autonomo=True) == "deny"
+    assert decision(repo, privado, "Read", {"file_path": str(repo / "config.toml")}, autonomo=True) == "allow"
+    assert decision(repo, privado, "Read", {"file_path": str(privado / "autonomo" / "estado.json")}) == "deny"
+
+
+@pytest.mark.parametrize("orden", ["bash -c 'gh release create v1'", "env gh pr create", "gh api -X POST x"])
+def test_gh_envuelto(repo, privado, orden):
+    assert bash(repo, privado, orden) == "deny"
+
+
+def test_salir_del_sandbox_no_se_aprueba(repo, privado):
+    assert decision(repo, privado, "Bash", {"command": "ls", "dangerouslyDisableSandbox": True}) == "deny"
+
+
+@pytest.mark.parametrize("ruta", [".claude/settings.json", "CLAUDE.md", ".git/hooks/pre-commit", ".git/config",
+                                  ".pre-commit-config.yaml", "scripts/git/integrar.sh"])
+def test_interactivo_las_reglas_las_decide_santos(repo, privado, ruta):
+    assert decision(repo, privado, "Edit", {"file_path": str(repo / ruta)}) == "nada"
+    assert decision(repo, privado, "Edit", {"file_path": str(repo / ruta)}, autonomo=True) == "deny"
+
+
+def test_interactivo_fuera_del_repo_lo_decide_santos(repo, privado):
+    assert decision(repo, privado, "Write", {"file_path": "/etc/hosts"}) == "nada"
+    assert decision(repo, privado, "Write", {"file_path": str(privado / "estado.md")}) == "allow"
+    assert decision(repo, privado, "Write", {"file_path": str(repo / "src" / "x.py")}) == "allow"

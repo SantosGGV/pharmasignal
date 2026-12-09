@@ -18,15 +18,15 @@ falla() { echo "integrar.sh: $*" >&2; exit 1; }
 # Modo --auto
 # ---------------------------------------------------------------------------------------------
 modo_auto() {
-  local rama="${1:-}" desde="" id="" sha="" tmp="" url="" api="" sondeo=30
+  local aviso="" rama="${1:-}" desde="" id="" sha="" tmp="" url="" api="" sondeo=60
   shift || true
   if [ "${1:-}" = "--desde" ]; then desde="${2:-}"; fi
 
   # Cierre único: imprime la línea JSON final y sale con el código dado.
   sale() {
     local codigo="$1" resultado="$2" motivo="$3"
-    RAMA_J="$rama" ID_J="$id" RES_J="$resultado" COD_J="$codigo" SHA_J="$sha" MOT_J="$motivo" \
-      /usr/bin/python3 -I -c 'import json,os;e=os.environ;print(json.dumps({"rama":e["RAMA_J"],"id":e["ID_J"],"resultado":e["RES_J"],"codigo":int(e["COD_J"]),"sha":e["SHA_J"],"motivo":e["MOT_J"]},ensure_ascii=False))'
+    AVISO_J="$aviso" RAMA_J="$rama" ID_J="$id" RES_J="$resultado" COD_J="$codigo" SHA_J="$sha" MOT_J="$motivo" \
+      /usr/bin/python3 -I -c 'import json,os;e=os.environ;print(json.dumps({"rama":e["RAMA_J"],"id":e["ID_J"],"resultado":e["RES_J"],"codigo":int(e["COD_J"]),"sha":e["SHA_J"],"motivo":e["MOT_J"],"aviso":e["AVISO_J"]},ensure_ascii=False))'
     exit "$codigo"
   }
 
@@ -147,6 +147,26 @@ if motivo:
     sale 3 puerta "rutas personales en líneas añadidas"
   fi
 
+  # d2) historial completo que viaja con la fusión --no-ff: cada commit de origin/main..tarea
+  # (mensaje, autor, committer y líneas añadidas de su diff), sin enseñar nunca lo encontrado
+  local correo c meta
+  correo="$(git config -f "$inst/gitconfig" user.email 2>/dev/null || true)"
+  [ -n "$correo" ] || sale 3 puerta "la copia instalada no declara user.email"
+  while IFS= read -r c; do
+    meta="$(git log -1 --no-color --format='%an%n%ae%n%cn%n%ce%n%B' "$c")"
+    if [ "$(git log -1 --format=%ae "$c")" != "$correo" ] || [ "$(git log -1 --format=%ce "$c")" != "$correo" ]; then
+      sale 3 puerta "el commit ${c:0:9} tiene un autor o committer con otro correo (datos personales de otros)"
+    fi
+    git show -m --no-color --no-ext-diff --no-renames -U0 --format= "$c" > "$tmp/diff_commit"
+    grep -E '^\+' "$tmp/diff_commit" > "$tmp/anadidas_commit" || true
+    { printf '%s\n' "$meta"; cat "$tmp/anadidas_commit"; } > "$tmp/texto_commit"
+    "$inst/scripts/git/terminos_prohibidos.sh" --stdin < "$tmp/texto_commit" >/dev/null 2>&1 \
+      || sale 3 puerta "términos prohibidos o lista no disponible en el commit ${c:0:9} del historial"
+    if grep -Eiq '/home/[A-Za-z0-9_.-]+|pharmasignal_privado' "$tmp/texto_commit"; then
+      sale 3 puerta "rutas personales en el commit ${c:0:9} del historial"
+    fi
+  done < <(git rev-list --reverse "origin/main..$tarea")
+
   # e) release de datos que debe existir ya en origin
   local etiqueta
   etiqueta="$(git show :docker/Dockerfile 2>/dev/null | sed -nE 's#^ARG URL_DATOS=.*/releases/download/([^/]+)/.*#\1#p' | head -n 1 || true)"
@@ -165,14 +185,17 @@ if motivo:
   limite="$(/usr/bin/python3 -I -c 'import sys,tomllib;d=tomllib.load(open(sys.argv[1],"rb"))["autonomia"];print(max(1,round(float(d["ci_espera_min"])*60)))' "$inst/config.toml")" || limite=1800
   local noproxy=()
   [ "$local_origen" = 0 ] || noproxy=(--noproxy '*')
-  local estado="pendiente" respuesta resto
+  local estado="pendiente" resto codigo_http ultimo_limite=0
   SECONDS=0
   while :; do
-    if respuesta="$(/usr/bin/curl -fsS --max-time 20 "${noproxy[@]}" "$api/actions/runs?head_sha=$sha" 2>/dev/null)"; then
-      estado="$(printf '%s' "$respuesta" | /usr/bin/python3 -I -c '
+    codigo_http="$(/usr/bin/curl -sS --max-time 20 "${noproxy[@]}" -o "$tmp/respuesta" -w '%{http_code}' "$api/actions/runs?head_sha=$sha" 2>/dev/null || true)"
+    case "$codigo_http" in
+      200)
+        ultimo_limite=0
+        estado="$(/usr/bin/python3 -I -c '
 import json, sys
 try:
-    runs = json.load(sys.stdin).get("workflow_runs", [])
+    runs = json.load(open(sys.argv[1])).get("workflow_runs", [])
 except Exception:
     runs = []
 if not runs:
@@ -183,8 +206,13 @@ elif all(r.get("status") == "completed" and r.get("conclusion") == "success" for
     print("verde")
 else:
     print("pendiente")
-' 2>/dev/null || echo pendiente)"
-    fi
+' "$tmp/respuesta" 2>/dev/null || echo pendiente)" ;;
+      403|429)
+        # Límite de la API sin autenticar: sin dato, nunca rojo
+        ultimo_limite=1
+        aviso="la API de GitHub respondió $codigo_http (límite de peticiones) en algún sondeo" ;;
+      *) ultimo_limite=0 ;;
+    esac
     [ "$estado" = "pendiente" ] || break
     [ "$SECONDS" -lt "$limite" ] || break
     resto=$((limite - SECONDS))
@@ -195,6 +223,7 @@ else:
   # CI rojo o sin respuesta a tiempo: revertir la fusión en main y dejar la rama -rN con el trabajo
   local motivo_rev="CI rojo"
   [ "$estado" = "rojo" ] || motivo_rev="el CI no respondió a tiempo"
+  if [ "$estado" = "pendiente" ] && [ "$ultimo_limite" = 1 ]; then motivo_rev="CI sin dato (límite de la API)"; fi
   git revert -m 1 --no-edit "$sha" >/dev/null 2>&1 || sale 5 fallo_revert "$motivo_rev; el revert ha fallado"
   local rev
   rev="$(git rev-parse HEAD)"

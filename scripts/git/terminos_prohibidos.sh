@@ -12,6 +12,17 @@ fi
 patrones="$(grep -vE '^[[:space:]]*(#|$)' "$lista")"
 [ -n "$patrones" ] || exit 0
 
+# Con --stdin revisa el texto de la entrada estándar (mensajes, autores, diffs de un rango): enseña
+# solo «línea N» de cada coincidencia, nunca el término ni el contenido.
+if [ "${1:-}" = "--stdin" ]; then
+  lineas="$(grep -inF -f <(printf '%s\n' "$patrones") | cut -d: -f1 | sort -un)"
+  if [ -n "$lineas" ]; then
+    printf 'línea %s\n' $lineas >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 # Convierte un diff -U0 en líneas «fichero:línea:texto» con lo añadido.
 anadidas() {
   awk '

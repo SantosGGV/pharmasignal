@@ -37,12 +37,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guarda_git  # noqa: E402
 import saneado  # noqa: E402
 
+# Los números de este hook (200 caracteres del registro, 168 h de VACUUM) no son umbrales de
+# método sino reglas de CLAUDE.md, y el hook corre aislado (python3 -I) sin src/config.py: van fijos.
 RESUMEN_MAX = 200
 INSTALADA = os.path.expanduser("~/.local/lib/pharmasignal")
 # Ficheros privados que el equipo puede escribir y leer en modo autónomo.
@@ -58,7 +61,7 @@ VETADOS = {"sudo", "su", "doas", "docker", "docker-compose", "podman", "systemct
            "chown", "setfacl"}
 LOG = "autorizaciones.log"
 # Si origin/main no trae [autonomia], esta es la maquinaria mínima (prefijos).
-MAQUINARIA_MINIMA = [".claude/", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py",
+MAQUINARIA_MINIMA = [".claude/", "CLAUDE.md", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py",
                      ".pre-commit-config.yaml"]
 PRIVADOS = re.compile(r"terminos_prohibidos\.txt|horas\.csv|horas_sesiones\.csv|autonomo/token\b")
 EDICION = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -89,6 +92,19 @@ LOCALES = {"localhost", "127.0.0.1", "::1"}
 
 class Denegar(Exception):
     pass
+
+
+class Pasar(Exception):
+    """No se resuelve aquí: en interactivo pregunta Claude Code a Santos; en autonomo.sh se deniega solo."""
+
+
+# Credenciales y secretos que no se leen con ninguna herramienta, en ningún modo (revisión de
+# seguridad de la 0.16, segunda vuelta, punto 1): Read, Grep y Glob van fuera del sandbox.
+CREDENCIALES = [".claude/.credentials.json", ".ssh", ".gnupg", ".config/gh", ".git-credentials", ".netrc",
+                ".local/lib/pharmasignal/gitconfig", ".docker/config.json", ".aws", ".kube"]
+# En interactivo, editar esto no lo aprueba el hook: lo pregunta Claude Code a Santos (puntos 3 y 4).
+REGLAS = [".claude/", "CLAUDE.md", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py",
+          ".pre-commit-config.yaml", ".git/", ".github/"]
 
 
 def privada():
@@ -153,17 +169,23 @@ def evaluar_bash(orden, cwd, autonomo, conf):
         raise Denegar("Claude no lanza otro claude, autonomo.sh ni integrar.sh (0.16, ADR 0075)")
     if usa_programa(orden, VETADOS):
         raise Denegar("sudo, docker, systemd, cron, ssh, tailscale y similares salen de la jaula: los lanza Santos")
-    if autonomo and re.search(r"(?:^|[\s;&|(/])gh(?:\s|$)", orden):
-        raise Denegar("P1: en modo autónomo no hay gh; el CI lo vigila integrar.sh --auto")
-    if re.search(r"(?:^|[\s;&|(])gh\s", orden):
+    if usa_programa(orden, {"gh"}):
+        if autonomo:
+            raise Denegar("P1: en modo autónomo no hay gh; el CI lo vigila integrar.sh --auto")
         for simple in guarda_git.ordenes_simples(orden):
             argumentos, _ = guarda_git.desenvolver(simple)
-            if argumentos and os.path.basename(argumentos[0]) == "gh":
+            if not argumentos:
+                continue
+            if os.path.basename(argumentos[0]) == "gh":
                 resto = [a for a in argumentos[1:] if not a.startswith("-")]
                 if tuple(resto[:2]) not in GH_LECTURA:
                     raise Denegar("P1: gh que publica o cambia GitHub (releases, PR, repos); solo lectura del CI")
+            elif os.path.basename(argumentos[0]) in ENVOLTORIOS:
+                raise Denegar("P1: gh dentro de otra orden (bash -c, env…) no se puede revisar")
     if TABLAS.search(orden) and BORRADO.search(orden):
         raise Denegar("P2: borrar o mover data/raw o tablas Delta; las tablas solo se regeneran con su script")
+    if any(TABLAS.search(destino) for destino in destinos_de_escritura(orden)):
+        raise Denegar("P2 y regla 6: escribir en data/raw o en tablas Delta a mano; solo las escriben sus scripts")
     if VACUUM.search(orden):
         horas = [float(x) for x in RETAIN.findall(orden) + RETENCION.findall(orden)]
         if SIN_CONTROL.search(orden) or any(h < 168 for h in horas):
@@ -198,6 +220,39 @@ def evaluar_bash(orden, cwd, autonomo, conf):
 LANZADORES = {"claude", "autonomo.sh", "integrar.sh", "autonomo.py"}
 ENVOLTORIOS = {"bash", "sh", "zsh", "dash", "env", "nohup", "timeout", "setsid", "exec", "command", "nice",
                "stdbuf", "xargs", "eval", "python", "python3", "npx", "time"}
+
+
+ESCRITORES_DESTINO_FINAL = {"cp", "install", "ln", "rsync", "mv"}  # el último argumento es el destino
+
+
+def destinos_de_escritura(orden):
+    """Rutas en las que una orden escribe: redirecciones (>, >>, &>), tee, dd of=, sed -i, truncate,
+    touch y el destino de cp, install, ln y rsync. Si la orden no se puede analizar, el texto entero."""
+    try:
+        simples = guarda_git.ordenes_simples(orden)
+    except ValueError:
+        return [orden]
+    destinos = []
+    for simple in simples:
+        for i, token in enumerate(simple):
+            if token in (">", ">>", ">|", "&>", "&>>", "1>", "2>") and i + 1 < len(simple):
+                destinos.append(simple[i + 1])
+            elif re.match(r"^\d?>>?\S", token):
+                destinos.append(re.sub(r"^\d?>>?", "", token))
+        argumentos, _ = guarda_git.desenvolver(simple)
+        if not argumentos:
+            continue
+        programa, resto = os.path.basename(argumentos[0]), [a for a in argumentos[1:] if a not in (">", ">>")]
+        ficheros = [a for a in resto if not a.startswith("-")]
+        if programa in ("tee", "truncate", "touch"):
+            destinos += ficheros
+        elif programa == "dd":
+            destinos += [a[3:] for a in resto if a.startswith("of=")]
+        elif programa == "sed" and any(a.startswith(("-i", "--in-place")) for a in resto):
+            destinos += ficheros
+        elif programa in ESCRITORES_DESTINO_FINAL and ficheros:
+            destinos.append(ficheros[-1])
+    return destinos
 
 
 def usa_programa(orden, nombres):
@@ -270,12 +325,26 @@ def evaluar_ruta(herramienta, ruta, cwd, autonomo, conf):
     privado_real = os.path.realpath(privado) if privado else None
     en_privado = bool(privado_real) and real.startswith(privado_real + "/")
     nombre_privado = os.path.relpath(real, privado_real) if en_privado else ""
+    casa = os.path.realpath(os.path.expanduser("~"))
+    if real == "/proc" or real.startswith("/proc/"):
+        raise Denegar("P6: /proc guarda el entorno de los procesos (tokens); no se lee desde Claude")
+    for credencial in CREDENCIALES:
+        destino = os.path.join(casa, credencial)
+        if real == destino or real.startswith(destino + "/"):
+            raise Denegar(f"P6: ~/{credencial} guarda credenciales; no se abre desde Claude")
+    if en_privado and nombre_privado.startswith("autonomo/") and herramienta not in EDICION:
+        raise Denegar("P6: autonomo/ (token, logs y huellas) solo lo lee autonomo.sh")
     if herramienta not in EDICION:
         if autonomo and en_privado and nombre_privado not in PRIVADOS_LEGIBLES \
                 and not nombre_privado.startswith(("sesiones/", "cierres/")):
             raise Denegar("En modo autónomo, de la carpeta privada solo se leen la hoja, el estado y los rastros")
+        if autonomo and not en_privado and (real == casa or real.startswith(casa + "/")):
+            permitidas = [raiz_repo(cwd), os.environ.get("PHARMASIGNAL_BASE", ""),
+                          os.path.join(casa, ".cache", "pharmasignal")]
+            if not any(p and (real == os.path.realpath(p) or real.startswith(os.path.realpath(p) + "/"))
+                       for p in permitidas):
+                raise Denegar("En modo autónomo, de la carpeta personal solo se lee el repositorio y los datos")
         return
-    casa = os.path.realpath(os.path.expanduser("~"))
     for vetado in CASA_VETADA:
         destino = os.path.join(casa, vetado)
         if real == destino or real.startswith(destino + "/"):
@@ -299,8 +368,18 @@ def evaluar_ruta(herramienta, ruta, cwd, autonomo, conf):
             raise Denegar("En modo autónomo solo se escribe dentro del repositorio de la sesión")
         rel = os.path.relpath(real, repo_sesion)
         if rel.startswith(".git/") or en_lista(rel, conf.get("ficheros_maquinaria") or MAQUINARIA_MINIMA) \
-                or rel.startswith(".claude/"):
-            raise Denegar(f"P4: en modo autónomo no se edita la maquinaria ({rel}); la cambia Santos")
+                or en_lista(rel, REGLAS):
+            raise Denegar(f"P4: en modo autónomo no se edita la maquinaria ni las reglas ({rel}); las cambia Santos")
+        return
+    # Interactivo: lo de fuera del repositorio y las reglas los decide Santos, no el hook.
+    escribibles = en_privado and nombre_privado in PRIVADOS_ESCRIBIBLES
+    temporal = real.startswith(os.path.join(tempfile.gettempdir(), f"claude-{os.getuid()}") + "/")
+    memoria = real.startswith(os.path.join(casa, ".claude", "projects") + "/")
+    if not escribibles and not temporal and not memoria:
+        if rel.startswith("/"):
+            raise Pasar("Escribir fuera del repositorio: lo decide Santos")
+        if en_lista(rel, REGLAS):
+            raise Pasar(f"Cambiar las reglas o la maquinaria ({rel}): lo decide Santos")
 
 
 def evaluar(datos, conf_lazy):
@@ -316,6 +395,8 @@ def evaluar(datos, conf_lazy):
             orden = entrada.get("command")
             if not isinstance(orden, str):
                 return "denegar", "Bash sin orden legible"
+            if entrada.get("dangerouslyDisableSandbox"):
+                return "denegar", "Salir del sandbox no lo aprueba el hook (dangerouslyDisableSandbox)"
             try:
                 evaluar_bash(orden, cwd, autonomo, conf_lazy())
             except ValueError:
@@ -331,6 +412,10 @@ def evaluar(datos, conf_lazy):
             texto = " ".join(str(v) for v in entrada.values())
             if PRIVADOS.search(texto):
                 raise Denegar("P6: la lista privada, las horas y el token de autonomo.sh no se abren desde Claude")
+            ruta = entrada.get("path") or cwd
+            if not isinstance(ruta, str):
+                return "denegar", f"{herramienta} con ruta ilegible"
+            evaluar_ruta("Read", os.path.join(cwd, ruta), cwd, autonomo, conf_lazy())
             return "aprobar", ""
         if herramienta == "WebFetch":
             url = entrada.get("url")
@@ -354,6 +439,8 @@ def evaluar(datos, conf_lazy):
         return "aprobar", ""
     except Denegar as motivo:
         return "denegar", str(motivo)
+    except Pasar as motivo:
+        return "pasar", str(motivo)
 
 
 def anotar(evento, datos, decision, motivo):

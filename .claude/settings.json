@@ -81,7 +81,12 @@
       "Write(./.venv/**)",
       "Read(~/pharmasignal_privado/autonomo/token)",
       "Edit(~/pharmasignal_privado/autonomo/**)",
-      "Write(~/pharmasignal_privado/autonomo/**)"
+      "Write(~/pharmasignal_privado/autonomo/**)",
+      "Read(/proc/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.local/lib/pharmasignal/gitconfig)",
+      "Read(~/pharmasignal_privado/autonomo/**)"
     ]
   },
   "hooks": {
@@ -185,11 +190,15 @@
     },
     "filesystem": {
       "allowWrite": [
-        "~/.cache/pharmasignal"
+        "~/.cache/pharmasignal",
+        "~/pharmasignal/data",
+        "~/pharmasignal/outputs"
       ],
       "denyWrite": [
         "./data/raw",
-        "./.venv"
+        "./.venv",
+        "~/pharmasignal/data/raw",
+        "~/pharmasignal/.venv"
       ],
       "denyRead": [
         "~/.ssh",
@@ -202,6 +211,7 @@
         "~/pharmasignal_privado/horas_sesiones.csv",
         "~/pharmasignal_privado/autonomo"
       ]
-    }
+    },
+    "allowUnsandboxedCommands": false
   }
 }

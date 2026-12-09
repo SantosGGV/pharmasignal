@@ -158,7 +158,10 @@ def generar_ajustes(repo, clon, privado, autonomia):
     permisos.pop("defaultMode", None)
     deny = permisos.setdefault("deny", [])
     for regla in ("Bash(claude *)", "Bash(gh *)", f"Edit({privado}/autonomo/**)", f"Write({privado}/autonomo/**)",
-                  f"Edit({INSTALADA}/**)", f"Write({INSTALADA}/**)", "WebSearch"):
+                  f"Edit({INSTALADA}/**)", f"Write({INSTALADA}/**)", "WebSearch", "Read(/proc/**)",
+                  f"Read({CASA}/.claude/.credentials.json)", f"Read({CASA}/.gnupg/**)", f"Read({CASA}/.ssh/**)",
+                  f"Read({INSTALADA}/gitconfig)", f"Read({privado}/autonomo/**)", f"Edit({repo}/CLAUDE.md)",
+                  f"Edit({clon}/CLAUDE.md)", f"Write({clon}/CLAUDE.md)"):
         if regla not in deny:
             deny.append(regla)
     base = os.environ.get("PHARMASIGNAL_BASE") or str(repo)
@@ -172,7 +175,8 @@ def generar_ajustes(repo, clon, privado, autonomia):
         "filesystem": {
             "allowWrite": [str(clon), f"{base}/data", f"{base}/outputs", str(CASA / ".cache" / "pharmasignal")],
             "denyWrite": [f"{base}/data/raw", f"{repo}/.venv", f"{repo}/.claude", f"{repo}/scripts", f"{repo}/.git",
-                          f"{clon}/.git/hooks", f"{clon}/.git/config", f"{clon}/.claude", f"{clon}/scripts/git",
+                          f"{clon}/.git/hooks", f"{clon}/.git/config", f"{clon}/.claude", f"{clon}/CLAUDE.md",
+                          f"{clon}/scripts/git",
                           str(INSTALADA), str(privado)],
             "denyRead": [str(CASA / ".ssh"), str(CASA / ".config" / "gh"), str(CASA / ".git-credentials"),
                          str(CASA / ".netrc"), str(CASA / ".gnupg"), str(CASA / ".claude" / ".credentials.json"),
