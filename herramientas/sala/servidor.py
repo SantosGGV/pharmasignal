@@ -78,7 +78,8 @@ class Estado:
         self.clientes = 0
         self.intentos = collections.deque()
         self.cerrojo = threading.Lock()
-        self.ordenes = ordenes.Ordenes(self.sala.carpeta, lambda: ordenes.informe_estado(self.foto_actual()))
+        self.ordenes = ordenes.Ordenes(self.sala.carpeta, lambda: ordenes.informe_estado(self.foto_actual()),
+                                       clave=clave, foto=self.foto_actual, saneador=self.sala.saneador)
         self._ultima_retencion = 0.0
         self.vigilar_memoria = False  # solo en el proceso de la sala (main), no en las pruebas
         self.parar = threading.Event()

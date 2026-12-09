@@ -15,10 +15,13 @@
     bloqueado: "BLOQUEO", denegado: "BLOQUEO"
   };
   var MALOS = { error: 1, permiso: 1, sin_respuesta: 1, bloqueo: 1, bloqueado: 1, denegado: 1 };
-  var NO_DISPONIBLES = [
-    ["responder_puerta", "Responder a la puerta"], ["reanudar", "Reanudar"],
-    ["siguiente_tarea", "Siguiente tarea"], ["orden_libre", "Orden libre"]
-  ];
+  var MAX_TEXTO = 500;
+  var OPCIONES = ["recomendada", "A", "B", "C", "D", "E", "F"];
+  var ESTADOS_ORDEN = { pendiente: "Pendiente", entregada: "Entregada", aplicada: "Aplicada", rechazada: "Rechazada" };
+  var ESTADOS_SUPERVISOR = {
+    trabajando: "Trabajando", esperando_limite: "Esperando el límite de uso", pausado: "En pausa",
+    integrando: "Integrando", parado: "Parado", puerta: "Parado en una puerta", ci_rojo: "CI en rojo"
+  };
 
   var foto = null;
   var vista = "ahora";
@@ -131,8 +134,11 @@
     });
   }
   function errorOrden(r) {
-    var msg = r.estado === 409 ? "La orden caducó. Vuelve a pedirla."
-      : r.estado === 501 ? "Llega con la 0.16." : "No se pudo: error " + r.estado + ".";
+    var propio = r.datos && typeof r.datos.error === "string" ? r.datos.error : "";
+    var msg = propio || (r.estado === 409 ? "La orden caducó o ya se usó. Vuelve a pedirla."
+      : r.estado === 429 ? "Demasiadas órdenes seguidas. Espera un poco."
+      : r.estado === 503 ? "La sala no tiene clave configurada."
+      : "No se pudo: error " + r.estado + ".");
     dialogo("Orden no realizada", h("p", { texto: msg }));
   }
   function pideEstado() {
@@ -142,15 +148,16 @@
       dialogo("Estado del equipo", h("pre", { class: "informe", texto: (r.datos.informe || []).join("\n") }));
     });
   }
-  function pidePausa() {
-    var orden = foto && foto.pausa ? "anular_pausa" : "pausar";
-    if (DEMO) return dialogo("Pausa", h("p", { texto: "Modo demo: no se envían órdenes." }));
-    api("/api/orden", { orden: orden }).then(function (r) {
+  function pideOrden(orden, args, titulo) {
+    if (DEMO) return dialogo(titulo, h("p", { texto: "Modo demo: no se envían órdenes." }));
+    var cuerpo = { orden: orden };
+    if (args) cuerpo.args = args;
+    api("/api/orden", cuerpo).then(function (r) {
       if (r.estado !== 200) return errorOrden(r);
-      if (!r.datos.confirmar) return dialogo("Orden", h("p", { texto: r.datos.texto || "Hecho." }));
+      if (!r.datos.confirmar) return dialogo(titulo, h("p", { texto: r.datos.texto || "Hecho." }));
       var resto = r.datos.caduca_s || 60;
-      var cuenta = h("p", { class: "tenue", texto: "Caduca en " + resto + " s." });
-      dialogo("Confirma la orden", [h("p", { texto: r.datos.texto }), cuenta], [
+      var cuenta = h("p", { id: "d-cuenta", class: "tenue", texto: "Caduca en " + resto + " s." });
+      dialogo("Confirma la orden", [h("p", { id: "d-texto", texto: r.datos.texto }), cuenta], [
         { texto: "Cancelar", accion: cierraDialogo },
         { texto: "Confirmar", clase: "primario", accion: function () {
           api("/api/orden", { orden: orden, token: r.datos.token }).then(function (r2) {
@@ -160,6 +167,8 @@
           });
         } }
       ]);
+      var primero = document.querySelector("#d-botones button");
+      if (primero) primero.focus();
       clearInterval(temporizador);
       temporizador = setInterval(function () {
         resto -= 1;
@@ -167,6 +176,79 @@
         else cuenta.textContent = "Caduca en " + resto + " s.";
       }, 1000);
     });
+  }
+  function pidePausa() { pideOrden(foto && foto.pausa ? "anular_pausa" : "pausar", null, "Pausa"); }
+
+  /* Formularios de las órdenes con argumentos: etiquetas, ayuda enlazada y contador */
+  function campoTexto(id, etiqueta, ayuda, obligatorio) {
+    var inp = h("input", { id: id, type: "text", maxlength: MAX_TEXTO, autocomplete: "off",
+      "aria-describedby": id + "-ayuda " + id + "-cuenta", required: obligatorio });
+    var cuenta = h("span", { id: id + "-cuenta", class: "tenue", texto: "0/" + MAX_TEXTO });
+    inp.addEventListener("input", function () { cuenta.textContent = inp.value.length + "/" + MAX_TEXTO; });
+    return { input: inp, nodo: h("p", {}, [h("label", { for: id, texto: etiqueta }), h("br"), inp, h("br"),
+      h("span", { id: id + "-ayuda", class: "nota", texto: ayuda + " " }), cuenta]) };
+  }
+  function formulario(titulo, campos, boton, alEnviar) {
+    var aviso = h("p", { id: "d-error", class: "tenue", role: "alert" });
+    dialogo(titulo, campos.map(function (c) { return c.nodo; }).concat([aviso]), [
+      { texto: "Cancelar", accion: cierraDialogo },
+      { texto: boton, clase: "primario", accion: function () {
+        var msg = alEnviar(aviso);
+        if (msg) { aviso.textContent = msg; return; }
+      } }
+    ]);
+    var p = campos[0] && campos[0].input;
+    if (p) p.focus();
+  }
+  function una(v) { return !/[\r\n]/.test(v); }
+  function pideReanudar() { pideOrden("reanudar", {}, "Reanudar"); }
+  function pideSiguiente() {
+    var c = campoTexto("c-tarea", "Tarea concreta (opcional)", "Formato 1.0. Vacío: la siguiente según la hoja.", false);
+    c.input.setAttribute("maxlength", "10");
+    formulario("Siguiente tarea", [c], "Pedir", function () {
+      var v = c.input.value.trim();
+      if (v && !/^\d+\.\d+$/.test(v)) return "La tarea debe tener el formato 1.0.";
+      cierraDialogo();
+      pideOrden("siguiente_tarea", v ? { tarea: v } : {}, "Siguiente tarea");
+    });
+    $("c-tarea-cuenta").textContent = "";
+  }
+  function pideLibre() {
+    var c = campoTexto("c-libre", "Texto de la orden", "Una sola línea, hasta " + MAX_TEXTO + " caracteres.", true);
+    formulario("Orden libre", [c], "Enviar", function () {
+      var v = c.input.value.trim();
+      if (!v) return "Escribe el texto de la orden.";
+      if (v.length > MAX_TEXTO || !una(v)) return "Una sola línea de " + MAX_TEXTO + " caracteres como mucho.";
+      cierraDialogo();
+      pideOrden("orden_libre", { texto: v }, "Orden libre");
+    });
+  }
+  function pideResponder(p) {
+    var delTarea = (foto && foto.puertas || []).filter(function (x) { return x.tarea === p.tarea; });
+    var indice = delTarea.indexOf(p);
+    if (indice < 0) indice = 0;
+    var sel = h("select", { id: "c-opcion", "aria-describedby": "c-opcion-ayuda" },
+      OPCIONES.map(function (o) { return h("option", { value: o, texto: o === "recomendada" ? "La recomendada" : "Opción " + o }); }));
+    var nota = campoTexto("c-nota", "Nota (opcional)", "Una sola línea.", false);
+    var selNodo = h("p", {}, [h("label", { for: "c-opcion", texto: "Opción" }), h("br"), sel, h("br"),
+      h("span", { id: "c-opcion-ayuda", class: "nota", texto: "Puerta de la tarea " + p.tarea + ": " + p.texto })]);
+    formulario("Responder a la puerta", [{ nodo: selNodo, input: sel }, nota], "Responder", function () {
+      var v = nota.input.value.trim();
+      if (v.length > MAX_TEXTO || !una(v)) return "La nota es una sola línea de " + MAX_TEXTO + " caracteres como mucho.";
+      var args = { tarea: p.tarea, puerta: indice, opcion: sel.value };
+      if (v) args.nota = v;
+      cierraDialogo();
+      pideOrden("responder_puerta", args, "Responder a la puerta");
+    });
+  }
+  function pideResponderElegida() {
+    var ps = (foto && foto.puertas) || [];
+    if (ps.length === 1) return pideResponder(ps[0]);
+    var sel = h("select", { id: "c-puerta" }, ps.map(function (p, i) {
+      return h("option", { value: i, texto: "Tarea " + p.tarea + ": " + p.texto.slice(0, 60) });
+    }));
+    formulario("¿A qué puerta?", [{ input: sel, nodo: h("p", {}, [h("label", { for: "c-puerta", texto: "Puerta" }), h("br"), sel]) }],
+      "Seguir", function () { cierraDialogo(); pideResponder(ps[Number(sel.value)]); });
   }
 
   /* ---------- paneles ---------- */
@@ -203,6 +285,11 @@
   }
 
   /* ---------- vistas ---------- */
+  function botonResponder(p) {
+    var b = h("button", { type: "button", class: "boton", texto: "Responder a la puerta de la tarea " + p.tarea });
+    b.addEventListener("click", function () { pideResponder(p); });
+    return b;
+  }
   function pintaDestacadas(f) {
     var t = [];
     if (f.huellas === false) t.push(h("div", { class: "tarjeta destacada" }, [
@@ -210,7 +297,8 @@
       h("p", { texto: "Faltan las huellas de la lista privada. Arranca la sala con arrancar.sh para ver los textos." })]));
     (f.puertas || []).forEach(function (p) {
       t.push(h("div", { class: "tarjeta destacada" }, [
-        h("h4", { texto: "Puerta abierta · tarea " + p.tarea }), h("p", { class: "texto-largo", texto: p.texto })]));
+        h("h4", { texto: "Puerta abierta · tarea " + p.tarea }), h("p", { class: "texto-largo", texto: p.texto }),
+        botonResponder(p)]));
     });
     (f.permisos || []).forEach(function (p) {
       t.push(h("div", { class: "tarjeta destacada" }, [
@@ -259,11 +347,25 @@
       texto: f.pausa ? "Anular pausa" : "Pausar tras el paso" });
     p.addEventListener("click", pidePausa);
     bs.push(e, p);
-    NO_DISPONIBLES.forEach(function (n) {
-      bs.push(h("button", { type: "button", class: "boton", disabled: true, "aria-describedby": "llega016", texto: n[1] }));
+    function boton(texto, fn, off) {
+      var x = h("button", { type: "button", class: "boton", disabled: off, texto: texto });
+      x.addEventListener("click", fn);
+      return x;
+    }
+    var hayPuertas = ((f.puertas || []).length > 0);
+    bs.push(boton("Responder a la puerta", pideResponderElegida, !hayPuertas), boton("Reanudar", pideReanudar),
+      boton("Siguiente tarea", pideSiguiente), boton("Orden libre", pideLibre));
+    var a = f.autonomo || {};
+    var sup = a.estado ? "Supervisor: " + (ESTADOS_SUPERVISOR[a.estado] || a.estado) +
+      (a.tarea ? " · tarea " + a.tarea : "") + (a.motivo ? " · " + a.motivo : "") : "Supervisor: sin datos";
+    var ord = (f.ordenes || []).map(function (o) {
+      return h("li", {}, [h("strong", { texto: ESTADOS_ORDEN[o.estado] || o.estado }), " · ", String(o.orden), " · ", cuando(o.ts),
+        o.detalle ? h("span", { class: "tenue", texto: " · " + o.detalle }) : ""]);
     });
     vaciar($("ordenes"), [h("div", { class: "fila-botones" }, bs),
-      h("p", { id: "llega016", class: "nota", texto: "Los botones desactivados llegan con la 0.16." })]);
+      h("p", { class: "nota", texto: sup }),
+      h("h4", { texto: "Órdenes enviadas" }),
+      ord.length ? h("ul", { class: "lista-ordenes" }, ord) : h("p", { class: "tenue", texto: "Ninguna orden enviada." })]);
   }
   function pintaDelegaciones(f) {
     var ds = (f.delegaciones || []).map(function (d) {
@@ -382,7 +484,7 @@
     conCache("dest", [f.huellas, f.puertas, f.permisos, f.pausa], function () { pintaDestacadas(f); });
     conCache("tareas", f.tareas, function () { pintaTareas(f); });
     conCache("rec", f.recursos, function () { pintaRecursos(f); });
-    conCache("ord", f.pausa, function () { pintaOrdenes(f); });
+    conCache("ord", [f.pausa, f.puertas, f.ordenes, f.autonomo], function () { pintaOrdenes(f); });
     conCache("del", f.delegaciones, function () { pintaDelegaciones(f); });
     conCache("mapa", [f.agentes, f.delegaciones], function () { pintaMapa(f); });
     conCache("tarea", [f.tareas, tareaSel], function () { pintaTarea(f); });
@@ -419,7 +521,7 @@
     var nuevasP = clavesPuertas(f), nuevasM = clavesPermisos(f);
     var evs = (f.eventos || []).filter(function (e) { return e.evento === "Stop" && e.resultado === "cierre"; });
     if (vistos === null) {
-      vistos = { puertas: nuevasP.concat(nuevasM), eventos: evs.map(function (e) { return e.id; }) };
+      vistos = { ci: !!(f.autonomo && (f.autonomo.ci_rojo || f.autonomo.estado === "ci_rojo")), puertas: nuevasP.concat(nuevasM), eventos: evs.map(function (e) { return e.id; }) };
       return;
     }
     nuevasP.forEach(function (k) {
@@ -429,6 +531,9 @@
       if (vistos.puertas.indexOf(k) < 0) { notifica("Permiso pendiente", "Un agente espera un permiso."); dichos.push("Nuevo permiso pendiente"); }
     });
     vistos.puertas = nuevasP.concat(nuevasM);
+    var rojo = !!(f.autonomo && (f.autonomo.ci_rojo || f.autonomo.estado === "ci_rojo"));
+    if (rojo && !vistos.ci) { notifica("CI en rojo", "La integración continua ha fallado."); dichos.push("CI en rojo"); }
+    vistos.ci = rojo;
     evs.forEach(function (e) {
       if (vistos.eventos.indexOf(e.id) < 0) { vistos.eventos.push(e.id); notifica("Tarea cerrada", "El equipo ha cerrado una tarea."); dichos.push("Tarea cerrada"); }
     });
@@ -465,6 +570,8 @@
     function m(ts) { return ts ? new Date(Date.parse(ts) + delta).toISOString() : ts; }
     f.generado = m(f.generado);
     (f.eventos || []).forEach(function (e) { e.ts = m(e.ts); });
+    (f.ordenes || []).forEach(function (o) { o.ts = m(o.ts); });
+    if (f.autonomo && f.autonomo.desde) f.autonomo.desde = m(f.autonomo.desde);
     (f.delegaciones || []).forEach(function (d) { d.desde = m(d.desde); });
     (f.tareas || []).forEach(function (t) { (t.commits || []).forEach(function (c) { c.fecha = m(c.fecha); }); });
     (f.agentes || []).forEach(function (a) {

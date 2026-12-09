@@ -532,9 +532,9 @@
    "esfuerzo": "",
    "color": "",
    "descripcion": "",
-   "estado": "no_disponible",
+   "estado": "reposo",
    "herramienta": "",
-   "detalle": "Llega con la 0.16",
+   "detalle": "",
    "tarea": "",
    "desde": "",
    "acciones": []
@@ -782,6 +782,36 @@
   "fase9/9.1-ejemplo"
  ],
  "estado_md": "Estado de ejemplo para las capturas.",
+ "ordenes": [
+  {
+   "id": 3,
+   "ts": "2026-12-07T11:58:00+01:00",
+   "orden": "orden_libre",
+   "estado": "pendiente",
+   "detalle": ""
+  },
+  {
+   "id": 2,
+   "ts": "2026-12-07T11:40:00+01:00",
+   "orden": "responder_puerta",
+   "estado": "aplicada",
+   "detalle": "Respuesta recogida por el equipo."
+  },
+  {
+   "id": 1,
+   "ts": "2026-12-07T11:20:00+01:00",
+   "orden": "reanudar",
+   "estado": "rechazada",
+   "detalle": "No había pausa que anular."
+  }
+ ],
+ "autonomo": {
+  "estado": "puerta",
+  "motivo": "Puerta de ejemplo abierta",
+  "tarea": "9.1",
+  "desde": "2026-12-07T11:45:00+01:00",
+  "ci_rojo": false
+ },
  "pausa": false,
  "huellas": true
 }

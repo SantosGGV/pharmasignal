@@ -16,7 +16,7 @@ import servidor  # noqa: E402
 FICHEROS = sorted(p for p in WEB.rglob("*") if p.is_file())
 TEXTO = [p for p in FICHEROS if p.suffix in (".html", ".css", ".js", ".svg", ".webmanifest", ".json")]
 CLAVES_FOTO = {"generado", "tareas", "agentes", "delegaciones", "recursos", "puertas", "permisos", "eventos",
-               "hoja", "historial", "sin_integrar", "estado_md", "pausa", "huellas"}
+               "hoja", "historial", "sin_integrar", "estado_md", "pausa", "huellas", "ordenes", "autonomo"}
 
 
 def sin_comentarios(p):
@@ -146,3 +146,28 @@ def test_rutas_publicas_del_servidor():
     # La demo se abre como /index.html?demo=1: es un estático, sin cookie. "/" sí la pide.
     assert servidor.PUBLICAS == {"/": "index.html", "/entrar": "entrar.html"}
     assert (WEB / "index.html").is_file() and (WEB / "sw.js").is_file()
+
+
+def test_ordenes_activadas_y_alineadas_con_la_cola():
+    import cola
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "Llega con la 0.16" not in js and "llega016" not in js and "501" not in js
+    assert "disabled: true" not in js
+    for orden in ("responder_puerta", "reanudar", "siguiente_tarea", "orden_libre", "pausar", "anular_pausa"):
+        assert orden in cola.ORDENES and '"%s"' % orden in js
+    assert cola.TAREA.pattern in js.replace("\\\\", "\\")
+    for o in ("recomendada", "A", "B", "C", "D", "E", "F"):
+        assert cola.OPCION.match(o) and '"%s"' % o in js
+    assert "MAX_TEXTO = 500" in js
+    assert "CI en rojo" in js
+
+
+def test_demo_trae_ordenes_y_autonomo():
+    d = json.loads((WEB / "demo.json").read_text(encoding="utf-8"))
+    assert d["ordenes"] and len(d["ordenes"]) <= 10
+    for o in d["ordenes"]:
+        assert set(o) == {"id", "ts", "orden", "estado", "detalle"}
+        assert o["estado"] in {"pendiente", "entregada", "aplicada", "rechazada"}
+    assert d["autonomo"]["estado"] in {"trabajando", "esperando_limite", "pausado", "integrando", "parado",
+                                       "puerta", "ci_rojo"}
+    assert isinstance(d["autonomo"]["ci_rojo"], bool)

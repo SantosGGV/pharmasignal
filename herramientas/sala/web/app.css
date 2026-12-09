@@ -149,3 +149,6 @@ pre.informe { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-mo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.lista-ordenes { padding-left: 1.2rem; }
+#dialogo label { font-weight: 600; }
+#dialogo input, #dialogo select { width: 100%; }

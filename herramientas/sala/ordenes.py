@@ -1,36 +1,53 @@
-"""Órdenes de la sala de control (0.17, ADR 0062): cola v1 para el supervisor de la 0.16.
+"""Órdenes de la sala de control (0.17, ADR 0062; contrato v2 en la 0.16, ADR 0078).
 
-Las órdenes nunca se inyectan en la sesión interactiva. Se escriben en
-sala/cola_ordenes.jsonl (contrato v1, solo añadir) y en sala/autorizaciones.jsonl,
-el registro de lo que se pidió desde la web. Contrato v1 de cada línea de la cola:
+Las órdenes nunca se inyectan en la sesión interactiva. Se escriben firmadas en
+sala/cola_ordenes.jsonl (contrato v2 de cola.py, solo añadir) y en
+sala/autorizaciones.jsonl, el registro de lo que se pidió desde la web. Las
+procesa código, no un modelo: scripts/autonomo.sh y los hooks ordenes_sala.py y
+pausa.py, que verifican la firma y marcan cada una en sala/ordenes_hechas.jsonl.
 
-    {"v": 1, "id": "<uuid>", "ts": "<ISO con zona>", "origen": "web",
-     "orden": "pausar" | "anular_pausa" | ..., "args": {...}}
-
-El supervisor (0.16) la lee en orden y escribe lo hecho en sala/ordenes_hechas.jsonl
-({"v": 1, "id": ..., "ts": ..., "resultado": ...}); la sala nunca borra ni reescribe
-la cola. Mientras no exista el supervisor:
 - «estado» se responde aquí mismo con un informe determinista, sin IA.
-- «pausar» y «anular_pausa» van a la cola y crean o borran sala/pausa, que
-  respetarán el supervisor y quien lleve la tarea.
-- Las demás órdenes del kit responden 501: llegan con la 0.16.
-Las órdenes que cambian algo se confirman en dos pasos: el primero devuelve un
-token de un solo uso que caduca a los 60 s.
+- Las demás cambian algo y se confirman en dos pasos. El primero valida los
+  argumentos y los guarda con el token (de un solo uso, 60 s); el segundo solo
+  manda el token y la orden: los argumentos del cliente se ignoran.
+- «pausar» crea sala/pausa y «anular_pausa» y «reanudar» la borran.
+- «responder_puerta» solo vale para una puerta abierta de esa tarea; la opción
+  es un id (A–F o «recomendada»), no texto libre.
+- «orden_libre» es una línea de 500 caracteres como mucho, sin secretos ni
+  términos de la lista privada.
+- Como mucho [sala].ordenes_hora_max órdenes confirmadas por hora (429).
 """
+import collections
 import datetime
+import hashlib
 import json
-import re
 import os
+import re
 import secrets
 import threading
 import time
 import uuid
 from pathlib import Path
 
-VERSION_COLA = 1
+import cola
+import lectores
+
+VERSION_COLA = cola.VERSION
 CADUCIDAD_TOKEN_S = 60
-CON_CONFIRMACION = ("pausar", "anular_pausa")
-DE_LA_016 = ("responder_puerta", "reanudar", "siguiente_tarea", "orden_libre")
+PENDIENTES_MAX = 32
+CON_CONFIRMACION = cola.ORDENES
+TEXTOS = {
+    "pausar": "El equipo parará al terminar el paso en curso: commit, «Estado para retomar» y fin.",
+    "anular_pausa": "Se quita la pausa pendiente.",
+    "reanudar": "Se quita la pausa y autonomo.sh vuelve a lanzar al supervisor si estaba esperando. "
+                "No se salta el límite de uso.",
+    "siguiente_tarea": "Al terminar el paso en curso, el supervisor aparca la tarea y pasa a la indicada "
+                       "(o a la siguiente desbloqueada). Debe estar en la hoja.",
+    "orden_libre": "El supervisor la recibirá como dato entre pasos, con las mismas guardas y puertas: "
+                   "no puede abrir una puerta ni aflojar ninguna regla.",
+    "responder_puerta": "Se anota como decidida por Santos (sala). Lo que siga vetado (releases, etiquetas, "
+                        "historial, data/raw) queda escrito como orden exacta para que lo lances tú.",
+}
 
 
 class ErrorOrden(Exception):
@@ -48,11 +65,23 @@ def _anadir(ruta, datos):
         os.close(fd)
 
 
+def _limites():
+    config = lectores.config
+    return {"orden_libre_max": config.SALA_ORDEN_LIBRE_MAX, "opcion_puerta_max": config.SALA_OPCION_PUERTA_MAX,
+            "nota_puerta_max": config.SALA_NOTA_PUERTA_MAX, "hora_max": config.SALA_ORDENES_HORA_MAX}
+
+
 class Ordenes:
-    def __init__(self, carpeta, informe_estado):
+    def __init__(self, carpeta, informe_estado, clave=None, foto=None, saneador=None):
+        """clave: la de la sala (bytes), para firmar. foto: función que da la foto actual (puertas
+        abiertas). saneador: el de lectores, para rechazar secretos y términos de la lista privada."""
         self.carpeta = Path(carpeta)
         self.informe_estado = informe_estado
+        self.clave = clave
+        self.foto = foto or (lambda: {})
+        self.saneador = saneador
         self._pendientes = {}
+        self._confirmadas = collections.deque()
         self._cerrojo = threading.Lock()
 
     def _ahora(self):
@@ -69,45 +98,82 @@ class Ordenes:
             lineas = self.informe_estado()
             self._registrar("estado", {}, confirmada=True)
             return 200, {"orden": "estado", "informe": lineas}
-        if orden in DE_LA_016:
-            raise ErrorOrden(501, "Llega con la 0.16 (supervisor)")
         if orden not in CON_CONFIRMACION:
             raise ErrorOrden(400, "Orden desconocida")
         token = cuerpo.get("token")
         if token is None:
-            return 200, self._pedir_confirmacion(orden)
+            return 200, self._pedir_confirmacion(orden, cuerpo.get("args"))
         return 200, self._confirmar(orden, token)
 
-    def _pedir_confirmacion(self, orden):
+    def _validar(self, orden, args):
+        limites = _limites()
+        try:
+            limpio = cola.validar_args(orden, args, limites)
+        except cola.ErrorEsquema as error:
+            raise ErrorOrden(400, str(error)) from None
+        if orden == "orden_libre":
+            self._comprobar_texto(limpio["texto"])
+        if orden == "responder_puerta":
+            if limpio.get("nota"):
+                self._comprobar_texto(limpio["nota"])
+            puertas = [p for p in (self.foto() or {}).get("puertas", []) if p.get("tarea") == limpio["tarea"]]
+            if int(limpio["puerta"]) >= len(puertas):
+                raise ErrorOrden(409, "Esa tarea no tiene esa puerta abierta")
+            texto = puertas[int(limpio["puerta"])].get("texto", "")
+            limpio["huella_puerta"] = hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
+        return limpio
+
+    def _comprobar_texto(self, texto):
+        sala_evento = lectores.hook
+        if any(p.search(texto) for p in sala_evento.SECRETOS):
+            raise ErrorOrden(400, "El texto parece llevar un secreto: no se envía")
+        if self.saneador is not None:
+            huellas = self.saneador.huellas()
+            if huellas is None:
+                raise ErrorOrden(409, "Sin las huellas de la lista privada no se aceptan textos libres")
+            if sala_evento.contiene_termino(texto, huellas):
+                raise ErrorOrden(400, "El texto lleva un término de la lista privada: no se envía")
+
+    def _pedir_confirmacion(self, orden, args):
+        limpio = self._validar(orden, args)
         token = secrets.token_urlsafe(24)
         with self._cerrojo:
             ahora = time.monotonic()
-            self._pendientes = {t: v for t, v in self._pendientes.items() if v[1] > ahora}
-            self._pendientes[token] = (orden, ahora + CADUCIDAD_TOKEN_S)
-        texto = {"pausar": "La pausa se aplicará al terminar el paso en curso, cuando exista el supervisor (0.16).",
-                 "anular_pausa": "Se quita la pausa pendiente."}[orden]
-        return {"orden": orden, "confirmar": True, "token": token, "caduca_s": CADUCIDAD_TOKEN_S, "texto": texto}
+            self._pendientes = {t: v for t, v in self._pendientes.items() if v[2] > ahora}
+            if len(self._pendientes) >= PENDIENTES_MAX:
+                raise ErrorOrden(429, "Demasiadas confirmaciones pendientes; espera un minuto")
+            self._pendientes[token] = (orden, limpio, ahora + CADUCIDAD_TOKEN_S)
+        return {"orden": orden, "confirmar": True, "token": token, "caduca_s": CADUCIDAD_TOKEN_S,
+                "texto": TEXTOS[orden], "args": {k: v for k, v in limpio.items() if k != "huella_puerta"}}
 
     def _confirmar(self, orden, token):
         if not isinstance(token, str):
             raise ErrorOrden(400, "Token no válido")
+        if self.clave is None:
+            raise ErrorOrden(503, "La sala no tiene clave para firmar la orden")
         with self._cerrojo:
             pendiente = self._pendientes.pop(token, None)
-        if pendiente is None or pendiente[0] != orden or pendiente[1] < time.monotonic():
-            raise ErrorOrden(409, "La confirmación caducó o ya se usó; vuelve a pedirla")
-        entrada = self._registrar(orden, {}, confirmada=True)
-        _anadir(self.carpeta / "cola_ordenes.jsonl", entrada)
-        pausa = self.carpeta / "pausa"
+            ahora = time.monotonic()
+            if pendiente is None or pendiente[0] != orden or pendiente[2] < ahora:
+                raise ErrorOrden(409, "La confirmación caducó o ya se usó; vuelve a pedirla")
+            while self._confirmadas and self._confirmadas[0] < ahora - 3600:
+                self._confirmadas.popleft()
+            if len(self._confirmadas) >= _limites()["hora_max"]:
+                raise ErrorOrden(429, "Demasiadas órdenes en la última hora")
+            self._confirmadas.append(ahora)
+        entrada = self._registrar(orden, pendiente[1], confirmada=True)
+        _anadir(self.carpeta / cola.COLA, cola.firmar(entrada, self.clave))
+        pausa = self.carpeta / cola.PAUSA
         if orden == "pausar":
             fd = os.open(pausa, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             try:
                 os.write(fd, (json.dumps({"id": entrada["id"], "ts": entrada["ts"], "origen": "web"}) + "\n").encode())
             finally:
                 os.close(fd)
-        else:
+        elif orden in ("anular_pausa", "reanudar"):
             pausa.unlink(missing_ok=True)
         return {"orden": orden, "hecha": True, "id": entrada["id"],
-                "texto": "En la cola. La aplicará el supervisor cuando exista (0.16)."}
+                "texto": "En la cola. La aplicará el supervisor entre pasos; su estado sale en «Órdenes»."}
 
     def _registrar(self, orden, args, confirmada):
         self.carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -151,6 +217,9 @@ def informe_estado(foto, hoy=None):
     if ramas:
         lineas.append("Sin integrar: " + ", ".join(ramas[:4]) + (" …" if len(ramas) > 4 else ""))
         lineas.append(f"Integrar: scripts/git/integrar.sh {ramas[0]}")
+    autonomo = foto.get("autonomo") or {}
+    if autonomo.get("estado"):
+        lineas.append(f"Supervisor: {autonomo['estado']}" + (f" · {autonomo['motivo']}" if autonomo.get("motivo") else ""))
     if foto.get("pausa"):
-        lineas.append("Pausa pedida desde la web (pendiente del supervisor)")
+        lineas.append("Pausa pedida desde la web: el supervisor para al terminar el paso")
     return lineas[:15]

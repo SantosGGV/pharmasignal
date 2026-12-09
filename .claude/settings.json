@@ -75,17 +75,47 @@
       "Bash(git push)",
       "Bash(git merge *)",
       "Bash(gh release *)",
-      "Bash(git tag *)"
+      "Bash(git tag *)",
+      "Bash(git filter-repo *)",
+      "Bash(git filter-branch *)",
+      "Bash(claude *)",
+      "Bash(scripts/autonomo.sh *)",
+      "Bash(scripts/git/integrar.sh *)",
+      "Edit(~/pharmasignal_privado/sala/**)",
+      "Write(~/pharmasignal_privado/sala/**)",
+      "Edit(~/.local/lib/pharmasignal/**)",
+      "Write(~/.local/lib/pharmasignal/**)",
+      "Edit(./.venv/**)",
+      "Write(./.venv/**)"
     ]
   },
   "hooks": {
     "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/autorizar.py\"",
+            "onFailure": "block"
+          }
+        ]
+      },
       {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/pausa.py\""
           }
         ]
       },
@@ -106,6 +136,14 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/contexto_sesion.sh\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/ordenes_sala.py\""
           }
         ]
       },
@@ -163,6 +201,15 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/ordenes_sala.py\""
+          }
+        ]
+      },
       {
         "matcher": "*",
         "hooks": [
@@ -251,6 +298,68 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/autorizar.py\"",
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowedDomains": [
+        "www.fda.gov",
+        "fis.fda.gov",
+        "api.fda.gov",
+        "download.open.fda.gov",
+        "open.fda.gov",
+        "rxnav.nlm.nih.gov",
+        "www.nlm.nih.gov",
+        "download.nlm.nih.gov",
+        "cima.aemps.es",
+        "www.aemps.gob.es",
+        "www.ema.europa.eu",
+        "data.cms.gov",
+        "www.cms.gov",
+        "www.ahrq.gov",
+        "stats.oecd.org",
+        "www.oecd.org",
+        "sdmx.oecd.org",
+        "www.ebi.ac.uk",
+        "europepmc.org",
+        "pypi.org",
+        "files.pythonhosted.org",
+        "repo1.maven.org"
+      ],
+      "allowLocalBinding": true
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.cache/pharmasignal"
+      ],
+      "denyWrite": [
+        "./data/raw",
+        "./.venv"
+      ],
+      "denyRead": [
+        "~/.ssh",
+        "~/.config/gh",
+        "~/.git-credentials",
+        "~/.netrc",
+        "~/.gnupg",
+        "~/pharmasignal_privado/terminos_prohibidos.txt",
+        "~/pharmasignal_privado/horas.csv",
+        "~/pharmasignal_privado/horas_sesiones.csv",
+        "~/pharmasignal_privado/sala/clave"
+      ]
+    }
   }
 }

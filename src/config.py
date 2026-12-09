@@ -83,6 +83,21 @@ SALA_INTENTOS_ENTRADA_MIN = _cfg["sala"]["intentos_entrada_min"]
 SALA_PENSANDO_S = _cfg["sala"]["pensando_s"]
 SALA_SIN_RESPUESTA_S = _cfg["sala"]["sin_respuesta_s"]
 SALA_USO_CADUCA_S = _cfg["sala"]["uso_caduca_s"]
+SALA_ORDEN_LIBRE_MAX = _cfg["sala"]["orden_libre_max"]
+SALA_OPCION_PUERTA_MAX = _cfg["sala"]["opcion_puerta_max"]
+SALA_NOTA_PUERTA_MAX = _cfg["sala"]["nota_puerta_max"]
+SALA_ORDENES_HORA_MAX = _cfg["sala"]["ordenes_hora_max"]
+
+AUTONOMIA_CI_ESPERA_MIN = _cfg["autonomia"]["ci_espera_min"]
+AUTONOMIA_FICHEROS_PROTEGIDOS = list(_cfg["autonomia"]["ficheros_protegidos"])
+AUTONOMIA_FICHEROS_MAQUINARIA = list(_cfg["autonomia"]["ficheros_maquinaria"])
+AUTONOMIA_DOMINIOS = list(_cfg["autonomia"]["dominios"])
+AUTONOMIA_DOMINIOS_CONSULTA = list(_cfg["autonomia"]["dominios_consulta"])
+AUTONOMIA_RETROCESOS_MIN = list(_cfg["autonomia"]["retrocesos_min"])
+AUTONOMIA_SESIONES_DIA_MAX = _cfg["autonomia"]["sesiones_dia_max"]
+AUTONOMIA_SONDEO_PAUSA_S = _cfg["autonomia"]["sondeo_pausa_s"]
+AUTONOMIA_SESION_MAX_H = _cfg["autonomia"]["sesion_max_h"]
+AUTONOMIA_RETENCION_DIAS = _cfg["autonomia"]["retencion_dias"]
 
 LANZADOR_CANDADO = str(Path(_cfg["lanzador"]["candado"]).expanduser())
 LANZADOR_ESPACIO_MIN_GB = _cfg["lanzador"]["espacio_min_gb"]

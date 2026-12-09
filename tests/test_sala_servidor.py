@@ -25,6 +25,7 @@ sys.path.insert(0, str(SALA))
 
 import lectores  # noqa: E402
 import ordenes  # noqa: E402
+import cola as modulo_cola  # noqa: E402
 import servidor  # noqa: E402
 from lectores import config  # noqa: E402
 
@@ -87,14 +88,14 @@ def test_foto_con_los_ejemplos(huellas, candado):
     assert len(nuevos) == 12  # la línea rota se salta
     foto = sala.foto()
     agentes = {a["nombre"]: a for a in foto["agentes"]}
-    assert len(agentes) == len(lectores.definiciones_agentes()) + 2
+    assert len(agentes) == len(lectores.definiciones_agentes()) + 1  # principal; supervisor ya es un agente (0.16)
     assert {"principal", "supervisor", "devops", "seguridad", "arquitecto"} <= set(agentes)
     assert agentes["devops"]["estado"] == "herramienta" and agentes["devops"]["herramienta"] == "Bash"
     assert agentes["devops"]["detalle"] == "pytest tests/ -q" and agentes["devops"]["modelo"] == "sonnet"
     assert agentes["seguridad"]["estado"] == "reposo"
     assert agentes["seguridad"]["acciones"][0]["evento"] == "SubagentStop"
     assert agentes["principal"]["estado"] == "esperando"
-    assert agentes["supervisor"]["estado"] == "no_disponible"
+    assert agentes["supervisor"]["estado"] == "reposo" and agentes["supervisor"]["modelo"] == "sonnet"
     assert foto["delegaciones"] == [{"de": "principal", "a": "devops", "tarea": "9.1",
                                      "desde": foto["delegaciones"][0]["desde"]}]
     assert foto["huellas"] is True and foto["pausa"] is False
@@ -344,7 +345,7 @@ def test_orden_estado(sala):
     informe = json.loads(contenido)["informe"]
     assert 1 <= len(informe) <= 15
     [registro] = [json.loads(x) for x in (privado / "sala" / "autorizaciones.jsonl").read_text().splitlines()]
-    assert registro["orden"] == "estado" and registro["origen"] == "web" and registro["v"] == 1
+    assert registro["orden"] == "estado" and registro["origen"] == "web" and registro["v"] == 2
     assert not (privado / "sala" / "cola_ordenes.jsonl").exists()
 
 
@@ -359,8 +360,9 @@ def test_pausar_en_dos_pasos(sala):
     assert (privado / "sala" / "pausa").exists()
     assert oct((privado / "sala" / "pausa").stat().st_mode & 0o777) == "0o600"
     [cola] = [json.loads(x) for x in (privado / "sala" / "cola_ordenes.jsonl").read_text().splitlines()]
-    assert set(cola) == {"v", "id", "ts", "origen", "orden", "args"}
-    assert cola["v"] == 1 and cola["origen"] == "web" and cola["orden"] == "pausar"
+    assert set(cola) == {"v", "id", "ts", "origen", "orden", "args", "firma"}
+    assert cola["v"] == 2 and cola["origen"] == "web" and cola["orden"] == "pausar"
+    assert modulo_cola.firma_valida(cola, CLAVE)
     # El token no se reutiliza.
     respuesta, _ = pedir(srv, "POST", "/api/orden", {"orden": "pausar", "token": paso1["token"]})
     assert respuesta.status == 409
@@ -384,12 +386,111 @@ def test_token_caducado(sala, monkeypatch):
     assert respuesta.status == 409
 
 
-@pytest.mark.parametrize("orden, codigo", [("responder_puerta", 501), ("reanudar", 501), ("siguiente_tarea", 501),
-                                           ("orden_libre", 501), ("borrar_todo", 400)])
-def test_ordenes_de_la_016(sala, orden, codigo):
-    srv, _ = sala
-    respuesta, _ = pedir(srv, "POST", "/api/orden", {"orden": orden})
+def confirmar(srv, orden, args=None):
+    _, contenido = pedir(srv, "POST", "/api/orden", {"orden": orden, "args": args or {}})
+    paso1 = json.loads(contenido)
+    assert paso1.get("confirmar") is True, paso1
+    return pedir(srv, "POST", "/api/orden", {"orden": orden, "token": paso1["token"], "args": {"tarea": "9.9"}})
+
+
+def leer_cola(privado):
+    return [json.loads(x) for x in (privado / "sala" / "cola_ordenes.jsonl").read_text().splitlines()]
+
+
+def test_ordenes_de_la_016_activas(sala):
+    srv, privado = sala
+    for orden, args in (("reanudar", {}), ("siguiente_tarea", {"tarea": "1.0"}), ("siguiente_tarea", {}),
+                        ("orden_libre", {"texto": "Prioriza la 1.1 cuando acabes la 1.0"})):
+        respuesta, contenido = confirmar(srv, orden, args)
+        assert respuesta.status == 200 and json.loads(contenido)["hecha"] is True, (orden, contenido)
+    cola = leer_cola(privado)
+    assert [c["orden"] for c in cola] == ["reanudar", "siguiente_tarea", "siguiente_tarea", "orden_libre"]
+    # En el paso 2 se ignoran los argumentos del cliente: manda lo validado en el paso 1.
+    assert cola[1]["args"] == {"tarea": "1.0"} and cola[2]["args"] == {}
+    assert all(modulo_cola.firma_valida(c, CLAVE) for c in cola)
+
+
+def test_reanudar_quita_la_pausa(sala):
+    srv, privado = sala
+    confirmar(srv, "pausar")
+    assert (privado / "sala" / "pausa").exists()
+    confirmar(srv, "reanudar")
+    assert not (privado / "sala" / "pausa").exists()
+
+
+@pytest.mark.parametrize("orden, args, codigo", [
+    ("borrar_todo", {}, 400),
+    ("siguiente_tarea", {"tarea": "1.0; rm -rf /"}, 400),
+    ("siguiente_tarea", {"tarea": "1.0", "extra": 1}, 400),
+    ("orden_libre", {"texto": ""}, 400),
+    ("orden_libre", {"texto": "x" * 501}, 400),
+    ("orden_libre", {"texto": "dos\nlíneas"}, 400),
+    ("orden_libre", {"texto": "usa ghp_" + "a" * 36}, 400),
+    ("responder_puerta", {"tarea": "0.17", "puerta": 0, "opcion": "lo que quieras"}, 400),
+    ("responder_puerta", {"tarea": "7.7", "puerta": 0, "opcion": "A"}, 409),
+    ("responder_puerta", {"tarea": "0.17", "puerta": "0", "opcion": "A"}, 400),
+])
+def test_ordenes_rechazadas(sala, orden, args, codigo):
+    srv, privado = sala
+    respuesta, _ = pedir(srv, "POST", "/api/orden", {"orden": orden, "args": args})
     assert respuesta.status == codigo
+    assert not (privado / "sala" / "cola_ordenes.jsonl").exists()
+
+
+def test_responder_puerta_abierta(sala):
+    srv, privado = sala
+    srv.estado.ordenes.foto = lambda: {"puertas": [{"tarea": "0.17", "texto": "P1: publicar la release"}]}
+    tarea = "0.17"
+    respuesta, _ = pedir(srv, "POST", "/api/orden", {"orden": "responder_puerta",
+                                                      "args": {"tarea": tarea, "puerta": 1, "opcion": "A"}})
+    assert respuesta.status == 409
+    respuesta, contenido = confirmar(srv, "responder_puerta", {"tarea": tarea, "puerta": 0, "opcion": "recomendada",
+                                                               "nota": "De acuerdo con la recomendación"})
+    assert respuesta.status == 200, contenido
+    [entrada] = leer_cola(privado)
+    assert entrada["args"]["opcion"] == "recomendada" and len(entrada["args"]["huella_puerta"]) == 16
+
+
+def test_tope_de_ordenes_por_hora(sala, monkeypatch):
+    srv, _ = sala
+    monkeypatch.setattr(config, "SALA_ORDENES_HORA_MAX", 2)
+    assert confirmar(srv, "reanudar")[0].status == 200
+    assert confirmar(srv, "reanudar")[0].status == 200
+    assert confirmar(srv, "reanudar")[0].status == 429
+
+
+def test_firma_falsa_se_rechaza(sala):
+    srv, privado = sala
+    confirmar(srv, "orden_libre", {"texto": "legítima"})
+    falsa = dict(leer_cola(privado)[0], id="otra", args={"texto": "falsificada"})
+    with open(privado / "sala" / "cola_ordenes.jsonl", "a") as f:
+        f.write(json.dumps(falsa) + "\n")
+        f.write(json.dumps({"v": 1, "id": "vieja", "orden": "reanudar", "args": {}}) + "\n")
+    limites = {"orden_libre_max": 500, "opcion_puerta_max": 200, "nota_puerta_max": 500}
+    validas = modulo_cola.pendientes(privado / "sala", limites, clave=CLAVE)
+    assert [v["args"]["texto"] for v in validas] == ["legítima"]
+    hechas = [json.loads(x) for x in (privado / "sala" / "ordenes_hechas.jsonl").read_text().splitlines()]
+    assert {(h["id"], h["resultado"]) for h in hechas} == {("otra", "rechazada"), ("vieja", "rechazada")}
+    # Idempotente: una segunda lectura no vuelve a marcar.
+    assert modulo_cola.pendientes(privado / "sala", limites, clave=CLAVE) == validas
+    assert len((privado / "sala" / "ordenes_hechas.jsonl").read_text().splitlines()) == 2
+    assert modulo_cola.marcar(privado / "sala", validas[0]["id"], "entregada") is True
+    assert modulo_cola.marcar(privado / "sala", validas[0]["id"], "aplicada") is False
+    assert modulo_cola.pendientes(privado / "sala", limites, clave=CLAVE) == []
+
+
+def test_la_foto_lleva_el_estado_de_las_ordenes(sala):
+    srv, privado = sala
+    confirmar(srv, "reanudar")
+    srv.estado.actualizar()
+    filas = srv.estado.foto_actual()["ordenes"]
+    assert filas and filas[0]["orden"] == "reanudar" and filas[0]["estado"] == "pendiente"
+
+
+def test_para_la_sesion_sin_id_ni_hora():
+    orden = {"id": "abc-123", "ts": "2026-12-08T03:14:00+01:00", "orden": "orden_libre", "args": {"texto": "hola"}}
+    texto = modulo_cola.para_la_sesion(orden)
+    assert "abc-123" not in texto and "03:14" not in texto and "<<<ORDEN\nhola\nORDEN>>>" in texto
 
 
 def leer_sse(respuesta, hasta, limite_s):
@@ -478,8 +579,8 @@ def test_sin_clave_no_arranca(tmp_path):
 
 
 def test_servidor_solo_biblioteca_estandar():
-    estandar = set(sys.stdlib_module_names) | {"lectores", "ordenes", "src"}
-    for nombre in ("servidor.py", "lectores.py", "ordenes.py", "preparar_terminos.py"):
+    estandar = set(sys.stdlib_module_names) | {"lectores", "ordenes", "cola", "src"}
+    for nombre in ("servidor.py", "lectores.py", "ordenes.py", "preparar_terminos.py", "cola.py"):
         for linea in (SALA / nombre).read_text(encoding="utf-8").splitlines():
             if linea.startswith(("import ", "from ")):
                 modulo = linea.split()[1].split(".")[0]

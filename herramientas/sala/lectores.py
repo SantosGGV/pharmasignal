@@ -19,6 +19,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cola  # noqa: E402
+
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 if str(RAIZ_REPO) not in sys.path:
     sys.path.insert(0, str(RAIZ_REPO))
@@ -288,7 +291,7 @@ def estado_agentes(eventos, definiciones, ahora=None):
         return max(candidatos, key=lambda v: v.get("id", 0)) if candidatos else None
 
     tarjetas = []
-    nombres = ["principal"] + list(definiciones) + ["supervisor"]
+    nombres = ["principal"] + list(definiciones)  # el supervisor es un agente más desde la 0.16
     for nombre in nombres:
         definicion = definiciones.get(nombre, {})
         tarjeta = {"nombre": nombre, "modelo": definicion.get("modelo", ""),
@@ -296,10 +299,6 @@ def estado_agentes(eventos, definiciones, ahora=None):
                    "descripcion": definicion.get("descripcion", ""), "estado": "reposo",
                    "herramienta": "", "detalle": "", "tarea": "", "desde": "",
                    "acciones": list(acciones.get(nombre, []))[::-1]}
-        if nombre == "supervisor":
-            tarjeta.update(estado="no_disponible", detalle="Llega con la 0.16")
-            tarjetas.append(tarjeta)
-            continue
         if nombre == "principal":
             tarjeta["descripcion"] = "Sesión principal: orquesta la tarea"
         ev = ultimo.get(nombre)
@@ -544,6 +543,45 @@ def ultima_bitacora(raiz_worktree):
     return entradas[-1] if entradas else None
 
 
+def leer_ordenes(carpeta, saneador, maximo=10):
+    """Últimas órdenes de la cola (0.16) con su estado: pendiente, entregada, aplicada o rechazada."""
+    marcas = {}
+    for datos in cola._lineas(Path(carpeta, cola.HECHAS)):  # noqa: SLF001
+        if datos and isinstance(datos.get("id"), str):
+            marcas[datos["id"]] = datos
+    filas = []
+    for datos in cola._lineas(Path(carpeta, cola.COLA)):  # noqa: SLF001
+        if not datos or not isinstance(datos.get("id"), str) or datos.get("orden") not in cola.ORDENES:
+            continue
+        marca = marcas.get(datos["id"], {})
+        filas.append({"id": saneador.linea(datos["id"], 40), "ts": saneador.linea(datos.get("ts", ""), 25),
+                      "orden": datos["orden"], "estado": marca.get("resultado", "pendiente")
+                      if marca.get("resultado") in cola.RESULTADOS + ("pendiente",) else "pendiente",
+                      "detalle": saneador.linea(marca.get("detalle", ""), 300)})
+    return filas[-maximo:][::-1]
+
+
+ESTADOS_AUTONOMO = {"trabajando", "esperando_limite", "pausado", "integrando", "parado", "puerta", "ci_rojo"}
+
+
+def leer_autonomo(privado, saneador):
+    """Estado de scripts/autonomo.sh (autonomo/estado.json), o {} si no corre."""
+    if not privado:
+        return {}
+    try:
+        with open(Path(privado, "autonomo", "estado.json"), encoding="utf-8") as fichero:
+            datos = json.loads(fichero.read(8192))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(datos, dict) or datos.get("estado") not in ESTADOS_AUTONOMO:
+        return {}
+    tarea = datos.get("tarea")
+    return {"estado": datos["estado"], "motivo": saneador.linea(datos.get("motivo", ""), 200),
+            "tarea": tarea if isinstance(tarea, str) and re.fullmatch(r"\d+\.\d+", tarea) else "",
+            "desde": saneador.linea(datos.get("desde", ""), 25),
+            "ci_rojo": bool(datos.get("ci_rojo"))}
+
+
 def leer_bitacora(ruta, saneador):
     vacio = {"fichero": "", "plan": "", "pasos": [], "retomar": "", "puertas": []}
     if ruta is None:
@@ -771,5 +809,7 @@ class Sala:
                                                   self.saneador._firma),
                                     lambda: leer_estado_md(self.privado, self.saneador)),
             "pausa": bool(self.carpeta and (self.carpeta / "pausa").exists()),
+            "ordenes": leer_ordenes(self.carpeta, self.saneador) if self.carpeta else [],
+            "autonomo": leer_autonomo(self.privado, self.saneador),
             "huellas": self.saneador.huellas() is not None,
         }
