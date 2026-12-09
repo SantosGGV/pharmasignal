@@ -44,10 +44,9 @@ GIT_ESCRITURA = {
 }
 FIND_PROHIBIDO = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 SCRIPTS_DEL_PROYECTO = ("scripts/git/terminos_prohibidos.sh",)
-# Ficheros privados que ningún agente lee: la lista (la leen terminos_prohibidos.sh y,
-# desde la 0.17, herramientas/sala/preparar_terminos.py), las horas y, de la sala,
-# la clave y las huellas de la lista.
-PRIVADOS = ("terminos_prohibidos.txt", "horas.csv", "horas_sesiones.csv", "sala/clave", "terminos.sha256")
+# Ficheros privados que ningún agente lee: la lista (solo la lee terminos_prohibidos.sh),
+# las horas y el token de autonomo.sh (0.16).
+PRIVADOS = ("terminos_prohibidos.txt", "horas.csv", "horas_sesiones.csv", "autonomo/token")
 PUNTUACION = set("();<>|&")
 ASIGNACION = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 RANGO_SED = re.compile(r"\s*\d+(\s*,\s*(\d+|\$))?\s*p\s*")

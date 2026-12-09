@@ -25,8 +25,7 @@ el agente, no Santos.
 En modo autónomo (PHARMASIGNAL_AUTONOMO=1, lo pone autonomo.sh) es de lista
 blanca: Edit y Write solo dentro del repositorio (salvo la maquinaria) y en
 cuatro ficheros privados; Read de lo privado, solo esos y los rastros; nada de
-gh ni de MCP; WebFetch solo a los dominios exactos de [autonomia]. El hook nunca
-consulta la cola de la sala: una orden desde la web no abre una puerta.
+gh ni de MCP; WebFetch solo a los dominios exactos de [autonomia].
 
 Las reglas deny de settings.json y guarda_git.py siguen por encima de todo; este
 hook reutiliza guarda_git.decidir para git. Igual que la guarda, evita errores
@@ -42,7 +41,7 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guarda_git  # noqa: E402
-import sala_evento  # noqa: E402
+import saneado  # noqa: E402
 
 RESUMEN_MAX = 200
 INSTALADA = os.path.expanduser("~/.local/lib/pharmasignal")
@@ -60,8 +59,8 @@ VETADOS = {"sudo", "su", "doas", "docker", "docker-compose", "podman", "systemct
 LOG = "autorizaciones.log"
 # Si origin/main no trae [autonomia], esta es la maquinaria mínima (prefijos).
 MAQUINARIA_MINIMA = [".claude/", "scripts/git/", "scripts/autonomo.sh", "scripts/autonomo.py",
-                     "herramientas/sala/cola.py", ".pre-commit-config.yaml"]
-PRIVADOS = re.compile(r"terminos_prohibidos\.txt|horas\.csv|horas_sesiones\.csv|terminos\.sha256|sala/clave\b")
+                     ".pre-commit-config.yaml"]
+PRIVADOS = re.compile(r"terminos_prohibidos\.txt|horas\.csv|horas_sesiones\.csv|autonomo/token\b")
 EDICION = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # Subórdenes de gh de solo lectura; el resto publica o cambia GitHub (P1).
 GH_LECTURA = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "view"), ("pr", "list"),
@@ -93,7 +92,7 @@ class Denegar(Exception):
 
 
 def privada():
-    return sala_evento.privada()
+    return saneado.privada()
 
 
 def raiz_repo(cwd):
@@ -148,8 +147,8 @@ def en_lista(rel, prefijos):
 def evaluar_bash(orden, cwd, autonomo, conf):
     """Lanza Denegar con el motivo si la orden toca una puerta; si no, devuelve
     "aprobar" o "dudosa" (una orden git que guarda_git pregunta y no está en la lista)."""
-    if PRIVADOS.search(orden):
-        raise Denegar("P6: la lista privada, las huellas, la clave de la sala y las horas no se abren desde Claude")
+    if PRIVADOS.search(guarda_git.quitar_heredocs(orden)):  # el texto de un here-doc no abre ficheros
+        raise Denegar("P6: la lista privada, las horas y el token de autonomo.sh no se abren desde Claude")
     if lanza_claude(orden):
         raise Denegar("Claude no lanza otro claude, autonomo.sh ni integrar.sh (0.16, ADR 0075)")
     if usa_programa(orden, VETADOS):
@@ -189,7 +188,7 @@ def evaluar_bash(orden, cwd, autonomo, conf):
         raise Denegar(f"Guarda de git: {motivo}")
     if decision == "preguntar":
         subs = subordenes_git(orden)
-        if subs and all(s in GIT_APROBABLES or (s == "stash" and (not r or r[0] in STASH_APROBABLES))
+        if subs and all(s in GIT_APROBABLES or s in guarda_git.LECTURA or (s == "stash" and (not r or r[0] in STASH_APROBABLES))
                         for s, r in subs):
             return "aprobar"
         raise Denegar(f"Guarda de git: {motivo} (el equipo solo aprueba cherry-pick, revert, restore, rm, mv y stash)")
@@ -267,7 +266,7 @@ def evaluar_ruta(herramienta, ruta, cwd, autonomo, conf):
     privado = privada()
     real = os.path.realpath(os.path.expanduser(ruta or ""))
     if PRIVADOS.search(real):
-        raise Denegar("P6: la lista privada, las huellas, la clave de la sala y las horas no se abren desde Claude")
+        raise Denegar("P6: la lista privada, las horas y el token de autonomo.sh no se abren desde Claude")
     privado_real = os.path.realpath(privado) if privado else None
     en_privado = bool(privado_real) and real.startswith(privado_real + "/")
     nombre_privado = os.path.relpath(real, privado_real) if en_privado else ""
@@ -285,8 +284,8 @@ def evaluar_ruta(herramienta, ruta, cwd, autonomo, conf):
     rel = relativa(real, raiz)
     if rel.startswith("data/raw/") or rel == "data/raw":
         raise Denegar("P2: data/raw no se modifica nunca")
-    if privado and real.startswith(os.path.realpath(os.path.join(privado, "sala")) + "/"):
-        raise Denegar("La cola y los registros de la sala solo los escribe la sala o autonomo.sh (0.16)")
+    if privado and real.startswith(os.path.realpath(os.path.join(privado, "autonomo")) + "/"):
+        raise Denegar("autonomo/ (estado, logs, candado y huellas) solo lo escribe autonomo.sh (0.16)")
     if "/.venv/" in real + "/" and rel.startswith(".venv"):
         raise Denegar("El entorno virtual corre fuera del sandbox: no se edita a mano")
     if autonomo:
@@ -331,7 +330,7 @@ def evaluar(datos, conf_lazy):
         if herramienta in ("Grep", "Glob"):
             texto = " ".join(str(v) for v in entrada.values())
             if PRIVADOS.search(texto):
-                raise Denegar("P6: la lista privada, las huellas, la clave de la sala y las horas no se abren desde Claude")
+                raise Denegar("P6: la lista privada, las horas y el token de autonomo.sh no se abren desde Claude")
             return "aprobar", ""
         if herramienta == "WebFetch":
             url = entrada.get("url")
@@ -363,14 +362,14 @@ def anotar(evento, datos, decision, motivo):
         return
     entrada = datos.get("tool_input") if isinstance(datos.get("tool_input"), dict) else {}
     bruto = entrada.get("command") or entrada.get("file_path") or entrada.get("url") or ""
-    resumen = sala_evento.sanear(bruto, privado, RESUMEN_MAX)
+    resumen = saneado.sanear(bruto, privado, RESUMEN_MAX)
     if PRIVADOS.search(resumen):
         resumen = "<oculto>"
     linea = json.dumps({
         "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "evento": evento, "herramienta": str(datos.get("tool_name"))[:60],
         "autonomo": os.environ.get("PHARMASIGNAL_AUTONOMO") == "1",
-        "orden": resumen, "decision": decision, "motivo": sala_evento.sanear(motivo, privado, RESUMEN_MAX),
+        "orden": resumen, "decision": decision, "motivo": saneado.sanear(motivo, privado, RESUMEN_MAX),
     }, ensure_ascii=False)
     fd = os.open(os.path.join(privado, LOG), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:

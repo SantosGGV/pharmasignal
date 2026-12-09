@@ -39,7 +39,7 @@ def repo(tmp_path):
 @pytest.fixture
 def privado(tmp_path):
     carpeta = tmp_path / "privado"
-    (carpeta / "sala").mkdir(parents=True)
+    (carpeta / "autonomo").mkdir(parents=True)
     return carpeta
 
 
@@ -154,7 +154,8 @@ def test_git_que_pregunta_la_guarda(repo, privado):
 def test_rutas(repo, privado):
     assert decision(repo, privado, "Edit", {"file_path": str(repo / "src" / "x.py")}) == "allow"
     assert decision(repo, privado, "Write", {"file_path": str(repo / "data" / "raw" / "x.txt")}) == "deny"
-    assert decision(repo, privado, "Write", {"file_path": str(privado / "sala" / "cola_ordenes.jsonl")}) == "deny"
+    assert decision(repo, privado, "Write", {"file_path": str(privado / "autonomo" / "estado.json")}) == "deny"
+    assert decision(repo, privado, "Read", {"file_path": str(privado / "autonomo" / "token")}) == "deny"
     assert decision(repo, privado, "Edit", {"file_path": str(repo / ".venv" / "lib" / "x.py")}) == "deny"
     assert decision(repo, privado, "Read", {"file_path": str(privado / "horas_sesiones.csv")}) == "deny"
     assert decision(repo, privado, "Grep", {"pattern": "x", "path": str(privado / "terminos_prohibidos.txt")}) == "deny"
@@ -282,3 +283,24 @@ def test_sin_falsos_positivos_por_texto(repo, privado, orden):
                                    "nohup ssh x &"])
 def test_envoltorios(repo, privado, orden):
     assert bash(repo, privado, orden) == "deny"
+
+
+def test_autorizar_no_depende_de_la_sala(tmp_path):
+    """La sala se retiró (ADR 0081) y autorizar.py, con onFailure «block», no puede depender de ella:
+    si un import falla, el hook bloquea todas las herramientas. Se importa con solo su carpeta y la
+    biblioteca estándar, en una copia sin nada más, y se comprueba que no carga nada de la sala."""
+    import sys
+    copia = tmp_path / "hooks"
+    copia.mkdir()
+    for nombre in ("autorizar.py", "guarda_git.py", "saneado.py"):
+        (copia / nombre).write_bytes((HOOK.parent / nombre).read_bytes())
+    codigo = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import autorizar; "
+        "propios = {m for m in sys.modules if m not in sys.stdlib_module_names and not m.startswith('_')} - "
+        "{'autorizar', 'guarda_git', 'saneado', 'encodings', 'sitecustomize', 'usercustomize'}; "
+        "print(sorted(m for m in propios if '.' not in m))")
+    r = subprocess.run([sys.executable, "-I", "-c", codigo, str(copia)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "[]", r.stdout
+    texto = (HOOK.parent / "autorizar.py").read_text(encoding="utf-8")
+    assert "sala_evento" not in texto and "herramientas/sala" not in texto and "import cola" not in texto

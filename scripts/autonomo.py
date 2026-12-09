@@ -8,22 +8,23 @@ estándar. Órdenes:
     autonomo.sh [--una] [--tarea N] bucle de sesiones (--una: una sola vuelta)
     autonomo.sh --estado            estado actual, sin tocar nada
 
---instalar copia de origin/main (git archive) .claude/, scripts/git/, este script,
-herramientas/sala/cola.py y config.toml en la copia instalada; genera allí los
+--instalar copia de origin/main (git archive) .claude/, scripts/git/, este script
+y config.toml en la copia instalada; genera allí los
 ajustes de la sesión (ajustes.json: hooks de la copia instalada, deny, sandbox) y
 un gitconfig para el integrador; crea el clon autónomo (../pharmasignal-autonomo,
 con origin en GitHub) y guarda las huellas sha256 de todo en
 $PHARMASIGNAL_PRIVADO/autonomo/instalacion.sha256. El bucle comprueba esas huellas
 antes de cada sesión y no arranca si algo cambió.
 
-Cada vuelta del bucle: aplica las órdenes de la sala que le tocan (pausar,
-anular_pausa, reanudar); si hay pausa, espera; pone el clon al día; comprueba
+Cada vuelta del bucle: pone el clon al día; comprueba
 que su maquinaria es la de origin/main; lanza una sesión `claude -p "/continuo"`
 con un entorno mínimo (env -i), --permission-mode auto, --permission-prompts none,
 sin MCP, con el sandbox obligatorio y PHARMASIGNAL_AUTONOMO=1; y según el motivo
 de salida integra con integrar.sh --auto (copia instalada), espera al límite de
-uso o para. Todo queda en supervisor.log y en autonomo/estado.json, que lee la
-sala; los logs de la sesión van a autonomo/AAAA-MM-DD.log (0600, 30 días).
+uso o para. Todo queda en supervisor.log y en autonomo/estado.json (--estado);
+las puertas y el CI en rojo, además, al final de estado.md (C.7 del kit: sin
+avisos de pago ni servicios externos). Los logs de la sesión van a
+autonomo/AAAA-MM-DD.log (0600, 30 días). Para pararlo, Ctrl+C en su terminal.
 
 Códigos de salida: 0 (fin normal: fase terminada, tope diario o --una), 1
 (error), 2 (uso o comprobaciones previas: falta bwrap o socat, sin instalar,
@@ -50,9 +51,8 @@ from pathlib import Path
 
 CASA = Path.home()
 INSTALADA = CASA / ".local" / "lib" / "pharmasignal"
-DE_LA_COPIA = [".claude", "scripts/git", "scripts/autonomo.sh", "scripts/autonomo.py",
-               "herramientas/sala/cola.py", "config.toml"]
-MOTIVO = re.compile(r"motivo=(lista|pausa|puerta|fin_fase|atasco|sin_tareas)")
+DE_LA_COPIA = [".claude", "scripts/git", "scripts/autonomo.sh", "scripts/autonomo.py", "config.toml"]
+MOTIVO = re.compile(r"motivo=(lista|puerta|fin_fase|atasco|sin_tareas)")
 RAMA = re.compile(r"rama=(fase\d+/\d+\.\d+-[a-z0-9][a-z0-9.-]*)")
 LIMITE = re.compile(r"usage limit|limit reached|rate.?limit|out of (?:extra )?usage|límite de uso", re.I)
 REINICIO = re.compile(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", re.I)
@@ -157,7 +157,7 @@ def generar_ajustes(repo, clon, privado, autonomia):
     permisos = ajustes.setdefault("permissions", {})
     permisos.pop("defaultMode", None)
     deny = permisos.setdefault("deny", [])
-    for regla in ("Bash(claude *)", "Bash(gh *)", f"Edit({privado}/sala/**)", f"Write({privado}/sala/**)",
+    for regla in ("Bash(claude *)", "Bash(gh *)", f"Edit({privado}/autonomo/**)", f"Write({privado}/autonomo/**)",
                   f"Edit({INSTALADA}/**)", f"Write({INSTALADA}/**)", "WebSearch"):
         if regla not in deny:
             deny.append(regla)
@@ -257,32 +257,6 @@ def comprobar_instalacion(rutas):
         if not shutil.which(programa, path="/usr/bin:/bin:/usr/local/bin"):
             raise Fallo(2, f"Falta {programa}: el sandbox es obligatorio en modo autónomo")
     return meta
-
-
-# ---------------------------------------------------------------- cola de la sala
-def cargar_cola():
-    sys.path.insert(0, str(INSTALADA / "herramientas" / "sala"))
-    import cola  # noqa: PLC0415
-    return cola
-
-
-def aplicar_ordenes(rutas, conf):
-    """Aplica pausar, anular_pausa y reanudar; devuelve True si hay que despertar (reanudar)."""
-    carpeta = rutas.privado / conf["sala"]["carpeta"]
-    if not carpeta.is_dir():
-        return False
-    cola = cargar_cola()
-    limites = {k: conf["sala"][k] for k in ("orden_libre_max", "opcion_puerta_max", "nota_puerta_max")}
-    despertar = False
-    for orden in cola.pendientes(carpeta, limites):
-        if orden["orden"] in ("pausar", "anular_pausa", "reanudar"):
-            cola.marcar(carpeta, orden["id"], "aplicada", "Aplicada por autonomo.sh")
-            despertar = despertar or orden["orden"] in ("reanudar", "anular_pausa")
-    return despertar
-
-
-def hay_pausa(rutas, conf):
-    return (rutas.privado / conf["sala"]["carpeta"] / "pausa").exists()
 
 
 # ---------------------------------------------------------------- sesiones
@@ -401,13 +375,14 @@ def integrar(rutas, meta, rama):
     return resultado.returncode, resumen
 
 
-def dormir(segundos, rutas, conf):
-    """Duerme a trozos; vuelve antes si llega reanudar o anular_pausa."""
-    final = time.monotonic() + segundos
-    while time.monotonic() < final:
-        time.sleep(min(conf["autonomia"]["sondeo_pausa_s"], max(0.0, final - time.monotonic())))
-        if aplicar_ordenes(rutas, conf):
-            return
+def dormir(segundos):
+    time.sleep(segundos)
+
+
+def avisar(rutas, texto):
+    """Aviso para Santos al final de estado.md (puerta abierta o CI en rojo)."""
+    escribir_privado(rutas.privado / "estado.md", f"\n- Aviso de autonomo.sh ({ahora().date().isoformat()}): {texto}\n",
+                     anadir=True)
 
 
 def podar_logs(rutas, dias):
@@ -426,13 +401,6 @@ def bucle(rutas, una=False, tarea=None):
     avisos = []
     while True:
         podar_logs(rutas, autonomia["retencion_dias"])
-        aplicar_ordenes(rutas, conf)
-        if hay_pausa(rutas, conf):
-            poner_estado(rutas, "pausado", "Pausa pedida desde la sala")
-            if una:
-                return 0
-            dormir(autonomia["sondeo_pausa_s"], rutas, conf)
-            continue
         comprobar_instalacion(rutas)
         preparar_clon(meta, autonomia)
         if not contar_sesion(rutas, conf):
@@ -453,7 +421,7 @@ def bucle(rutas, una=False, tarea=None):
             anotar(rutas, "-", f"límite de uso o sesión cortada; reintento en {espera // 60} min")
             if una:
                 return 0
-            dormir(espera, rutas, conf)
+            dormir(espera)
             continue
         intentos_limite = 0
         if not motivo:
@@ -464,7 +432,7 @@ def bucle(rutas, una=False, tarea=None):
                 return 1
             if una:
                 return 1
-            dormir(retrocesos[0] * 60, rutas, conf)
+            dormir(retrocesos[0] * 60)
             continue
         errores = 0
         motivo = motivo.group(1)
@@ -485,6 +453,7 @@ def bucle(rutas, una=False, tarea=None):
                 anotar(rutas, ident, "puerta: no se integra sola", "", str(resumen.get("motivo", ""))[:150])
                 avisos.append(f"La rama {rama} espera a Santos para integrarse (puerta). Sigue con otra tarea.")
                 poner_estado(rutas, "puerta", f"{rama} espera a Santos", ident)
+                avisar(rutas, f"la rama {rama} no se integra sola (puerta); intégrala con scripts/git/integrar.sh {rama}")
             elif codigo_i == 4:
                 anotar(rutas, ident, "CI en rojo: revertida", sha)
                 avisos.append(f"El CI falló tras integrar {rama}; se revirtió. Arregla la tarea en {rama}-r1.")
@@ -492,9 +461,8 @@ def bucle(rutas, una=False, tarea=None):
             else:
                 anotar(rutas, ident, f"CI en rojo sin poder revertir (código {codigo_i})", sha)
                 poner_estado(rutas, "ci_rojo", "CI en rojo y el revert falló: mira main", ident, ci_rojo=True)
+                avisar(rutas, f"CI en rojo tras integrar {rama} y el revert falló; main necesita a Santos")
                 return 1
-        elif motivo == "pausa":
-            poner_estado(rutas, "pausado", "El supervisor paró por la pausa")
         elif motivo in ("fin_fase", "sin_tareas"):
             poner_estado(rutas, "parado", "No quedan tareas desbloqueadas en la fase")
             anotar(rutas, "-", "parado: fin de fase o sin tareas")

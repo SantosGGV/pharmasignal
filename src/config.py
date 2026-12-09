@@ -66,27 +66,6 @@ CIENCIA_FILAS_LOTE = _cfg["ciencia"]["filas_lote"]
 CIENCIA_GRUPOS_MAX = _cfg["ciencia"]["grupos_max"]
 CIENCIA_LIMITE_FILAS = _cfg["ciencia"]["limite_filas"]
 
-SALA_CARPETA = _cfg["sala"]["carpeta"]
-SALA_HOST = _cfg["sala"]["host"]
-SALA_PUERTO = _cfg["sala"]["puerto"]
-SALA_SONDEO_S = _cfg["sala"]["sondeo_s"]
-SALA_LINEAS_MEMORIA = _cfg["sala"]["lineas_memoria"]
-SALA_RESUMEN_MAX = _cfg["sala"]["resumen_max"]
-SALA_RETENCION_DIAS = _cfg["sala"]["retencion_dias"]
-SALA_MEMORIA_MAX_MB = _cfg["sala"]["memoria_max_mb"]
-SALA_PRESUPUESTO_MEMORIA_MB = _cfg["sala"]["presupuesto_memoria_mb"]
-SALA_PRESUPUESTO_CPU_PCT = _cfg["sala"]["presupuesto_cpu_pct"]
-SALA_CLIENTES_SSE_MAX = _cfg["sala"]["clientes_sse_max"]
-SALA_LATIDO_S = _cfg["sala"]["latido_s"]
-SALA_ACCIONES_AGENTE = _cfg["sala"]["acciones_agente"]
-SALA_INTENTOS_ENTRADA_MIN = _cfg["sala"]["intentos_entrada_min"]
-SALA_PENSANDO_S = _cfg["sala"]["pensando_s"]
-SALA_SIN_RESPUESTA_S = _cfg["sala"]["sin_respuesta_s"]
-SALA_USO_CADUCA_S = _cfg["sala"]["uso_caduca_s"]
-SALA_ORDEN_LIBRE_MAX = _cfg["sala"]["orden_libre_max"]
-SALA_OPCION_PUERTA_MAX = _cfg["sala"]["opcion_puerta_max"]
-SALA_NOTA_PUERTA_MAX = _cfg["sala"]["nota_puerta_max"]
-SALA_ORDENES_HORA_MAX = _cfg["sala"]["ordenes_hora_max"]
 
 AUTONOMIA_CI_ESPERA_MIN = _cfg["autonomia"]["ci_espera_min"]
 AUTONOMIA_FICHEROS_PROTEGIDOS = list(_cfg["autonomia"]["ficheros_protegidos"])
@@ -95,7 +74,6 @@ AUTONOMIA_DOMINIOS = list(_cfg["autonomia"]["dominios"])
 AUTONOMIA_DOMINIOS_CONSULTA = list(_cfg["autonomia"]["dominios_consulta"])
 AUTONOMIA_RETROCESOS_MIN = list(_cfg["autonomia"]["retrocesos_min"])
 AUTONOMIA_SESIONES_DIA_MAX = _cfg["autonomia"]["sesiones_dia_max"]
-AUTONOMIA_SONDEO_PAUSA_S = _cfg["autonomia"]["sondeo_pausa_s"]
 AUTONOMIA_SESION_MAX_H = _cfg["autonomia"]["sesion_max_h"]
 AUTONOMIA_RETENCION_DIAS = _cfg["autonomia"]["retencion_dias"]
 

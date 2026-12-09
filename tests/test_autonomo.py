@@ -1,4 +1,4 @@
-"""Pruebas de scripts/autonomo.py (tarea 0.16): instalación, bucle, límite, pausa, candado y guardas.
+"""Pruebas de scripts/autonomo.py (tarea 0.16): instalación, bucle, límite, candado, avisos y guardas.
 
 Sin red ni claude de verdad: repo de juguete con origin local, copia instalada en un HOME
 temporal, un `claude` falso que contesta en stream-json y un integrar.sh falso.
@@ -48,8 +48,7 @@ def entorno(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     privado = tmp_path / "privado"
-    (privado / "sala").mkdir(parents=True)
-    (privado / "sala" / "clave").write_bytes(b"k" * 40)
+    privado.mkdir()
     monkeypatch.setenv("PHARMASIGNAL_PRIVADO", str(privado))
     monkeypatch.delenv("PHARMASIGNAL_BASE", raising=False)
     # Origin (bare local) con la maquinaria mínima.
@@ -68,8 +67,6 @@ def entorno(tmp_path, monkeypatch):
     (repo / "scripts" / "git" / "integrar.sh").chmod(0o755)
     shutil.copy(RAIZ / "scripts" / "autonomo.py", repo / "scripts" / "autonomo.py")
     shutil.copy(RAIZ / "scripts" / "autonomo.sh", repo / "scripts" / "autonomo.sh")
-    (repo / "herramientas" / "sala").mkdir(parents=True)
-    shutil.copy(RAIZ / "herramientas" / "sala" / "cola.py", repo / "herramientas" / "sala" / "cola.py")
     shutil.copy(RAIZ / "config.toml", repo / "config.toml")
     subprocess.run(GIT + ["add", "-A"], cwd=repo, check=True)
     subprocess.run(GIT + ["commit", "-q", "-m", "inicio"], cwd=repo, check=True)
@@ -206,27 +203,13 @@ def test_espera_hasta_el_reinicio(entorno):
     assert m.espera_limite("sin hora", 9, [15, 30]) == 30 * 60
 
 
-def test_pausa(entorno):
+def test_puerta_y_ci_rojo_avisan_en_estado_md(entorno):
     e = entorno
     instalar(e)
-    (e["privado"] / "sala" / "pausa").write_text("{}")
+    (e["home"] / ".local" / "lib" / "codigo_integrar").write_text("3")
     assert e["m"].main(["--una"]) == 0
-    assert llamadas(e) == []
-    assert estado(e)["estado"] == "pausado"
-
-
-def test_reanudar_firmado_quita_la_espera(entorno):
-    e = entorno
-    instalar(e)
-    sys.path.insert(0, str(RAIZ / "herramientas" / "sala"))
-    import cola
-    entrada = cola.firmar({"v": 2, "id": "r1", "ts": "x", "origen": "web", "orden": "reanudar", "args": {}},
-                          b"k" * 40)
-    (e["privado"] / "sala" / "cola_ordenes.jsonl").write_text(json.dumps(entrada) + "\n")
-    conf = e["m"].config_instalada()
-    assert e["m"].aplicar_ordenes(e["m"].Rutas(str(e["privado"])), conf) is True
-    hechas = (e["privado"] / "sala" / "ordenes_hechas.jsonl").read_text()
-    assert '"aplicada"' in hechas
+    texto = (e["privado"] / "estado.md").read_text()
+    assert "Aviso de autonomo.sh" in texto and "fase1/1.0-eliminados" in texto
 
 
 def test_candado(entorno):
