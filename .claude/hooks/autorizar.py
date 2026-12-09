@@ -416,6 +416,14 @@ def evaluar(datos, conf_lazy):
             if not isinstance(ruta, str):
                 return "denegar", f"{herramienta} con ruta ilegible"
             evaluar_ruta("Read", os.path.join(cwd, ruta), cwd, autonomo, conf_lazy())
+            real = os.path.realpath(os.path.expanduser(os.path.join(cwd, ruta)))
+            casa = os.path.realpath(os.path.expanduser("~"))
+            privado = privada()
+            sensibles = [os.path.join(casa, c) for c in CREDENCIALES] + ["/proc"]
+            if privado:
+                sensibles.append(os.path.join(os.path.realpath(privado), "autonomo"))
+            if any(s.startswith(real.rstrip("/") + "/") for s in sensibles):
+                raise Denegar(f"P6: {herramienta} recursivo sobre una carpeta que contiene credenciales")
             return "aprobar", ""
         if herramienta == "WebFetch":
             url = entrada.get("url")

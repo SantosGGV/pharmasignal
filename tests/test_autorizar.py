@@ -361,3 +361,10 @@ def test_interactivo_fuera_del_repo_lo_decide_santos(repo, privado):
     assert decision(repo, privado, "Write", {"file_path": "/etc/hosts"}) == "nada"
     assert decision(repo, privado, "Write", {"file_path": str(privado / "estado.md")}) == "allow"
     assert decision(repo, privado, "Write", {"file_path": str(repo / "src" / "x.py")}) == "allow"
+
+
+def test_busqueda_recursiva_sobre_credenciales(repo, privado):
+    home = casa(privado, True)
+    for ruta in (str(home), str(home / ".claude"), str(privado), "/"):
+        assert decision(repo, privado, "Grep", {"pattern": "x", "path": ruta}) == "deny"
+    assert decision(repo, privado, "Grep", {"pattern": "x", "path": str(repo)}) == "allow"
