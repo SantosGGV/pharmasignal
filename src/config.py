@@ -81,6 +81,26 @@ LANZADOR_CANDADO = str(Path(_cfg["lanzador"]["candado"]).expanduser())
 LANZADOR_ESPACIO_MIN_GB = _cfg["lanzador"]["espacio_min_gb"]
 LANZADOR_ESPERA_TERMINAR_S = _cfg["lanzador"]["espera_terminar_s"]
 LANZADOR_DISCOS_EXTRA = _cfg["lanzador"]["discos_extra"]
+LANZADOR_TEMPORAL = str(Path(_cfg["lanzador"]["temporal"]).expanduser())
+LANZADOR_IVY = str(Path(_cfg["lanzador"]["ivy"]).expanduser())
+
+
+def entorno_spark():
+    """Variables de entorno para que Spark escriba su temporal en LANZADOR_TEMPORAL
+    y no en /tmp, que el sandbox deja en solo lectura.
+
+    La JVM no mira TMPDIR, y spark-submit crea su carpeta temporal antes de leer la
+    configuración de la sesión: por eso va por SPARK_SUBMIT_OPTS (java.io.tmpdir, e
+    ivy.home para la caché de paquetes) y SPARK_LOCAL_DIRS (spark.local.dir). Crea
+    las carpetas, solo para el usuario.
+    """
+    temporal, ivy = Path(LANZADOR_TEMPORAL), Path(LANZADOR_IVY)
+    for carpeta in (temporal, ivy):
+        carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
+    previas = os.environ.get("SPARK_SUBMIT_OPTS", "").split()
+    nuevas = [o for o in (f"-Djava.io.tmpdir={temporal}", f"-Divy.home={ivy}") if o not in previas]
+    opts = " ".join(previas + nuevas)
+    return {"TMPDIR": str(temporal), "SPARK_LOCAL_DIRS": str(temporal), "SPARK_SUBMIT_OPTS": opts}
 
 
 def _ruta(clave):

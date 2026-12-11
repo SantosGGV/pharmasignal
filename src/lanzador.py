@@ -39,7 +39,6 @@ import stat
 # subprocess solo lanza sys.executable con scripts validados, sin shell.
 import subprocess  # nosec B404
 import sys
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -129,10 +128,10 @@ def menor_espacio_libre(base, discos_extra):
     """(ruta, GB libres) del disco con menos espacio entre la base, la temporal y los
     discos extra que existan, o None si no existe ninguno.
 
-    La temporal es donde Spark vuelca el shuffle por defecto. En WSL2 el disco de
+    La temporal es donde Spark vuelca el shuffle ([lanzador] temporal). En WSL2 el disco de
     Linux es virtual y aparenta casi 1 TB libre: el que se llena es /mnt/c.
     """
-    rutas = [str(base), tempfile.gettempdir(), *map(str, discos_extra)]
+    rutas = [str(base), config.LANZADOR_TEMPORAL, *map(str, discos_extra)]
     libres = [(ruta, shutil.disk_usage(ruta).free / 1024**3)
               for ruta in dict.fromkeys(rutas) if Path(ruta).exists()]
     return min(libres, key=lambda par: par[1], default=None)
@@ -225,7 +224,7 @@ def terminar(proc, espera):
 def ejecutar_script(script, log, fd_candado, cwd, espera, extra_entorno=None):
     """Ejecuta un script con el mismo Python, copia su salida a la terminal y al log
     y devuelve su código de salida."""
-    entorno = dict(os.environ, PYTHONUNBUFFERED="1", **(extra_entorno or {}))
+    entorno = dict(os.environ, PYTHONUNBUFFERED="1", **config.entorno_spark(), **(extra_entorno or {}))
     # El script va en su propia sesión para poder pararlo entero (con la JVM)
     # y hereda el candado: si el lanzador muere, el candado sigue cogido hasta
     # que el script termina. Sin shell; el script lo valida validar_scripts.

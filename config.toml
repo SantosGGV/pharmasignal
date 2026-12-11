@@ -149,6 +149,12 @@ retencion_dias = 30
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por
 # base ni por worktree), para que nunca corran dos ejecuciones de Spark a la vez.
 candado = "~/.cache/pharmasignal/pipeline.lock"
+# Temporal de Spark (spark.local.dir, java.io.tmpdir y TMPDIR de los scripts):
+# dentro de ~/.cache/pharmasignal, que el sandbox deja escribir; /tmp no.
+temporal = "~/.cache/pharmasignal/tmp"
+# Caché de Ivy, donde spark-submit resuelve y guarda el paquete de Delta (ivy.home);
+# por defecto iría a ~/.ivy2.5.2, fuera de lo que el sandbox deja escribir.
+ivy = "~/.cache/pharmasignal/ivy"
 # Espacio libre mínimo, en GB, en la partición de la base y en la temporal de
 # Spark. Es un suelo estimado, no medido. En WSL2 el disco virtual aparenta más
 # espacio del que hay: manda el libre del disco de Windows (df -h /mnt/c).
