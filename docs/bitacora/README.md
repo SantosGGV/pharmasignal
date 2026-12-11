@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-11 | 0.16 | El modo autónomo no arrancaba: `--setting-sources user` dejaba fuera los agentes del proyecto; ahora `user,project` con solo las guardas en `ajustes.json`, fallo de `claude` en voz alta y `--seco` (ADR 0085) | [2026-12-11_0.16-supervisor-agente.md](2026-12-11_0.16-supervisor-agente.md) |
 | 2026-12-11 | 0.16 | Hook de términos dentro del sandbox: se salta avisando y la revisión la hace `integrar.sh --auto` en cada commit (ADR 0084) | [2026-12-11_0.16-sandbox-terminos.md](2026-12-11_0.16-sandbox-terminos.md) |
 | 2026-12-10 | 0.16 | Arreglo del CI: `test_integrar` sin depender de gitleaks instalado y Spark con temporal y caché de Ivy dentro del sandbox; 947 pruebas en verde en el entorno del CI | [2026-12-10_0.16-ci.md](2026-12-10_0.16-ci.md) |
 | 2026-12-09 | 0.16 | Autonomía total: autorización por hook, integración fuera de Claude y bucle sin cabeza en un clon aparte; veto de seguridad en tres vueltas, incidente del hook que bloqueó todo y retirada de la sala de control (0.17); 944 pruebas en verde y 17 saltadas (antes 922; 898 tras retirar la sala) y ADR 0074 a 0082 | [2026-12-09_0.16-autonomia-total.md](2026-12-09_0.16-autonomia-total.md) |

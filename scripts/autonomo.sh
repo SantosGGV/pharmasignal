@@ -3,6 +3,7 @@
 #   scripts/autonomo.sh --instalar        una vez (y tras integrar cambios de maquinaria)
 #   scripts/autonomo.sh [--una] [--tarea 1.0]
 #   scripts/autonomo.sh --estado
+#   scripts/autonomo.sh --seco           prueba de arranque, sin integrar nada
 # Salvo --instalar, siempre corre la copia instalada de solo lectura de origin/main
 # (~/.local/lib/pharmasignal), no la del árbol de trabajo. El detalle, en scripts/autonomo.py.
 set -euo pipefail

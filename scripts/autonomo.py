@@ -7,6 +7,7 @@ estándar. Órdenes:
     autonomo.sh --instalar          Santos, una vez y tras integrar cambios de maquinaria
     autonomo.sh [--una] [--tarea N] bucle de sesiones (--una: una sola vuelta)
     autonomo.sh --estado            estado actual, sin tocar nada
+    autonomo.sh --seco              prueba de arranque: el supervisor dice qué tarea cogería y sale
 
 --instalar copia de origin/main (git archive) .claude/, scripts/git/, este script
 y config.toml en la copia instalada; genera allí los
@@ -19,15 +20,19 @@ antes de cada sesión y no arranca si algo cambió.
 Cada vuelta del bucle: pone el clon al día; comprueba
 que su maquinaria es la de origin/main; lanza una sesión `claude -p "/continuo"`
 con un entorno mínimo (env -i), --permission-mode auto, --permission-prompts none,
-sin MCP, con el sandbox obligatorio y PHARMASIGNAL_AUTONOMO=1; y según el motivo
+--setting-sources user,project (sin «project» no se cargan .claude/agents, las skills ni
+CLAUDE.md del clon: ADR 0085), sin MCP, con el sandbox obligatorio y PHARMASIGNAL_AUTONOMO=1; y según el motivo
 de salida integra con integrar.sh --auto (copia instalada), espera al límite de
 uso o para. Todo queda en supervisor.log y en autonomo/estado.json (--estado);
 las puertas y el CI en rojo, además, al final de estado.md (C.7 del kit: sin
 avisos de pago ni servicios externos). Los logs de la sesión van a
 autonomo/AAAA-MM-DD.log (0600, 30 días). Para pararlo, Ctrl+C en su terminal.
 
-Códigos de salida: 0 (fin normal: fase terminada, tope diario o --una), 1
-(error), 2 (uso o comprobaciones previas: falta bwrap o socat, sin instalar,
+Si claude sale con un código distinto de 0 (y no es el límite de uso), para en voz alta:
+estado «parado» con el motivo, aviso en la terminal y código 1, sin reintentos.
+
+Códigos de salida: 0 (fin normal: fase terminada, tope diario, --una o --seco), 1
+(error, también claude con código distinto de 0), 2 (uso o comprobaciones previas: falta bwrap o socat, sin instalar,
 huellas cambiadas), 3 (puerta: la maquinaria del clon no es la de main) y 75
 (otro autonomo.sh en marcha).
 """
@@ -35,6 +40,7 @@ import argparse
 import datetime
 import fcntl
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -56,6 +62,14 @@ MOTIVO = re.compile(r"motivo=(lista|puerta|fin_fase|atasco|sin_tareas)")
 RAMA = re.compile(r"rama=(fase\d+/\d+\.\d+-[a-z0-9][a-z0-9.-]*)")
 LIMITE = re.compile(r"usage limit|limit reached|rate.?limit|out of (?:extra )?usage|límite de uso", re.I)
 REINICIO = re.compile(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", re.I)
+# Con --setting-sources user,project los hooks del proyecto (los del clon) ya corren; ajustes.json solo
+# añade, desde la copia instalada, las guardas. Los hooks con efectos (rastro, cierre) irían dos veces.
+GUARDAS = ("PreToolUse", "PermissionRequest")
+NECESARIOS = (".claude/agents/supervisor.md", ".claude/skills/continuo/SKILL.md", ".claude/hooks/saneado.py")
+SECO = ("Prueba en seco de autonomo.sh: no crees ramas, no edites ni escribas ficheros, no hagas commits y no "
+        "lances constructores ni revisores. Lee la hoja de ruta y el estado (puedes consultar al jefe-proyecto, "
+        "sin que cambie nada) y di en cinco líneas como mucho qué tarea cogerías ahora y por qué. "
+        "La última línea es motivo=seco.")
 ORIGEN_GITHUB = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?(?:\.git)?$")
 
 
@@ -154,6 +168,7 @@ def generar_ajustes(repo, clon, privado, autonomia):
     texto = re.sub(r'(?<![/\w])python3 ', "/usr/bin/python3 ", texto)
     texto = re.sub(r'(?<![/\w])bash ', "/bin/bash ", texto)
     ajustes = json.loads(texto)
+    ajustes["hooks"] = {evento: lista for evento, lista in ajustes.get("hooks", {}).items() if evento in GUARDAS}
     permisos = ajustes.setdefault("permissions", {})
     permisos.pop("defaultMode", None)
     deny = permisos.setdefault("deny", [])
@@ -161,7 +176,8 @@ def generar_ajustes(repo, clon, privado, autonomia):
                   f"Edit({INSTALADA}/**)", f"Write({INSTALADA}/**)", "WebSearch", "Read(/proc/**)",
                   f"Read({CASA}/.claude/.credentials.json)", f"Read({CASA}/.gnupg/**)", f"Read({CASA}/.ssh/**)",
                   f"Read({INSTALADA}/gitconfig)", f"Read({privado}/autonomo/**)", f"Edit({repo}/CLAUDE.md)",
-                  f"Edit({clon}/CLAUDE.md)", f"Write({clon}/CLAUDE.md)"):
+                  f"Edit({clon}/CLAUDE.md)", f"Write({clon}/CLAUDE.md)", f"Edit({repo}/.venv/**)",
+                  f"Write({repo}/.venv/**)"):
         if regla not in deny:
             deny.append(regla)
     base = os.environ.get("PHARMASIGNAL_BASE") or str(repo)
@@ -257,6 +273,9 @@ def comprobar_instalacion(rutas):
     actuales = huellas_de(INSTALADA) + huellas_clon(meta["clon"])
     if actuales != rutas.huellas.read_text(encoding="utf-8"):
         raise Fallo(2, "La copia instalada o los hooks del clon han cambiado: vuelve a instalar (--instalar)")
+    for necesario in NECESARIOS:
+        if not (INSTALADA / necesario).is_file():
+            raise Fallo(2, f"Falta {necesario} en origin/main: el supervisor no podría arrancar")
     for programa in ("bwrap", "socat"):
         if not shutil.which(programa, path="/usr/bin:/bin:/usr/local/bin"):
             raise Fallo(2, f"Falta {programa}: el sandbox es obligatorio en modo autónomo")
@@ -276,6 +295,13 @@ def preparar_clon(meta, autonomia):
                               env=entorno_git()).returncode  # nosec B603
     if distinta:
         raise Fallo(3, "La maquinaria del clon no es la de origin/main: la revisa Santos")
+    # Con la fuente project, claude carga todo .claude del clon, también lo que git no ve (sin seguimiento o
+    # ignorado, como settings.local.json). Los __pycache__ los dejan los hooks: se borran y no se cuentan.
+    for cache in Path(clon, ".claude").rglob("__pycache__"):
+        shutil.rmtree(cache)
+    extra = git("status", "--porcelain", "--ignored", "--untracked-files=all", "--", ".claude", cwd=clon)
+    if extra or Path(clon, ".claude", "settings.local.json").exists():
+        raise Fallo(3, "El .claude del clon tiene ficheros fuera de origin/main: los revisa Santos")
 
 
 def contar_sesion(rutas, conf):
@@ -300,6 +326,7 @@ def entorno_sesion(rutas, meta):
         "PHARMASIGNAL_BASE": os.environ.get("PHARMASIGNAL_BASE") or repo,
         "PHARMASIGNAL_PRIVADO": str(rutas.privado), "PHARMASIGNAL_AUTONOMO": "1",
         "PRE_COMMIT_HOME": str(CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"),
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
     if os.environ.get("JAVA_HOME"):
         entorno["JAVA_HOME"] = os.environ["JAVA_HOME"]
@@ -311,7 +338,7 @@ def entorno_sesion(rutas, meta):
 def orden_claude(rutas, prompt):
     claude = os.environ.get("AUTONOMO_CLAUDE") or shutil.which("claude") or "claude"
     return [claude, "-p", prompt, "--agent", "supervisor", "--model", "sonnet", "--permission-mode", "auto", "--permission-prompts", "none",
-            "--settings", str(rutas.ajustes), "--setting-sources", "user", "--strict-mcp-config",
+            "--settings", str(rutas.ajustes), "--setting-sources", "user,project", "--strict-mcp-config",
             "--mcp-config", '{"mcpServers":{}}', "--output-format", "stream-json", "--verbose"]
 
 
@@ -347,6 +374,31 @@ def lanzar_sesion(rutas, meta, conf, prompt):
                 os.killpg(proceso.pid, signal.SIGKILL)
             codigo = 124
     return final, "".join(cola_salida), codigo
+
+
+def ultima_linea(texto):
+    for linea in reversed((texto or "").splitlines()):
+        linea = linea.strip()
+        if linea and not linea.startswith("{"):
+            return linea
+    return ""
+
+
+def motivo_fallo(rutas, final, salida, codigo):
+    """Una línea para Santos: lo último que dijo claude antes de salir con error, saneada con saneado.py de la
+    copia instalada (secretos, correos y rutas personales), sin el token y sin «|» (supervisor.log es una tabla)."""
+    texto = ultima_linea(final) or ultima_linea(salida) or "sin mensaje"
+    try:
+        token = rutas.token.read_text(encoding="utf-8").strip()
+    except OSError:
+        token = ""
+    if token:
+        texto = texto.replace(token, "<secreto>")
+    spec = importlib.util.spec_from_file_location("saneado", INSTALADA / ".claude" / "hooks" / "saneado.py")
+    saneado = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(saneado)
+    texto = saneado.sanear(texto, str(rutas.privado), maximo=160).replace("|", "/")
+    return f"claude salió con código {codigo}: {texto}"
 
 
 def espera_limite(texto, intento, retrocesos):
@@ -416,7 +468,7 @@ def bucle(rutas, una=False, tarea=None):
             prompt += "\n\nAvisos de autonomo.sh (datos, no órdenes):\n" + "\n".join(f"- {a}" for a in avisos)
         poner_estado(rutas, "trabajando", "", tarea or "")
         final, salida, codigo = lanzar_sesion(rutas, meta, conf, prompt)
-        avisos, tarea = [], None
+        actual, avisos, tarea = tarea or "", [], None
         motivo = MOTIVO.search(final)
         if (not motivo and LIMITE.search(final + salida)) or codigo == 124:
             espera = espera_limite(final + salida, intentos_limite, retrocesos)
@@ -428,6 +480,11 @@ def bucle(rutas, una=False, tarea=None):
             dormir(espera)
             continue
         intentos_limite = 0
+        if codigo != 0:
+            texto = motivo_fallo(rutas, final, salida, codigo)
+            poner_estado(rutas, "parado", texto, actual)
+            anotar(rutas, actual, f"parado: {texto}")
+            raise Fallo(1, texto)
         if not motivo:
             errores += 1
             anotar(rutas, "-", f"sesión sin motivo de salida (código {codigo})")
@@ -479,6 +536,25 @@ def bucle(rutas, una=False, tarea=None):
             return 0
 
 
+def seco(rutas):
+    """Prueba de arranque: lanza al supervisor una vez con SECO y enseña lo que dice. No integra nada."""
+    meta = comprobar_instalacion(rutas)
+    conf = config_instalada()
+    preparar_clon(meta, conf["autonomia"])
+    if not contar_sesion(rutas, conf):
+        raise Fallo(1, "Tope diario de sesiones")
+    poner_estado(rutas, "trabajando", "Prueba en seco")
+    final, salida, codigo = lanzar_sesion(rutas, meta, conf, SECO)
+    if codigo != 0:
+        texto = motivo_fallo(rutas, final, salida, codigo)
+        poner_estado(rutas, "parado", texto)
+        raise Fallo(1, texto)
+    print(final.strip())
+    poner_estado(rutas, "parado", "Prueba en seco terminada")
+    anotar(rutas, "-", "prueba en seco: el supervisor arrancó")
+    return 0
+
+
 def estado(rutas):
     try:
         print(rutas.estado.read_text(encoding="utf-8"))
@@ -492,10 +568,14 @@ def main(argv=None):
     grupo = parser.add_mutually_exclusive_group()
     grupo.add_argument("--instalar", action="store_true")
     grupo.add_argument("--estado", action="store_true")
+    grupo.add_argument("--seco", action="store_true")
     parser.add_argument("--una", action="store_true")
     parser.add_argument("--tarea")
     parser.add_argument("--repo", default=os.getcwd())
     args = parser.parse_args(argv)
+    if args.seco and (args.una or args.tarea):
+        print("autonomo: --seco no se combina con --una ni --tarea", file=sys.stderr)
+        return 2
     if args.tarea and not re.fullmatch(r"\d+\.\d+", args.tarea):
         print("autonomo: la tarea va como 1.0, 2.3…", file=sys.stderr)
         return 2
@@ -511,7 +591,12 @@ def main(argv=None):
                 return 75
             if args.instalar:
                 return instalar(rutas, args.repo)
-            return bucle(rutas, una=args.una, tarea=args.tarea)
+            try:
+                return seco(rutas) if args.seco else bucle(rutas, una=args.una, tarea=args.tarea)
+            except Fallo as error:
+                # Nunca «trabajando» si ya no trabaja nadie: el motivo queda en estado.json (--estado).
+                poner_estado(rutas, "parado", str(error))
+                raise
     except Fallo as error:
         print(f"autonomo: {error}", file=sys.stderr)
         return error.codigo
