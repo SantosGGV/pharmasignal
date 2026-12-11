@@ -446,6 +446,24 @@ def test_guardas_instaladas_con_python_del_sistema_aislado(entorno):
     ajustes = json.loads((e["home"] / ".local" / "lib" / "pharmasignal" / "ajustes.json").read_text())
     comandos = [h["command"] for lista in ajustes["hooks"].values() for bloque in lista for h in bloque["hooks"]]
     assert comandos and all(c.startswith("/usr/bin/python3 -I ") for c in comandos)
+    assert all(c.count(" -I ") == 1 and "$CLAUDE_PROJECT_DIR" not in c for c in comandos)
     venv = str(e["repo"].resolve() / ".venv")
     assert venv in ajustes["sandbox"]["filesystem"]["denyWrite"]
     assert venv not in " ".join(ajustes["sandbox"]["filesystem"]["allowWrite"])
+
+
+def test_la_regex_de_interpretes_solo_toca_los_hooks(entorno):
+    """Revisión de seguridad de la 0.16-cierre: una regla deny con python3 no puede reescribirse y dejar de coincidir."""
+    e = entorno
+    settings = e["repo"] / ".claude" / "settings.json"
+    datos = json.loads(settings.read_text())
+    datos["permissions"]["deny"].append("Bash(python3 -c *)")
+    datos["hooks"]["PreToolUse"][0]["hooks"].append({"type": "command", "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""})
+    settings.write_text(json.dumps(datos))
+    subprocess.run(GIT + ["commit", "-qam", "deny con python3"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    instalar(e)
+    ajustes = json.loads((e["home"] / ".local" / "lib" / "pharmasignal" / "ajustes.json").read_text())
+    assert "Bash(python3 -c *)" in ajustes["permissions"]["deny"]
+    comandos = [h["command"] for bloque in ajustes["hooks"]["PreToolUse"] for h in bloque["hooks"]]
+    assert all(c.startswith("/usr/bin/python3 -I ") and c.count(" -I ") == 1 for c in comandos)

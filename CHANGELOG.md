@@ -132,6 +132,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
+- `generar_ajustes` cambia el intérprete solo en los comandos de los hooks; antes también habría reescrito una regla de `permissions` con `python3` (0.16).
 - Las guardas de la copia instalada corren todas con `/usr/bin/python3 -I`; `guarda_git.py` iba sin `-I` y leía el `site-packages` del usuario (0.16).
 - `.claude/agents/arquitecto.md` hablaba de las puertas «P1 a P7»; la P7 ya no existe (0.16).
 - El modo autónomo no arrancaba («--agent 'supervisor' not found»): la sesión se lanzaba con `--setting-sources user`, que no carga `.claude/agents`, las skills ni CLAUDE.md del proyecto. Ahora usa `user,project`, y `ajustes.json` solo añade las guardas, para no duplicar hooks; el `.claude` del clon no puede tener ficheros que git no vea (ADR 0085) (0.16).
