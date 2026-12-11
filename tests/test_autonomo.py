@@ -22,6 +22,18 @@ import json, os, sys
 aqui = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(aqui, "llamadas.jsonl"), "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "env": dict(os.environ), "cwd": os.getcwd()}) + "\\n")
+# Como el CLI de verdad: los agentes del proyecto (.claude/agents) solo se cargan con la fuente «project».
+argv = sys.argv[1:]
+fuentes = argv[argv.index("--setting-sources") + 1].split(",") if "--setting-sources" in argv else ["user", "project"]
+if "--agent" in argv:
+    agente = argv[argv.index("--agent") + 1]
+    if "project" not in fuentes or not os.path.isfile(os.path.join(".claude", "agents", agente + ".md")):
+        print(f"--agent '{agente}' not found. Available agents: claude, Explore, general-purpose, Plan")
+        sys.exit(1)
+codigo = os.path.join(aqui, "codigo_salida.txt")
+if os.path.exists(codigo):
+    print("Error: algo falló dentro de claude")
+    sys.exit(int(open(codigo).read()))
 final = open(os.path.join(aqui, "respuesta.txt")).read()
 print(json.dumps({"type": "system", "subtype": "init"}))
 print(json.dumps({"type": "result", "subtype": "success", "result": final}))
@@ -59,7 +71,12 @@ def entorno(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
     (repo / ".claude" / "hooks").mkdir(parents=True)
     ajustes = {"permissions": {"deny": ["Bash(git push *)"]}, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-        {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""}]}]}}
+        {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""}]}],
+        "SessionEnd": [{"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/rastro.py\""}]}]}}
+    (repo / ".claude" / "agents").mkdir()
+    (repo / ".claude" / "agents" / "supervisor.md").write_text("---\nname: supervisor\ndescription: prueba\n---\nSupervisor.\n")
+    (repo / ".claude" / "skills" / "continuo").mkdir(parents=True)
+    (repo / ".claude" / "skills" / "continuo" / "SKILL.md").write_text("---\nname: continuo\n---\nContinuo.\n")
     (repo / ".claude" / "settings.json").write_text(json.dumps(ajustes))
     (repo / ".claude" / "hooks" / "guarda_git.py").write_text("print('guarda')\n")
     (repo / "scripts" / "git").mkdir(parents=True)
@@ -258,3 +275,82 @@ def test_tarea_mal_formada(entorno):
 def test_el_lanzador_usa_la_copia_instalada():
     texto = (RAIZ / "scripts" / "autonomo.sh").read_text()
     assert '.local/lib/pharmasignal/scripts/autonomo.py' in texto and "/usr/bin/python3 -I" in texto
+
+
+def test_el_supervisor_del_proyecto_se_encuentra(entorno):
+    """Fallaba en la 0.16: con --setting-sources user, claude no ve .claude/agents y no encuentra al supervisor."""
+    e = entorno
+    instalar(e)
+    assert e["m"].main(["--una"]) == 0
+    [llamada] = llamadas(e)
+    argv = llamada["argv"]
+    assert argv[argv.index("--agent") + 1] == "supervisor"
+    assert "project" in argv[argv.index("--setting-sources") + 1].split(",")
+    assert "| 1.0 | integrada |" in supervisor(e)
+
+
+def test_ajustes_sin_hooks_duplicados(entorno):
+    """Con la fuente project, los hooks del proyecto ya corren: ajustes.json solo añade las guardas de la copia
+    instalada, y no los hooks con efectos (rastro, cierre), que irían dos veces."""
+    e = entorno
+    instalar(e)
+    ajustes = json.loads((e["home"] / ".local" / "lib" / "pharmasignal" / "ajustes.json").read_text())
+    assert set(ajustes["hooks"]) <= {"PreToolUse", "PermissionRequest"}
+    assert "PreToolUse" in ajustes["hooks"]
+
+
+def test_fallo_de_claude_en_voz_alta(entorno, monkeypatch, capsys):
+    """claude sale con código distinto de 0: estado «parado» con el motivo, aviso en la terminal, código 1,
+    sin reintentos ni esperas, y el candado libre."""
+    e = entorno
+    instalar(e)
+    (e["falso"] / "codigo_salida.txt").write_text("1")
+
+    def no_dormir(segundos):
+        raise AssertionError(f"autonomo.py no debe esperar {segundos} s tras un fallo de claude")
+
+    monkeypatch.setattr(e["m"], "dormir", no_dormir)
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 1
+    final = estado(e)
+    assert final["estado"] == "parado"
+    assert "código 1" in final["motivo"] and "algo falló dentro de claude" in final["motivo"]
+    assert "algo falló dentro de claude" in capsys.readouterr().err
+    assert "código 1" in supervisor(e)
+    with open(e["privado"] / "autonomo" / "autonomo.lock", "a") as candado:
+        fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_agente_no_encontrado_para_en_voz_alta(entorno, monkeypatch, capsys):
+    """El síntoma de la 0.16: si claude no encuentra al agente, se para y se dice, sin colgarse."""
+    e = entorno
+    instalar(e)
+    monkeypatch.setattr(e["m"], "orden_claude", lambda rutas, prompt: [
+        os.environ["AUTONOMO_CLAUDE"], "-p", prompt, "--agent", "supervisor", "--setting-sources", "user"])
+    monkeypatch.setattr(e["m"], "dormir", lambda s: (_ for _ in ()).throw(AssertionError("no debe esperar")))
+    assert e["m"].main([]) == 1
+    assert "not found" in estado(e)["motivo"] and estado(e)["estado"] == "parado"
+    assert "--agent 'supervisor' not found" in capsys.readouterr().err
+
+
+def test_sin_supervisor_en_main_no_arranca(entorno):
+    e = entorno
+    subprocess.run(GIT + ["rm", "-q", ".claude/agents/supervisor.md"], cwd=e["repo"], check=True)
+    subprocess.run(GIT + ["commit", "-q", "-m", "sin supervisor"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    instalar(e)
+    assert e["m"].main(["--una"]) == 2
+    assert llamadas(e) == []
+    assert estado(e)["estado"] == "parado" and "supervisor.md" in estado(e)["motivo"]
+
+
+def test_prueba_en_seco(entorno, capsys):
+    e = entorno
+    instalar(e)
+    (e["falso"] / "respuesta.txt").write_text("Cogería la 1.0 (casos eliminados).\nmotivo=seco")
+    assert e["m"].main(["--seco"]) == 0
+    [llamada] = llamadas(e)
+    assert "seco" in llamada["argv"][1].lower() and not llamada["argv"][1].startswith("/continuo")
+    assert "Cogería la 1.0" in capsys.readouterr().out
+    assert "integrada" not in supervisor(e)
+    assert estado(e)["estado"] == "parado"
