@@ -132,6 +132,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
+- Las guardas de la copia instalada corren todas con `/usr/bin/python3 -I`; `guarda_git.py` iba sin `-I` y leía el `site-packages` del usuario (0.16).
+- `.claude/agents/arquitecto.md` hablaba de las puertas «P1 a P7»; la P7 ya no existe (0.16).
 - El modo autónomo no arrancaba («--agent 'supervisor' not found»): la sesión se lanzaba con `--setting-sources user`, que no carga `.claude/agents`, las skills ni CLAUDE.md del proyecto. Ahora usa `user,project`, y `ajustes.json` solo añade las guardas, para no duplicar hooks; el `.claude` del clon no puede tener ficheros que git no vea (ADR 0085) (0.16).
 - Si `claude` sale con un código distinto de 0, `autonomo.py` para en voz alta: estado «parado» con el motivo saneado y en una línea, aviso en la terminal y código 1, sin quedarse en «trabajando» (0.16).
 - CI: las pruebas del modo `--auto` de `tests/test_integrar.py` ya no exigen gitleaks instalado; solo la detección real de secretos se salta, con su motivo, si falta (ADR 0083) (0.16).
