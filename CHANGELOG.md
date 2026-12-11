@@ -82,6 +82,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- Spark escribe su temporal y su caché de Ivy en `[lanzador] temporal` e `ivy` (`~/.cache/pharmasignal/`), no en `/tmp` ni en `~/.ivy2.5.2`, para funcionar dentro del sandbox; el control de espacio del lanzador mide esa temporal (ADR 0083) (0.16).
+- CI: `actions/checkout@v7`, `actions/setup-python@v7` y `actions/setup-java@v6` (0.16).
 - CLAUDE.md: Parte D con las puertas P1 a P6; la antigua P7 pasa a decisión del equipo, salvo que afloje una puerta, y entonces es P4 (0.16).
 - CLAUDE.md, regla 7: la lista de fuentes amplía `pypi.org`, `files.pythonhosted.org`, `repo1.maven.org` y los dominios de consulta (ADR 0077) (0.16).
 - `docs/criterio.md`: en «España y geografía», desde 2025Q3 el cambio de codificación afecta a todo el EEE (los 27 de la UE, NO e IS), no solo a España. La fila de `ultimo_trimestre_es` delimita qué trimestres deben estar clasificados. «Trimestres futuros» queda cubierto por el control, `age_cod` pasa a vigilado con su corrección en la 1.0, y hay una fila nueva por A2 con destino 1.12 (0.6).
@@ -128,6 +130,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
+- CI: las pruebas del modo `--auto` de `tests/test_integrar.py` ya no exigen gitleaks instalado; solo la detección real de secretos se salta, con su motivo, si falta (ADR 0083) (0.16).
 - Contadores de los controles: en cada control, evaluados = pasan + bajo el suelo + hallazgos. `suma_sin_fichero` daba 433 evaluados y 0 pasan; se corrigió con una prueba de la igualdad (0.6).
 - `.gitignore` sin las líneas repetidas `.venv/`, `__pycache__/` y `*.pyc` (0.9).
 - Comentarios que describían mal el código, solo texto y sin cambio de comportamiento: empate en la deduplicación de `curar_demo.py`, roles del sospechoso en `curar_drug.py`, N de España y d en `analisis_geografico.py`, d en `prr_ror.py` y `tests/test_prr_ror.py`, y secciones `[senal]`, `[interfaz]` y `[listados]` y `min_casos_global` en `config.toml` (0.8).

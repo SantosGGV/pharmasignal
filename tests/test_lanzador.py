@@ -576,3 +576,50 @@ def test_fallo_al_anotar_no_tapa_el_codigo(entorno, monkeypatch, capsys):
     assert lanzador.main(["todo"], fases=fases, **entorno.opciones) == 3
     assert "no se ha podido anotar" in capsys.readouterr().err
     assert lanzador.main(["todo"], fases=[entorno.fase("b", "b1")], **entorno.opciones) == 1
+
+
+# --- Temporal de Spark fuera de /tmp (0.16-ci) ----------------------------------
+
+def test_temporal_de_spark_configurada_y_permitida():
+    temporal = Path(config.LANZADOR_TEMPORAL)
+    assert temporal.is_absolute() and "~" not in config.LANZADOR_TEMPORAL
+    # Dentro de ~/.cache/pharmasignal, que el sandbox deja escribir; nunca en /tmp
+    # (solo lectura en el sandbox) ni en el repo.
+    assert temporal.is_relative_to(Path.home() / ".cache" / "pharmasignal")
+    assert not temporal.is_relative_to(Path("/tmp"))
+    assert not temporal.is_relative_to(config.RAIZ_REPO)
+    ivy = Path(config.LANZADOR_IVY)
+    assert ivy.is_relative_to(Path.home() / ".cache" / "pharmasignal") and ivy != temporal
+
+
+def test_entorno_spark_lleva_la_temporal_a_la_jvm(monkeypatch):
+    monkeypatch.delenv("SPARK_SUBMIT_OPTS", raising=False)
+    entorno = config.entorno_spark()
+    temporal, ivy = config.LANZADOR_TEMPORAL, config.LANZADOR_IVY
+    opts = f"-Djava.io.tmpdir={temporal} -Divy.home={ivy}"
+    assert entorno["TMPDIR"] == entorno["SPARK_LOCAL_DIRS"] == temporal
+    assert entorno["SPARK_SUBMIT_OPTS"] == opts
+    assert Path(temporal).is_dir() and Path(ivy).is_dir()
+    # Conserva las opciones que ya hubiera y no repite las suyas.
+    monkeypatch.setenv("SPARK_SUBMIT_OPTS", "-Xss4m")
+    assert config.entorno_spark()["SPARK_SUBMIT_OPTS"] == f"-Xss4m {opts}"
+    monkeypatch.setenv("SPARK_SUBMIT_OPTS", opts)
+    assert config.entorno_spark()["SPARK_SUBMIT_OPTS"] == opts
+
+
+ENSENA_TEMPORAL = """
+    import json
+    claves = ["TMPDIR", "SPARK_LOCAL_DIRS", "SPARK_SUBMIT_OPTS"]
+    pathlib.Path(sys.argv[0] + ".json").write_text(json.dumps({k: os.environ.get(k) for k in claves}))
+"""
+
+
+def test_los_scripts_reciben_la_temporal_de_spark(entorno, monkeypatch):
+    import json
+    monkeypatch.delenv("SPARK_SUBMIT_OPTS", raising=False)
+    fases = [entorno.fase("a", ("a1", ENSENA_TEMPORAL))]
+    assert lanzador.main(["todo"], fases=fases, **entorno.opciones) == 0
+    visto = json.loads(Path(fases[0]["scripts"][0] + ".json").read_text())
+    assert visto == {"TMPDIR": config.LANZADOR_TEMPORAL, "SPARK_LOCAL_DIRS": config.LANZADOR_TEMPORAL,
+                     "SPARK_SUBMIT_OPTS": f"-Djava.io.tmpdir={config.LANZADOR_TEMPORAL} "
+                                          f"-Divy.home={config.LANZADOR_IVY}"}

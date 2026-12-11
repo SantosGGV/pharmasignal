@@ -87,6 +87,11 @@ def pytest_configure(config):
         if not (config.getoption("--referencia") or config.getoption("--referencia-mutaciones")):
             raise pytest.UsageError("--huella-nueva solo tiene sentido con --referencia")
         destino_huella_nueva(nueva)
+    # Las sesiones de Spark de las pruebas escriben su temporal en [lanzador] temporal,
+    # no en /tmp (solo lectura en el sandbox). TMPDIR no se toca: es el de tmp_path.
+    spark = cfg.entorno_spark()
+    os.environ["SPARK_LOCAL_DIRS"] = spark["SPARK_LOCAL_DIRS"]
+    os.environ["SPARK_SUBMIT_OPTS"] = spark["SPARK_SUBMIT_OPTS"]
 
 
 def pytest_collection_modifyitems(config, items):
