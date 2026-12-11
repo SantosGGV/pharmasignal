@@ -55,6 +55,8 @@ scripts/visor.sh parar      # los datos se quedan en $PHARMASIGNAL_PRIVADO/visor
 
 En el navegador de Windows, abre **http://localhost:4981**. WSL2 reenvía al `localhost` de Windows los puertos que escuchan en el loopback de la distribución, tanto en el modo de red NAT (con `localhostForwarding`, que viene activado) como en el modo `mirrored`. Con Docker Desktop, el puerto se publica directamente en el loopback de Windows. Si no abre, prueba `http://127.0.0.1:4981` y comprueba `scripts/visor.sh estado`.
 
+Si cambias `PUERTO` en `scripts/visor.sh`, cambia también los `ws://…:4981` del `connect-src` de la CSP en el parche (aunque los navegadores recientes ya permiten el WebSocket al mismo origen con `'self'`).
+
 El servidor no se para solo (`AGENTS_OBSERVE_SHUTDOWN_DELAY_MS=0`) ni arranca solo: si está parado, las sesiones siguen igual y los eventos de ese rato no quedan guardados.
 
 ## Qué se ve

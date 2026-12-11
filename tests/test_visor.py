@@ -46,6 +46,7 @@ def test_parche_quita_autoarranque_mcp_y_red():
 def test_servidor_solo_loopback_con_csp():
     bloques = _bloques(PARCHE.read_text(encoding="utf-8"))
     app = "\n".join(bloques["app/server/src/app.ts"]["+"])
+    assert r"const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i" in app
     assert "c.req.header('host')" in app and "c.req.header('origin')" in app
     assert app.count("return c.text('Forbidden', 403)") == 2
     assert "Content-Security-Policy" in app
@@ -118,6 +119,7 @@ def test_verificar_detecta_plugin_sin_parche(tmp_path):
     assert malo.returncode == 1 and "SIN PARCHE" in malo.stdout
     (copia / "hooks" / "hooks.json").write_text('{"command": "bash hook.sh"}', encoding="utf-8")
     (copia / "hooks" / "scripts" / "hook.sh").write_text(
-        'export X="${AGENTS_OBSERVE_ALLOW_LOCAL_CALLBACKS:-none}"\n', encoding="utf-8")
+        '[ -n "$PHARMASIGNAL_PRIVADO" ] || exit 0\nexport X="${AGENTS_OBSERVE_ALLOW_LOCAL_CALLBACKS:-none}"\n',
+        encoding="utf-8")
     bueno = subprocess.run(["bash", str(VISOR), "verificar"], capture_output=True, text=True, env=entorno, check=False)
     assert bueno.returncode == 0 and "parcheado" in bueno.stdout

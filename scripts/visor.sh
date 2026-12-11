@@ -99,8 +99,9 @@ verificar() {
     dir="$(dirname "$(dirname "$(dirname "$dir")")")"
     [ -f "$dir/.claude-plugin/plugin.json" ] && grep -q '"agents-observe"' "$dir/.claude-plugin/plugin.json" || continue
     copias=$((copias + 1))
-    if grep -q hook-autostart "$dir/hooks/hooks.json" || [ -e "$dir/.mcp.json" ] \
-       || ! grep -q 'ALLOW_LOCAL_CALLBACKS:-none' "$dir/hooks/scripts/hook.sh"; then
+    if grep -q 'observe_cli.mjs' "$dir/hooks/hooks.json" || [ -e "$dir/.mcp.json" ] \
+       || ! grep -q 'ALLOW_LOCAL_CALLBACKS:-none' "$dir/hooks/scripts/hook.sh" \
+       || ! grep -q 'PHARMASIGNAL_PRIVADO' "$dir/hooks/scripts/hook.sh"; then
       echo "visor: SIN PARCHE en $dir"; mal=$((mal + 1))
     else
       echo "visor: parcheado en $dir"
