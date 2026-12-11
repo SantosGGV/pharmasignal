@@ -188,6 +188,15 @@ def test_terminos_sin_lista_fuera_del_sandbox_no_se_salta(tmp_path):
         assert "Falta la lista" in resultado.stderr
 
 
+def test_terminos_sin_variable_privada_dentro_del_sandbox_no_se_salta(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    entorno = {k: v for k, v in os.environ.items() if k not in ("SANDBOX_RUNTIME", "PHARMASIGNAL_PRIVADO")}
+    entorno["SANDBOX_RUNTIME"] = "1"
+    resultado = subprocess.run(["bash", str(TERMINOS)], cwd=repo, env=entorno, capture_output=True, text=True)
+    assert resultado.returncode == 1
+    assert "Falta la lista" in resultado.stderr
+
+
 def test_terminos_con_lista_legible_dentro_del_sandbox_revisa(tmp_path):
     repo, privada = repo_en_rama(tmp_path), lista_inventada(tmp_path)
     (repo / "nota.md").write_text("EmpresaInventada\n", encoding="utf-8")

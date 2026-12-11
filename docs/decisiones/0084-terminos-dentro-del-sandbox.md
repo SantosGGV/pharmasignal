@@ -15,9 +15,9 @@ vetada, el hook de pre-commit fallaba dentro del sandbox y los commits los tení
 3. Seguir sin commits de Claude dentro del sandbox. Descartada: bloquea el modo autónomo.
 
 ## Decisión
-Opción 1, elegida por Santos. El script se salta solo si se cumplen las tres condiciones:
-`SANDBOX_RUNTIME=1` (la variable que pone el sandbox), la lista no es legible o está vacía y se
-llama sin argumentos (modo pre-commit). Con la lista legible revisa siempre; `--stdin` y
+Opción 1, elegida por Santos. El script se salta solo si se cumplen las cuatro condiciones:
+`SANDBOX_RUNTIME=1` (la variable que pone el sandbox), `PHARMASIGNAL_PRIVADO` definida, la lista
+no es legible o está vacía y se llama sin argumentos (modo pre-commit). Con la lista legible revisa siempre; `--stdin` y
 `--trabajo` nunca se saltan. El aviso va a la salida de error y el hook lleva `verbose: true` en
 `.pre-commit-config.yaml` para que se vea aunque pase. `integrar.sh` llama al script con
 `env -u SANDBOX_RUNTIME`, así que allí nunca se salta.

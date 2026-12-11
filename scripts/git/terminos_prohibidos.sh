@@ -10,7 +10,7 @@ if [ -z "${PHARMASIGNAL_PRIVADO:-}" ] || [ ! -r "$lista" ] || [ ! -s "$lista" ];
   # leerla, cualquier orden de Claude también. Solo en ese caso, y solo en el modo de pre-commit
   # (sin argumentos), se salta avisando; la revisión la hace integrar.sh --auto, fuera del
   # sandbox, sobre cada commit de la rama. --stdin y --trabajo nunca se saltan.
-  if [ "${SANDBOX_RUNTIME:-}" = "1" ] && [ "$#" -eq 0 ]; then
+  if [ "${SANDBOX_RUNTIME:-}" = "1" ] && [ -n "${PHARMASIGNAL_PRIVADO:-}" ] && [ "$#" -eq 0 ]; then
     echo "AVISO: dentro del sandbox no se puede leer la lista privada; términos NO revisados en este commit." >&2
     echo "Los revisa integrar.sh fuera del sandbox, en cada commit de la rama, antes de llegar a main." >&2
     exit 0
