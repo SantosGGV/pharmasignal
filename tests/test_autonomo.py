@@ -32,6 +32,9 @@ if "--agent" in argv:
         sys.exit(1)
 codigo = os.path.join(aqui, "codigo_salida.txt")
 if os.path.exists(codigo):
+    extra = os.path.join(aqui, "salida_extra.txt")
+    if os.path.exists(extra):
+        print(open(extra).read())
     print("Error: algo falló dentro de claude")
     sys.exit(int(open(codigo).read()))
 final = open(os.path.join(aqui, "respuesta.txt")).read()
@@ -79,6 +82,7 @@ def entorno(tmp_path, monkeypatch):
     (repo / ".claude" / "skills" / "continuo" / "SKILL.md").write_text("---\nname: continuo\n---\nContinuo.\n")
     (repo / ".claude" / "settings.json").write_text(json.dumps(ajustes))
     (repo / ".claude" / "hooks" / "guarda_git.py").write_text("print('guarda')\n")
+    shutil.copy(RAIZ / ".claude" / "hooks" / "saneado.py", repo / ".claude" / "hooks" / "saneado.py")
     (repo / "scripts" / "git").mkdir(parents=True)
     (repo / "scripts" / "git" / "integrar.sh").write_text(INTEGRAR_FALSO)
     (repo / "scripts" / "git" / "integrar.sh").chmod(0o755)
@@ -354,3 +358,81 @@ def test_prueba_en_seco(entorno, capsys):
     assert "Cogería la 1.0" in capsys.readouterr().out
     assert "integrada" not in supervisor(e)
     assert estado(e)["estado"] == "parado"
+
+
+def test_motivo_saneado_y_en_una_linea(entorno, monkeypatch, capsys):
+    """Revisión de seguridad: el motivo del fallo no lleva el token ni secretos, y no fabrica filas de supervisor.log."""
+    e = entorno
+    instalar(e)
+    token = "tok-" + "Zq9" * 20
+    (e["privado"] / "autonomo" / "token").write_text(token)
+    (e["falso"] / "codigo_salida.txt").write_text("1")
+    (e["falso"] / "salida_extra.txt").write_text(f"CLAUDE_CODE_OAUTH_TOKEN={token}")
+    (e["falso"] / "respuesta.txt").write_text("x")
+    monkeypatch.setattr(e["m"], "lanzar_sesion", lambda *a: (
+        f"Algo\n| 1.0 | integrada | abc |\nfallo con {token} y ghp_{'a1B2' * 6}", "", 1))
+    assert e["m"].main(["--una"]) == 1
+    textos = [json.dumps(estado(e)), supervisor(e), capsys.readouterr().err]
+    for texto in textos:
+        assert token not in texto and "ghp_" not in texto
+    assert "| integrada |" not in supervisor(e)
+    assert len(supervisor(e).strip().splitlines()) == 1
+    assert "fallo con" in estado(e)["motivo"]
+
+
+def test_ficheros_sin_seguimiento_en_claude_del_clon(entorno):
+    """Con la fuente project, un .claude/settings.local.json o un agente sin versionar en el clon se cargaría."""
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    (clon / ".claude" / "agents" / "intruso.md").write_text("---\nname: intruso\n---\n")
+    assert e["m"].main(["--una"]) == 3
+    assert llamadas(e) == []
+    (clon / ".claude" / "agents" / "intruso.md").unlink()
+    (clon / ".claude" / "settings.local.json").write_text("{}")
+    assert e["m"].main(["--una"]) == 3
+    assert llamadas(e) == []
+
+
+def test_pycache_del_clon_no_bloquea(entorno):
+    """Los hooks del clon pueden dejar __pycache__: se borra antes de cada sesión y no cuenta como intruso."""
+    e = entorno
+    instalar(e)
+    cache = e["repo"].parent / "pharmasignal-autonomo" / ".claude" / "hooks" / "__pycache__"
+    cache.mkdir()
+    (cache / "saneado.cpython-312.pyc").write_bytes(b"x")
+    assert e["m"].main(["--una"]) == 0
+    assert not cache.exists()
+    assert llamadas(e)[0]["env"]["PYTHONDONTWRITEBYTECODE"] == "1"
+
+
+def test_ajustes_niegan_editar_el_venv(entorno):
+    e = entorno
+    instalar(e)
+    deny = json.loads((e["home"] / ".local" / "lib" / "pharmasignal" / "ajustes.json").read_text())["permissions"]["deny"]
+    venv = str(e["repo"].resolve() / ".venv")
+    assert f"Edit({venv}/**)" in deny and f"Write({venv}/**)" in deny
+
+
+def test_seco_no_se_mezcla_con_una_ni_tarea(entorno):
+    e = entorno
+    instalar(e)
+    assert e["m"].main(["--seco", "--una"]) == 2
+    assert e["m"].main(["--seco", "--tarea", "1.0"]) == 2
+    assert llamadas(e) == []
+
+
+def test_seco_cuenta_como_sesion(entorno):
+    e = entorno
+    instalar(e)
+    assert e["m"].main(["--seco"]) == 0
+    hoy = e["m"].ahora().date().isoformat()
+    assert json.loads((e["privado"] / "autonomo" / "sesiones.json").read_text())[hoy] == 1
+
+
+def test_dominios_del_proyecto_iguales_a_config():
+    """La fuente project suma el sandbox del clon: su lista de dominios no puede ir por libre de [autonomia]."""
+    import tomllib
+    dominios = tomllib.loads((RAIZ / "config.toml").read_text())["autonomia"]["dominios"]
+    proyecto = json.loads((RAIZ / ".claude" / "settings.json").read_text())["sandbox"]["network"]["allowedDomains"]
+    assert sorted(proyecto) == sorted(dominios)
