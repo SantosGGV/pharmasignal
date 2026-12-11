@@ -157,18 +157,29 @@ def huellas_clon(clon):
     return "\n".join(partes) + "\n"
 
 
+def comando_instalado(comando):
+    """Hook del proyecto apuntando a la copia instalada. Corre fuera del sandbox: con el Python del sistema, nunca
+    el del .venv, y aislado (-I: sin site-packages del usuario ni variables PYTHON*), también guarda_git.py."""
+    comando = comando.replace("$CLAUDE_PROJECT_DIR/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
+    comando = comando.replace('"$CLAUDE_PROJECT_DIR"/.claude/hooks/', f"{INSTALADA}/.claude/hooks/")
+    comando = re.sub(r'(?<![/\w])python3 (?:-I )?', "/usr/bin/python3 -I ", comando)
+    return re.sub(r'(?<![/\w])bash ', "/bin/bash ", comando)
+
+
 def generar_ajustes(repo, clon, privado, autonomia):
     """ajustes.json de la sesión: los del proyecto (de origin/main) con los hooks apuntando a la copia
     instalada, más el sandbox obligatorio. Sin rutas en el repo: se generan aquí, fuera de él."""
     with open(INSTALADA / ".claude" / "settings.json", encoding="utf-8") as fichero:
         proyecto = json.load(fichero)
-    texto = json.dumps(proyecto).replace("$CLAUDE_PROJECT_DIR/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
-    texto = texto.replace("\\\"$CLAUDE_PROJECT_DIR\\\"/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
-    # Los hooks corren fuera del sandbox: con el Python del sistema, nunca el del .venv.
-    texto = re.sub(r'(?<![/\w])python3 ', "/usr/bin/python3 ", texto)
-    texto = re.sub(r'(?<![/\w])bash ', "/bin/bash ", texto)
-    ajustes = json.loads(texto)
+    ajustes = proyecto
     ajustes["hooks"] = {evento: lista for evento, lista in ajustes.get("hooks", {}).items() if evento in GUARDAS}
+    # Solo en los comandos de los hooks: una regla de permissions con «python3» no debe reescribirse (dejaría de
+    # coincidir y, si fuera deny, fallaría abierta; revisión de seguridad de la 0.16-cierre).
+    for lista in ajustes["hooks"].values():
+        for bloque in lista:
+            for hook in bloque.get("hooks", []):
+                if "command" in hook:
+                    hook["command"] = comando_instalado(hook["command"])
     permisos = ajustes.setdefault("permissions", {})
     permisos.pop("defaultMode", None)
     deny = permisos.setdefault("deny", [])

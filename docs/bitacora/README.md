@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-11 | 0.16 | Cierre: prueba real del supervisor en la bitácora, estado y hoja al día, «P1 a P6» en el arquitecto y guardas instaladas con `/usr/bin/python3 -I` | [2026-12-11_0.16-cierre.md](2026-12-11_0.16-cierre.md) |
 | 2026-12-11 | 0.16 | El modo autónomo no arrancaba: `--setting-sources user` dejaba fuera los agentes del proyecto; ahora `user,project` con solo las guardas en `ajustes.json`, fallo de `claude` en voz alta y `--seco` (ADR 0085) | [2026-12-11_0.16-supervisor-agente.md](2026-12-11_0.16-supervisor-agente.md) |
 | 2026-12-11 | 0.16 | Hook de términos dentro del sandbox: se salta avisando y la revisión la hace `integrar.sh --auto` en cada commit (ADR 0084) | [2026-12-11_0.16-sandbox-terminos.md](2026-12-11_0.16-sandbox-terminos.md) |
 | 2026-12-10 | 0.16 | Arreglo del CI: `test_integrar` sin depender de gitleaks instalado y Spark con temporal y caché de Ivy dentro del sandbox; 947 pruebas en verde en el entorno del CI | [2026-12-10_0.16-ci.md](2026-12-10_0.16-ci.md) |
