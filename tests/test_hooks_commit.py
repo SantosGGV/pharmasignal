@@ -129,8 +129,12 @@ def test_entrada_ilegible_deja_pasar():
     assert resultado.returncode == 0
 
 
-def terminos(repo, carpeta_privada, *argumentos):
-    entorno = dict(os.environ, PHARMASIGNAL_PRIVADO=str(carpeta_privada))
+def terminos(repo, carpeta_privada, *argumentos, sandbox=False):
+    # Las pruebas pueden correr dentro del sandbox de Claude Code: la variable se fija siempre a mano.
+    entorno = {k: v for k, v in os.environ.items() if k != "SANDBOX_RUNTIME"}
+    entorno["PHARMASIGNAL_PRIVADO"] = str(carpeta_privada)
+    if sandbox:
+        entorno["SANDBOX_RUNTIME"] = "1"
     return subprocess.run(["bash", str(TERMINOS), *argumentos], cwd=repo, env=entorno, capture_output=True, text=True)
 
 
@@ -163,6 +167,76 @@ def test_terminos_sin_lista_falla_avisando(tmp_path):
     resultado = terminos(repo, tmp_path / "no_existe")
     assert resultado.returncode == 1
     assert "Falta la lista" in resultado.stderr
+
+
+def test_terminos_sin_lista_dentro_del_sandbox_se_salta_avisando(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    (repo / "nota.md").write_text("EmpresaInventada\n", encoding="utf-8")
+    git(repo, "add", "nota.md")
+    resultado = terminos(repo, tmp_path / "no_existe", sandbox=True)
+    assert resultado.returncode == 0
+    assert "AVISO" in resultado.stderr and "NO revisados" in resultado.stderr
+
+
+def test_terminos_sin_lista_fuera_del_sandbox_no_se_salta(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    for valor in ("", "0", "true"):
+        entorno = {k: v for k, v in os.environ.items() if k != "SANDBOX_RUNTIME"}
+        entorno.update(PHARMASIGNAL_PRIVADO=str(tmp_path / "no_existe"), SANDBOX_RUNTIME=valor)
+        resultado = subprocess.run(["bash", str(TERMINOS)], cwd=repo, env=entorno, capture_output=True, text=True)
+        assert resultado.returncode == 1, valor
+        assert "Falta la lista" in resultado.stderr
+
+
+def test_terminos_sin_variable_privada_dentro_del_sandbox_no_se_salta(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    entorno = {k: v for k, v in os.environ.items() if k not in ("SANDBOX_RUNTIME", "PHARMASIGNAL_PRIVADO")}
+    entorno["SANDBOX_RUNTIME"] = "1"
+    resultado = subprocess.run(["bash", str(TERMINOS)], cwd=repo, env=entorno, capture_output=True, text=True)
+    assert resultado.returncode == 1
+    assert "Falta la lista" in resultado.stderr
+
+
+def test_terminos_con_lista_legible_dentro_del_sandbox_revisa(tmp_path):
+    repo, privada = repo_en_rama(tmp_path), lista_inventada(tmp_path)
+    (repo / "nota.md").write_text("EmpresaInventada\n", encoding="utf-8")
+    git(repo, "add", "nota.md")
+    resultado = terminos(repo, privada, sandbox=True)
+    assert resultado.returncode == 1
+    assert "nota.md:1" in resultado.stderr
+
+
+def test_terminos_lista_ilegible_dentro_del_sandbox_se_salta(tmp_path):
+    repo, privada = repo_en_rama(tmp_path), lista_inventada(tmp_path)
+    (privada / "terminos_prohibidos.txt").chmod(0)
+    try:
+        resultado = terminos(repo, privada, sandbox=True)
+        assert resultado.returncode == 0
+        assert "AVISO" in resultado.stderr
+        assert terminos(repo, privada).returncode == 1  # fuera del sandbox, ilegible es un fallo
+    finally:
+        (privada / "terminos_prohibidos.txt").chmod(0o600)
+
+
+def test_terminos_stdin_y_trabajo_nunca_se_saltan(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    for modo in ("--stdin", "--trabajo"):
+        resultado = terminos(repo, tmp_path / "no_existe", modo, sandbox=True)
+        assert resultado.returncode == 1, modo
+        assert "Falta la lista" in resultado.stderr
+
+
+def test_precommit_ensena_el_aviso_de_terminos():
+    hooks = [h for r in yaml.safe_load(PRECOMMIT.read_text(encoding="utf-8"))["repos"] for h in r["hooks"]]
+    hook = next(h for h in hooks if h["id"] == "terminos-prohibidos")
+    assert hook.get("verbose") is True
+
+
+def test_integrar_nunca_salta_la_lista():
+    texto = (RAIZ / "scripts" / "git" / "integrar.sh").read_text(encoding="utf-8")
+    llamadas = [l for l in texto.splitlines() if '"$inst/scripts/git/terminos_prohibidos.sh"' in l and "[ -x" not in l]
+    assert len(llamadas) == 2
+    assert all("env -u SANDBOX_RUNTIME" in l for l in llamadas)
 
 
 def test_terminos_modo_trabajo_ve_ficheros_nuevos(tmp_path):

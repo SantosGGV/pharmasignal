@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- El hook de términos se salta avisando dentro del sandbox, sin lista legible; la revisión la hace `integrar.sh --auto` fuera del sandbox en cada commit de la rama (ADR 0084) (0.16).
 - Autonomía total: `.claude/hooks/autorizar.py` y `saneado.py` deciden los permisos por hook; en autónomo, lista blanca (ADR 0074 y 0082) (0.16).
 - `scripts/git/integrar.sh --auto`, que corre solo desde una copia instalada de solo lectura, fuera de Claude (ADR 0075) (0.16).
 - `scripts/autonomo.sh` y `scripts/autonomo.py`: bucle sin cabeza en un clon aparte, con huellas sha256 de la instalación, tope de sesiones y retrocesos por límite de uso (ADR 0076) (0.16).

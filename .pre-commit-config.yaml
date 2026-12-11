@@ -45,6 +45,7 @@ repos:
         entry: scripts/git/terminos_prohibidos.sh
         language: script
         pass_filenames: false
+        verbose: true   # dentro del sandbox se salta avisando: el aviso tiene que verse aunque pase
       - id: pruebas
         name: pytest
         entry: scripts/git/pruebas.sh

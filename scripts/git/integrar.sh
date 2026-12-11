@@ -140,8 +140,10 @@ if motivo:
   if git show origin/main:.gitleaks.toml > "$tmp/gitleaks.toml" 2>/dev/null; then cfg_gl=(-c "$tmp/gitleaks.toml"); fi
   "$gitleaks" git --redact --no-banner --log-level error --ignore-gitleaks-allow -i "$tmp/vacio" "${cfg_gl[@]}" \
     --log-opts="origin/main..$tarea" "$clon" >/dev/null 2>&1 || sale 3 puerta "gitleaks detecta un posible secreto o falla"
+  # Sin SANDBOX_RUNTIME: aquí la lista nunca se salta (dentro del sandbox el hook de pre-commit
+  # se la salta avisando y esta es la revisión que cuenta).
   [ -x "$inst/scripts/git/terminos_prohibidos.sh" ] || sale 3 puerta "falta terminos_prohibidos.sh en la copia instalada"
-  "$inst/scripts/git/terminos_prohibidos.sh" >/dev/null 2>&1 || sale 3 puerta "términos prohibidos o lista no disponible"
+  env -u SANDBOX_RUNTIME "$inst/scripts/git/terminos_prohibidos.sh" >/dev/null 2>&1 || sale 3 puerta "términos prohibidos o lista no disponible"
   if git diff --cached -U0 --no-renames --no-color --no-ext-diff | grep -E '^\+' | grep -vE '^\+\+\+ ' \
       | grep -Eiq '/home/[A-Za-z0-9_.-]+|pharmasignal_privado'; then
     sale 3 puerta "rutas personales en líneas añadidas"
@@ -160,7 +162,7 @@ if motivo:
     git show -m --no-color --no-ext-diff --no-renames -U0 --format= "$c" > "$tmp/diff_commit"
     grep -E '^\+' "$tmp/diff_commit" > "$tmp/anadidas_commit" || true
     { printf '%s\n' "$meta"; cat "$tmp/anadidas_commit"; } > "$tmp/texto_commit"
-    "$inst/scripts/git/terminos_prohibidos.sh" --stdin < "$tmp/texto_commit" >/dev/null 2>&1 \
+    env -u SANDBOX_RUNTIME "$inst/scripts/git/terminos_prohibidos.sh" --stdin < "$tmp/texto_commit" >/dev/null 2>&1 \
       || sale 3 puerta "términos prohibidos o lista no disponible en el commit ${c:0:9} del historial"
     if grep -Eiq '/home/[A-Za-z0-9_.-]+|pharmasignal_privado' "$tmp/texto_commit"; then
       sale 3 puerta "rutas personales en el commit ${c:0:9} del historial"
