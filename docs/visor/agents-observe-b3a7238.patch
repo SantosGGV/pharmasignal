@@ -16,6 +16,40 @@ index be741b9..da9cbb9 100644
  COPY app/client/ client/
  # vite.config.ts reads ../../package.json (resolves to /package.json inside image)
  COPY package.json /package.json
+diff --git a/app/client/src/agents/claude-code/event-detail.tsx b/app/client/src/agents/claude-code/event-detail.tsx
+index 4599dc9..1cf3bfd 100644
+--- a/app/client/src/agents/claude-code/event-detail.tsx
++++ b/app/client/src/agents/claude-code/event-detail.tsx
+@@ -58,6 +58,8 @@ function looksLikeMarkdown(s: string): boolean {
+ }
+ 
+ const mdComponents = {
++  // PharmaSignal (0.18): sin imágenes remotas en el markdown de los eventos.
++  img: () => null,
+   h1: ({ children, ...props }: React.ComponentProps<'h1'>) => (
+     <h1 className="text-xs font-bold mt-3 first:mt-0 mb-1.5 text-foreground" {...props}>
+       {children}
+diff --git a/app/client/src/dashboard/themes/constellation/constellation-view.tsx b/app/client/src/dashboard/themes/constellation/constellation-view.tsx
+index 3522102..94ca1b3 100644
+--- a/app/client/src/dashboard/themes/constellation/constellation-view.tsx
++++ b/app/client/src/dashboard/themes/constellation/constellation-view.tsx
+@@ -426,10 +426,13 @@ export function ConstellationView({ onOpenSession }: DashboardThemeProps) {
+     t.style.opacity = '1'
+     t.style.left = `${e.clientX}px`
+     t.style.top = `${e.clientY + 16}px`
++    // PharmaSignal (0.18): escapado de lo que llega de los eventos.
++    const esc = (v: unknown) =>
++      String(v ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
+     t.innerHTML =
+-      `<div class="cst-tt-slug">${m.slug}</div>` +
+-      `<div class="cst-tt-row"><span>project</span><b>${m.projectName}</b></div>` +
+-      `<div class="cst-tt-row"><span>subagents</span><b>${m.orbitDots}</b></div>` +
++      `<div class="cst-tt-slug">${esc(m.slug)}</div>` +
++      `<div class="cst-tt-row"><span>project</span><b>${esc(m.projectName)}</b></div>` +
++      `<div class="cst-tt-row"><span>subagents</span><b>${esc(m.orbitDots)}</b></div>` +
+       (flagged ? `<div class="cst-tt-attn">● needs attention</div>` : '')
+   }
+   const hideTooltip = () => {
 diff --git a/app/client/vite.config.ts b/app/client/vite.config.ts
 index 4c2b1a7..5aa4b7a 100644
 --- a/app/client/vite.config.ts
@@ -30,6 +64,39 @@ index 4c2b1a7..5aa4b7a 100644
    },
    plugins: [react(), tailwindcss(), customBanner],
    resolve: {
+diff --git a/app/server/src/app.ts b/app/server/src/app.ts
+index e23cee7..ccb953a 100644
+--- a/app/server/src/app.ts
++++ b/app/server/src/app.ts
+@@ -39,6 +39,28 @@ export function createApp(
+ ) {
+   const app = new Hono<Env>()
+ 
++  // PharmaSignal (0.18): solo loopback. Host de loopback (contra DNS rebinding),
++  // Origin de loopback si viene (contra POST de otras webs) y CSP sin red externa.
++  const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i
++  app.use('*', async (c, next) => {
++    if (!LOOPBACK.test(c.req.header('host') ?? '')) return c.text('Forbidden', 403)
++    const origin = c.req.header('origin')
++    if (origin) {
++      let host = ''
++      try { host = new URL(origin).host } catch { host = '' }
++      if (!LOOPBACK.test(host)) return c.text('Forbidden', 403)
++    }
++    await next()
++    c.header(
++      'Content-Security-Policy',
++      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
++        "font-src 'self' data:; connect-src 'self' ws://localhost:4981 ws://127.0.0.1:4981; " +
++        "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
++    )
++    c.header('X-Content-Type-Options', 'nosniff')
++    c.header('Referrer-Policy', 'no-referrer')
++  })
++
+   app.use('*', cors({ origin: resolveCorsOrigin(config.corsAllowedOrigins ?? []) }))
+ 
+   // Inject store and broadcast into all routes
 diff --git a/app/server/src/transcript-parser/models-pricing.ts b/app/server/src/transcript-parser/models-pricing.ts
 index dc83d1a..c18e666 100644
 --- a/app/server/src/transcript-parser/models-pricing.ts
@@ -61,7 +128,7 @@ index d48789e..6094138 100644
          ]
        }
 diff --git a/hooks/scripts/hook.sh b/hooks/scripts/hook.sh
-index 1176a1a..cfd2ec5 100755
+index 1176a1a..be078f7 100755
 --- a/hooks/scripts/hook.sh
 +++ b/hooks/scripts/hook.sh
 @@ -4,6 +4,14 @@
@@ -71,9 +138,9 @@ index 1176a1a..cfd2ec5 100755
 +
 +# PharmaSignal (0.18): datos y logs en la carpeta privada, servidor fijo en
 +# 127.0.0.1 (sin autoarranque de Docker) y sin callbacks del servidor.
-+if [ -n "$PHARMASIGNAL_PRIVADO" ]; then
-+  export AGENTS_OBSERVE_LOCAL_DATA_ROOT="${AGENTS_OBSERVE_LOCAL_DATA_ROOT:-$PHARMASIGNAL_PRIVADO/visor}"
-+fi
++# Sin PHARMASIGNAL_PRIVADO no se envía ni se registra nada.
++[ -n "$PHARMASIGNAL_PRIVADO" ] || { cat > /dev/null; exit 0; }
++export AGENTS_OBSERVE_LOCAL_DATA_ROOT="${AGENTS_OBSERVE_LOCAL_DATA_ROOT:-$PHARMASIGNAL_PRIVADO/visor}"
 +export AGENTS_OBSERVE_API_BASE_URL="${AGENTS_OBSERVE_API_BASE_URL:-http://127.0.0.1:4981/api}"
 +export AGENTS_OBSERVE_ALLOW_LOCAL_CALLBACKS="${AGENTS_OBSERVE_ALLOW_LOCAL_CALLBACKS:-none}"
  input=$(cat)

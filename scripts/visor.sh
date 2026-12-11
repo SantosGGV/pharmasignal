@@ -8,6 +8,7 @@
 #   scripts/visor.sh arrancar   arranca el servidor (http://localhost:4981)
 #   scripts/visor.sh parar      lo para (los datos se quedan en $PHARMASIGNAL_PRIVADO/visor)
 #   scripts/visor.sh estado     contenedor, dirección publicada y salud
+#   scripts/visor.sh verificar  comprueba que el plugin instalado lleva el parche
 set -euo pipefail
 
 COMMIT="b3a7238b3913976c10da052f75c73e29ad084c61"
@@ -48,11 +49,15 @@ arrancar() {
   mkdir -p "$DATOS/data" "$DATOS/logs"
   chmod 700 "$DATOS"
   # Solo loopback (-p 127.0.0.1:...): el panel no tiene autenticación. Sin root, sin
-  # capacidades y sin autoapagado. Las transcripciones, de solo lectura (tokens).
+  # capacidades, sistema de ficheros de solo lectura, sin DNS (cualquier salida por
+  # nombre falla) y sin autoapagado. Las transcripciones, de solo lectura (tokens).
   docker run -d --name "$NOMBRE" --restart no \
     -p "127.0.0.1:$PUERTO:4981" \
     --user "$(id -u):$(id -g)" -e HOME=/tmp \
     --cap-drop ALL --security-opt no-new-privileges \
+    --read-only --tmpfs /tmp --dns 127.0.0.1 \
+    --log-opt max-size=1m --log-opt max-file=1 \
+    -e NPM_CONFIG_UPDATE_NOTIFIER=false -e NPM_CONFIG_CACHE=/tmp/.npm \
     -e AGENTS_OBSERVE_SERVER_PORT=4981 \
     -e AGENTS_OBSERVE_BIND_HOST=0.0.0.0 \
     -e AGENTS_OBSERVE_RUNTIME=docker \
@@ -87,10 +92,29 @@ estado() {
   curl -fsS "http://127.0.0.1:$PUERTO/api/health" 2>/dev/null && echo || echo "visor: sin respuesta en 127.0.0.1:$PUERTO"
 }
 
+verificar() {
+  # Cada copia del plugin bajo ~/.claude/plugins debe llevar el parche (ADR 0086).
+  local copias=0 mal=0 dir
+  while IFS= read -r dir; do
+    dir="$(dirname "$(dirname "$(dirname "$dir")")")"
+    [ -f "$dir/.claude-plugin/plugin.json" ] && grep -q '"agents-observe"' "$dir/.claude-plugin/plugin.json" || continue
+    copias=$((copias + 1))
+    if grep -q hook-autostart "$dir/hooks/hooks.json" || [ -e "$dir/.mcp.json" ] \
+       || ! grep -q 'ALLOW_LOCAL_CALLBACKS:-none' "$dir/hooks/scripts/hook.sh"; then
+      echo "visor: SIN PARCHE en $dir"; mal=$((mal + 1))
+    else
+      echo "visor: parcheado en $dir"
+    fi
+  done < <(find "$HOME/.claude/plugins" -path '*/hooks/scripts/hook.sh' 2>/dev/null)
+  [ "$copias" -gt 0 ] || falla "no hay ninguna copia instalada de agents-observe en ~/.claude/plugins"
+  [ "$mal" -eq 0 ] || falla "$mal copia(s) sin parche: desinstala el plugin, lanza «preparar» y vuelve a instalar"
+}
+
 case "${1:-}" in
   preparar) preparar ;;
   arrancar) arrancar ;;
   parar) parar ;;
   estado) estado ;;
-  *) echo "Uso: scripts/visor.sh {preparar|arrancar|parar|estado}" >&2; exit 2 ;;
+  verificar) verificar ;;
+  *) echo "Uso: scripts/visor.sh {preparar|arrancar|parar|estado|verificar}" >&2; exit 2 ;;
 esac

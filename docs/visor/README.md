@@ -1,6 +1,6 @@
 # Visor web del modo autónomo (0.18)
 
-El visor enseña en el navegador, en tiempo real, qué hace cada sesión de Claude Code: el supervisor y los subagentes que lanza, la herramienta que usa cada uno, el orden de los eventos y los fallos. No se programa uno propio, porque la sala de control se retiró (ADR 0081). Se integra [agents-observe](https://github.com/simple10/agents-observe) (MIT, de Joe Johnston), fijado a un commit y con un parche local (ADR 0086).
+El visor enseña en el navegador, en tiempo real, qué hace cada sesión de Claude Code: el supervisor y los subagentes que lanza, la herramienta que usa cada uno, el orden de los eventos y los fallos. No se programa uno propio, porque la sala de control se retiró (ADR 0081). Se integra [agents-observe](https://github.com/simple10/agents-observe) (MIT, Copyright (c) 2025 Joe Johnston; licencia en `docs/visor/LICENSE-agents-observe`), fijado a un commit y con un parche local (ADR 0086).
 
 | Pieza | Dónde |
 | --- | --- |
@@ -9,7 +9,7 @@ El visor enseña en el navegador, en tiempo real, qué hace cada sesión de Clau
 | Imagen Docker | `agents-observe:b3a7238-ps`, construida en local desde el clon parcheado |
 | Servidor | Contenedor `agents-observe`, publicado solo en `127.0.0.1:4981` |
 | Datos (SQLite) y logs | `$PHARMASIGNAL_PRIVADO/visor/` (`data/observe.db` y `logs/cli.log`), nunca en el repo |
-| Orden | `scripts/visor.sh {preparar|arrancar|parar|estado}` |
+| Orden | `scripts/visor.sh {preparar|arrancar|parar|estado|verificar}` |
 
 Los eventos llevan comandos, rutas, código y salidas de las herramientas. Por eso van a la carpeta privada, con permisos 700, y el panel solo se publica en la interfaz de loopback: no tiene autenticación.
 
@@ -36,9 +36,12 @@ scripts/visor.sh preparar
 # 3. Instala el plugin desde la copia local (no desde el marketplace remoto).
 claude plugin marketplace add ~/herramientas/agents-observe
 claude plugin install agents-observe@agents-observe --scope user
+
+# 4. Comprueba que la copia instalada lleva el parche.
+scripts/visor.sh verificar
 ```
 
-El paso 2 descarga, una sola vez y para construir, la imagen base `node:22-slim`, los paquetes de Debian para compilar `better-sqlite3` y las dependencias npm fijadas en los `package-lock.json` del commit (`npm ci`). Una vez construida, el visor no sale de la máquina.
+El paso 2 descarga, una sola vez y para construir, la imagen base `node:22-slim`, los paquetes de Debian para compilar `better-sqlite3` y las dependencias npm fijadas en los `package-lock.json` del commit (`npm ci`, que ejecuta los scripts de instalación de esas dependencias). `better-sqlite3` baja además su binario precompilado de github.com o, si no lo encuentra, las cabeceras de Node para compilarlo. Una vez construida, el visor no sale de la máquina.
 
 El plugin queda en el ámbito de usuario. Las sesiones de `autonomo.sh` lo cargan porque usan `--setting-sources user,project` (ADR 0085). Sus hooks no los ejecuta el sandbox de Bash, así que llegan a `127.0.0.1:4981`.
 
@@ -77,15 +80,16 @@ Debe salir una sesión nueva con el supervisor, su `SessionStart`, las llamadas 
 | Pregunta | Respuesta |
 | --- | --- |
 | ¿Qué ejecutan los hooks? | `hook.sh` lee el JSON del hook, lanza `node observe_cli.mjs hook` en segundo plano con la salida a `/dev/null` y sale con 0. No escribe nada en stdout, así que no aprueba ni deniega permisos: `autorizar.py` y `guarda_git.py` siguen decidiendo solos. Sin parche, `SessionStart` ejecutaba `hook-autostart`, que es síncrono, podía esperar 30 s y arrancaba Docker con `docker pull`. El parche lo cambia por `hook.sh`. |
-| ¿A qué se conectan? | El hook, solo a `AGENTS_OBSERVE_API_BASE_URL`, que el parche fija a `http://127.0.0.1:4981/api`. Con la URL fijada, el código nunca autoarranca el servidor. Fuera de la máquina había dos conexiones: el servidor descargaba precios de `models.dev` y el panel consultaba `api.github.com` para ver la última versión. El parche quita las dos. Además, el servidor MCP del plugin (`.mcp.json`) arrancaba Docker al abrir cada sesión interactiva, así que el parche lo quita. |
-| ¿Dónde escucha el servidor? | Dentro del contenedor, en `0.0.0.0:4981`. En el anfitrión solo se publica en `127.0.0.1:4981` (`-p 127.0.0.1:4981:4981` en `scripts/visor.sh`). CORS y WebSocket solo aceptan orígenes de loopback. |
+| ¿A qué se conectan? | El hook, solo a `AGENTS_OBSERVE_API_BASE_URL`, que el parche fija a `http://127.0.0.1:4981/api`. Con la URL fijada, el código nunca autoarranca el servidor. Fuera de la máquina había dos conexiones: el servidor descargaba precios de `models.dev` y el panel consultaba `api.github.com` para ver la última versión. El parche quita las dos. Una tercera: el panel pintaba como markdown las salidas y los prompts, y una imagen `![](https://…)` en una salida se cargaba sola desde fuera, lo que abre una vía de fuga. El parche quita las imágenes del markdown, y la CSP del servidor (`img-src 'self' data:` y `connect-src 'self'`) bloquea cualquier otra. Además, el servidor MCP del plugin (`.mcp.json`) arrancaba Docker al abrir cada sesión interactiva, así que el parche lo quita. |
+| ¿Dónde escucha el servidor? | Dentro del contenedor, en `0.0.0.0:4981`. En el anfitrión solo se publica en `127.0.0.1:4981` (`-p 127.0.0.1:4981:4981` en `scripts/visor.sh`). El parche añade una guarda antes de todas las rutas. Devuelve 403 si la cabecera `Host` no es `localhost`, `127.0.0.1` o `[::1]`, lo que corta el DNS rebinding. También devuelve 403 si llega un `Origin` que no es de loopback, de modo que otra web no puede escribir eventos con un POST «simple». Además pone una CSP estricta, `nosniff` y `no-referrer`. El WebSocket ya comprobaba el `Origin`. La etiqueta emergente del tema «constelación» escapa el `slug` y el nombre del proyecto. Antes los metía en `innerHTML` sin escapar, y eso permitía XSS almacenado. |
 | ¿Qué guarda y dónde? | Cada evento entero: entrada y salida de la herramienta, `cwd` y transcript path, en SQLite en `$PHARMASIGNAL_PRIVADO/visor/data/observe.db`. El hook escribe sus errores en `$PHARMASIGNAL_PRIVADO/visor/logs/cli.log`, con un máximo de 1 MB, y solo guarda el contenido de los eventos con `AGENTS_OBSERVE_LOG_LEVEL=trace`. |
 | ¿Puede leer otros ficheros? | Con la configuración de origen, el servidor podía pedir al hook que leyera una transcripción (`getSessionInfo`). El parche lo desactiva con `AGENTS_OBSERVE_ALLOW_LOCAL_CALLBACKS=none`. El contenedor monta `~/.claude/projects` de solo lectura para contar tokens, y nada más de la carpeta personal. |
 | ¿Puede borrar datos? | El borrado de la base por la API queda en `deny`. |
-| ¿Con qué permisos corre? | Con el usuario de Santos (no root), `--cap-drop ALL` y `no-new-privileges`. |
+| ¿Con qué permisos corre? | Con el usuario de Santos (no root), `--cap-drop ALL`, `no-new-privileges` y el sistema de ficheros de solo lectura (`/tmp` en memoria). Va sin DNS (`--dns 127.0.0.1`), así que cualquier salida por nombre falla aunque el contenedor tenga red. `docker logs` queda limitado a 1 MB. |
+| ¿Y si no hay `PHARMASIGNAL_PRIVADO`? | El hook descarta el evento y sale con 0: no envía ni registra nada. |
 | ¿Y si el servidor no responde? | El hook sale con 0 en unos 13 ms, porque el envío va en segundo plano. Se probó sin servidor, con JSON mal formado y sin `node` en el PATH: siempre sale con 0 y sin salida. |
 
-Lo que queda sin cubrir está en el ADR 0086. El contenedor tiene red y el bloqueo de las salidas depende del parche, no del cortafuegos. La imagen base `node:22-slim` no va fijada por digest: `preparar` imprime el id de la imagen construida para anotarlo.
+Lo que queda sin cubrir está en el ADR 0086. El contenedor tiene red: un acceso por IP directa no lo para el DNS, solo el parche. La imagen base `node:22-slim` no va fijada por digest: `preparar` imprime el id de la imagen construida para anotarlo.
 
 ## Actualizar el visor
 
