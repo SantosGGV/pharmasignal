@@ -165,7 +165,8 @@ def generar_ajustes(repo, clon, privado, autonomia):
     texto = json.dumps(proyecto).replace("$CLAUDE_PROJECT_DIR/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
     texto = texto.replace("\\\"$CLAUDE_PROJECT_DIR\\\"/.claude/hooks/", f"{INSTALADA}/.claude/hooks/")
     # Los hooks corren fuera del sandbox: con el Python del sistema, nunca el del .venv.
-    texto = re.sub(r'(?<![/\w])python3 ', "/usr/bin/python3 ", texto)
+    # Y aislado (-I): sin site-packages del usuario ni variables PYTHON*, también guarda_git.py (0.16-cierre).
+    texto = re.sub(r'(?<![/\w])python3 (?:-I )?', "/usr/bin/python3 -I ", texto)
     texto = re.sub(r'(?<![/\w])bash ', "/bin/bash ", texto)
     ajustes = json.loads(texto)
     ajustes["hooks"] = {evento: lista for evento, lista in ajustes.get("hooks", {}).items() if evento in GUARDAS}

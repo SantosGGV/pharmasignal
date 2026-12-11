@@ -436,3 +436,16 @@ def test_dominios_del_proyecto_iguales_a_config():
     dominios = tomllib.loads((RAIZ / "config.toml").read_text())["autonomia"]["dominios"]
     proyecto = json.loads((RAIZ / ".claude" / "settings.json").read_text())["sandbox"]["network"]["allowedDomains"]
     assert sorted(proyecto) == sorted(dominios)
+
+
+def test_guardas_instaladas_con_python_del_sistema_aislado(entorno):
+    """Pregunta de la 0.16-cierre: las guardas de ajustes.json corren con /usr/bin/python3 -I (sin site-packages
+    del usuario ni variables PYTHON*), nunca con el del .venv, y la sesión no puede escribir en el .venv."""
+    e = entorno
+    instalar(e)
+    ajustes = json.loads((e["home"] / ".local" / "lib" / "pharmasignal" / "ajustes.json").read_text())
+    comandos = [h["command"] for lista in ajustes["hooks"].values() for bloque in lista for h in bloque["hooks"]]
+    assert comandos and all(c.startswith("/usr/bin/python3 -I ") for c in comandos)
+    venv = str(e["repo"].resolve() / ".venv")
+    assert venv in ajustes["sandbox"]["filesystem"]["denyWrite"]
+    assert venv not in " ".join(ajustes["sandbox"]["filesystem"]["allowWrite"])
