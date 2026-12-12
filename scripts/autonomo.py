@@ -437,7 +437,8 @@ def contar_sesion(rutas, conf):
 
 
 def path_sesion(meta):
-    return f"{meta['repo']}/.venv/bin:{BIN_INSTALADA}:/usr/local/bin:/usr/bin:/bin"
+    # La copia instalada delante del venv: así gitleaks no depende de que el venv siga sin poder escribirse.
+    return f"{BIN_INSTALADA}:{meta['repo']}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
 
 
 def comprobar_gitleaks(meta):

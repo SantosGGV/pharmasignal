@@ -133,7 +133,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
-- Atascos del modo autónomo: con `motivo=atasco`, `scripts/autonomo.py` para con estado «parado», aviso y código 1, en vez de relanzar la sesión hasta el tope diario (7 sesiones seguidas por una caché de pre-commit vacía). `scripts/autonomo.sh --instalar` puebla la caché de pre-commit con `install-hooks` y la configuración de `origin/main`, y se niega si el clon tiene cambios sin commit; el bucle no lanza ninguna sesión si a la caché le falta algún repo (ADR 0087) (0.16).
+- Atascos del modo autónomo: con `motivo=atasco`, `scripts/autonomo.py` para con estado «parado», aviso y código 1, en vez de relanzar la sesión hasta el tope diario (7 sesiones seguidas: gitleaks, en `~/.local/bin`, no estaba en el PATH de las sesiones, y la caché de pre-commit estaba vacía). Las sesiones llevan en el PATH la copia instalada de gitleaks y no se lanzan si no lo encuentran. `scripts/autonomo.sh --instalar` puebla la caché de pre-commit con `install-hooks` y la configuración de `origin/main`, y se niega si el clon tiene cambios sin commit; el bucle no lanza ninguna sesión si a la caché le falta algún repo (ADR 0087) (0.16).
 - `generar_ajustes` cambia el intérprete solo en los comandos de los hooks; antes también habría reescrito una regla de `permissions` con `python3` (0.16).
 - Las guardas de la copia instalada corren todas con `/usr/bin/python3 -I`; `guarda_git.py` iba sin `-I` y leía el `site-packages` del usuario (0.16).
 - `.claude/agents/arquitecto.md` hablaba de las puertas «P1 a P7»; la P7 ya no existe (0.16).
