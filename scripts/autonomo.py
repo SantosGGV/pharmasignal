@@ -34,12 +34,13 @@ atasco) y código 1, sin reintentos ni relanzar (0.16-atascos).
 
 La caché de pre-commit de las sesiones (~/.cache/pharmasignal/pre-commit-autonomo) la puebla --instalar con
 `pre-commit install-hooks` desde el clon, fuera del sandbox; antes de cada sesión el bucle comprueba que tiene
-todos los repos de .pre-commit-config.yaml del clon y, si no, no lanza (código 2) y dice qué ejecutar.
+todos los repos de .pre-commit-config.yaml del clon y que gitleaks está en el PATH de la sesión (la copia de
+--instalar en ~/.local/lib/pharmasignal/bin); si no, no lanza (código 2) y dice qué ejecutar.
 --instalar se niega si el clon tiene trabajo sin commit.
 
 Códigos de salida: 0 (fin normal: fase terminada, tope diario, --una o --seco), 1
 (error, también claude con código distinto de 0 o motivo=atasco), 2 (uso o comprobaciones previas: falta bwrap o
-socat, sin instalar, huellas cambiadas, caché de pre-commit incompleta, clon con trabajo sin commit al instalar), 3 (puerta: la maquinaria del clon no es la de main) y 75
+socat, sin instalar, huellas cambiadas, caché de pre-commit incompleta, sin gitleaks, clon con trabajo sin commit al instalar), 3 (puerta: la maquinaria del clon no es la de main) y 75
 (otro autonomo.sh en marcha).
 """
 import argparse
@@ -66,6 +67,9 @@ CASA = Path.home()
 INSTALADA = CASA / ".local" / "lib" / "pharmasignal"
 # PRE_COMMIT_HOME de las sesiones autónomas: la puebla --instalar (con red) y el bucle la comprueba antes de cada sesión.
 CACHE_PRECOMMIT = CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"
+# Solo la copia de gitleaks que hace --instalar (0500, con huella): va en el PATH de las sesiones para el hook
+# gitleaks-system. No se pone ~/.local/bin entero, que tiene más programas (0.16-atascos, ADR 0087).
+BIN_INSTALADA = INSTALADA / "bin"
 DE_LA_COPIA = [".claude", "scripts/git", "scripts/autonomo.sh", "scripts/autonomo.py", "config.toml"]
 MOTIVO = re.compile(r"motivo=(lista|puerta|fin_fase|atasco|sin_tareas)")
 RAMA = re.compile(r"rama=(fase\d+/\d+\.\d+-[a-z0-9][a-z0-9.-]*)")
@@ -338,11 +342,15 @@ def instalar(rutas, repo):
     escribir_privado(rutas.meta, json.dumps({"repo": str(repo), "clon": str(clon), "commit": commit}))
     # gitleaks para integrar.sh --auto: una copia en la instalación, para no depender del PATH.
     gitleaks = shutil.which("gitleaks", path=os.environ.get("PATH_ORIGINAL") or os.environ.get("PATH", ""))
-    if gitleaks and os.path.isfile(gitleaks):
+    if not (gitleaks and os.path.isfile(gitleaks)):
+        # Donde lo deja la instalación de usuario, aunque el PATH de quien lanza --instalar no lo tenga.
+        gitleaks = str(CASA / ".local" / "bin" / "gitleaks")
+    if os.path.isfile(gitleaks):
         (INSTALADA / "bin").mkdir(exist_ok=True)
         shutil.copy2(os.path.realpath(gitleaks), INSTALADA / "bin" / "gitleaks")
     else:
-        print("Aviso: no encuentro gitleaks; integrar.sh --auto no integrará nada hasta que esté.", file=sys.stderr)
+        print("Aviso: no encuentro gitleaks; integrar.sh --auto no integrará nada y el bucle no lanzará sesiones "
+              "hasta que esté.", file=sys.stderr)
     if not clon.exists():
         subprocess.run(["/usr/bin/git", "clone", "-q", origen, str(clon)], check=True, env=entorno_git())  # nosec B603
     git("config", "user.name", nombre, cwd=clon)
@@ -428,12 +436,27 @@ def contar_sesion(rutas, conf):
     return True
 
 
+def path_sesion(meta):
+    return f"{meta['repo']}/.venv/bin:{BIN_INSTALADA}:/usr/local/bin:/usr/bin:/bin"
+
+
+def comprobar_gitleaks(meta):
+    """Sin gitleaks en el PATH de la sesión, el hook gitleaks-system falla en cada commit y el supervisor acaba
+    en motivo=atasco (la causa real de los atascos de la 0.16-atascos): no se lanza."""
+    for carpeta in path_sesion(meta).split(":"):
+        if os.path.isfile(os.path.join(carpeta, "gitleaks")) and os.access(os.path.join(carpeta, "gitleaks"), os.X_OK):
+            return
+    raise Fallo(2, f"No encuentro gitleaks en el PATH de las sesiones ({BIN_INSTALADA} y el sistema): sin él "
+                   "pre-commit falla en cada commit. Instálalo (por ejemplo en ~/.local/bin) y vuelve a lanzar "
+                   "«scripts/autonomo.sh --instalar», que copia gitleaks en la instalación")
+
+
 def entorno_sesion(rutas, meta):
     repo = meta["repo"]
     venv = f"{repo}/.venv"
     entorno = {
         "HOME": str(CASA), "USER": os.environ.get("USER", ""), "LANG": os.environ.get("LANG", "C.UTF-8"),
-        "PATH": f"{venv}/bin:/usr/local/bin:/usr/bin:/bin", "VIRTUAL_ENV": venv, "TERM": "dumb",
+        "PATH": path_sesion(meta), "VIRTUAL_ENV": venv, "TERM": "dumb",
         "PHARMASIGNAL_BASE": os.environ.get("PHARMASIGNAL_BASE") or repo,
         "PHARMASIGNAL_PRIVADO": str(rutas.privado), "PHARMASIGNAL_AUTONOMO": "1",
         "PRE_COMMIT_HOME": str(CACHE_PRECOMMIT),
@@ -575,6 +598,7 @@ def bucle(rutas, una=False, tarea=None):
         comprobar_instalacion(rutas)
         preparar_clon(meta, autonomia)
         comprobar_cache_precommit(meta["clon"])
+        comprobar_gitleaks(meta)
         if not contar_sesion(rutas, conf):
             poner_estado(rutas, "parado", "Tope diario de sesiones")
             anotar(rutas, tarea, "parado: tope diario de sesiones")
@@ -666,6 +690,7 @@ def seco(rutas):
     conf = config_instalada()
     preparar_clon(meta, conf["autonomia"])
     comprobar_cache_precommit(meta["clon"])
+    comprobar_gitleaks(meta)
     if not contar_sesion(rutas, conf):
         raise Fallo(1, "Tope diario de sesiones")
     poner_estado(rutas, "trabajando", "Prueba en seco")

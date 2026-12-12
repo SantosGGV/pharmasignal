@@ -135,6 +135,10 @@ def entorno(tmp_path, monkeypatch):
     (repo / ".venv" / "bin").mkdir(parents=True)
     (repo / ".venv" / "bin" / "pre-commit").write_text(PRECOMMIT_FALSO)
     (repo / ".venv" / "bin" / "pre-commit").chmod(0o755)
+    # gitleaks falso donde lo tiene Santos (~/.local/bin), fuera del PATH mínimo de las sesiones.
+    (home / ".local" / "bin").mkdir(parents=True)
+    (home / ".local" / "bin" / "gitleaks").write_text("#!/bin/sh\necho 'gitleaks falso'\n")
+    (home / ".local" / "bin" / "gitleaks").chmod(0o755)
     # claude falso
     falso = tmp_path / "falso"
     falso.mkdir()
@@ -628,6 +632,35 @@ def test_instalar_usa_la_config_de_main_y_no_la_del_clon(entorno):
     bd.close()
     assert not any("malo" in r for r in repos)
     assert config.read_text().count("malo") == 2  # el commit del clon sigue ahí: no se pisa
+
+
+def gitleaks_en(path):
+    return [d for d in path.split(":") if d and os.access(os.path.join(d, "gitleaks"), os.X_OK)]
+
+
+def test_la_sesion_encuentra_gitleaks(entorno):
+    """Causa real de los atascos: gitleaks está en ~/.local/bin y el PATH de la sesión no lo incluía, así que el
+    hook gitleaks-system de pre-commit fallaba en cada commit del supervisor."""
+    e = entorno
+    instalar(e)
+    assert e["m"].main(["--una"]) == 0
+    [llamada] = llamadas(e)
+    dirs = gitleaks_en(llamada["env"]["PATH"])
+    assert dirs == [str(e["home"] / ".local" / "lib" / "pharmasignal" / "bin")]  # la copia verificada, nada más
+    assert str(e["home"] / ".local" / "bin") not in llamada["env"]["PATH"].split(":")
+
+
+@pytest.mark.parametrize("orden", [["--una"], ["--seco"]])
+def test_sin_gitleaks_no_lanza(entorno, capsys, orden):
+    e = entorno
+    (e["home"] / ".local" / "bin" / "gitleaks").unlink()
+    instalar(e)
+    capsys.readouterr()
+    assert e["m"].main(orden) == 2
+    assert llamadas(e) == []
+    err = capsys.readouterr().err
+    assert "gitleaks" in err and "--instalar" in err
+    assert estado(e)["estado"] == "parado"
 
 
 def test_mensajes_sin_caracteres_de_control(entorno):
