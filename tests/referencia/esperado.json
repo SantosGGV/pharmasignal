@@ -23,37 +23,37 @@
  },
  "bronce": {
   "demo": {
-   "filas": 1042,
+   "filas": 1048,
    "por_trimestre": [
     [
      "2025q2",
-     520
+     524
     ],
     [
      "2025q3",
-     522
+     524
     ]
    ]
   },
   "drug": {
-   "filas": 1050,
+   "filas": 1056,
    "por_trimestre": [
     [
      "2025q2",
-     523
+     526
     ],
     [
      "2025q3",
-     527
+     530
     ]
    ]
   },
   "reac": {
-   "filas": 5106,
+   "filas": 5113,
    "por_trimestre": [
     [
      "2025q2",
-     2549
+     2556
     ],
     [
      "2025q3",
@@ -62,57 +62,94 @@
    ]
   },
   "outc": {
-   "filas": 264,
+   "filas": 270,
    "por_trimestre": [
     [
      "2025q2",
-     132
+     137
     ],
     [
      "2025q3",
-     132
+     133
     ]
    ]
   },
   "indi": {
-   "filas": 213,
+   "filas": 216,
    "por_trimestre": [
     [
      "2025q2",
-     107
+     109
     ],
     [
      "2025q3",
-     106
+     107
     ]
    ]
   },
   "ther": {
-   "filas": 177,
+   "filas": 183,
    "por_trimestre": [
     [
      "2025q2",
-     89
+     93
     ],
     [
      "2025q3",
-     88
+     90
     ]
    ]
   },
   "rpsr": {
-   "filas": 351,
+   "filas": 355,
    "por_trimestre": [
     [
      "2025q2",
-     176
+     178
     ],
     [
      "2025q3",
-     175
+     177
+    ]
+   ]
+  },
+  "deleted": {
+   "filas": 6,
+   "por_trimestre_lista": [
+    [
+     "2025q2",
+     2
+    ],
+    [
+     "2025q3",
+     4
     ]
    ]
   }
+ },
+ "eliminados": {
+  "lineas_descartadas_vacias": 4,
+  "filas_deleted": 6,
+  "validas": 6,
+  "invalidas": 0,
+  "caseid_distintos": 5,
+  "caseid_con_demo": 4,
+  "caseid_sin_demo": 1,
+  "reaparecidos": 1,
+  "filas_demo_excluidas": 5,
+  "casos_excluidos": 4,
+  "casos_antes_de_excluir": 1043,
+  "casos_despues_de_excluir": 1039,
+  "por_trimestre_lista": [
+   [
+    "2025q2",
+    2
+   ],
+   [
+    "2025q3",
+    4
+   ]
+  ]
  },
  "plata": {
   "demo_curado": {
@@ -132,7 +169,7 @@
    "caseversion": [
     [
      "1",
-     1036
+     1035
     ],
     [
      "10",
@@ -141,31 +178,45 @@
     [
      "2",
      2
+    ],
+    [
+     "3",
+     1
     ]
    ],
    "sex": [
     [
      null,
-     207
+     208
     ],
     [
      "F",
-     416
+     414
     ],
     [
      "M",
-     416
+     417
     ]
    ],
-   "age_years_nulos": 519,
+   "age_years_nulos": 461,
+   "age_hr_convertidas": 59,
+   "age_con_edad_sin_unidad": 59,
    "age_years": [
     [
      null,
-     519
+     461
     ],
     [
      0.0,
      58
+    ],
+    [
+     0.0005707762557077625,
+     58
+    ],
+    [
+     0.00410958904109589,
+     1
     ],
     [
      0.2,
@@ -173,7 +224,7 @@
     ],
     [
      0.5,
-     58
+     57
     ],
     [
      1.5,
@@ -181,7 +232,11 @@
     ],
     [
      30.0,
-     57
+     56
+    ],
+    [
+     31.0,
+     1
     ],
     [
      40.0,
@@ -203,15 +258,15 @@
    "reporter_country": [
     [
      null,
-     69
+     70
     ],
     [
      "",
-     69
+     68
     ],
     [
      "A1",
-     138
+     137
     ],
     [
      "CA",
@@ -219,31 +274,31 @@
     ],
     [
      "COUNTRY NOT SPECIFIED",
-     70
-    ],
-    [
-     "DE",
-     71
-    ],
-    [
-     "ES",
-     65
-    ],
-    [
-     "EU",
      69
     ],
     [
-     "FR",
+     "DE",
+     72
+    ],
+    [
+     "ES",
+     66
+    ],
+    [
+     "EU",
      70
+    ],
+    [
+     "FR",
+     71
     ],
     [
      "GB",
-     68
+     69
     ],
     [
      "JP",
-     70
+     69
     ],
     [
      "NA",
@@ -251,17 +306,17 @@
     ],
     [
      "US",
-     143
+     141
     ]
    ],
    "occr_country": [
     [
      null,
-     70
+     69
     ],
     [
      "",
-     69
+     70
     ],
     [
      "A1",
@@ -273,11 +328,11 @@
     ],
     [
      "COUNTRY NOT SPECIFIED",
-     70
+     69
     ],
     [
      "DE",
-     70
+     71
     ],
     [
      "ES",
@@ -289,7 +344,7 @@
     ],
     [
      "FR",
-     70
+     71
     ],
     [
      "GB",
@@ -301,7 +356,7 @@
     ],
     [
      "NA",
-     69
+     68
     ],
     [
      "US",
@@ -309,10 +364,10 @@
     ]
    ],
    "fda_dt_parsed_nulos": 0,
-   "event_dt_parsed_nulos": 414
+   "event_dt_parsed_nulos": 416
   },
   "drug_curado": {
-   "filas": 1041,
+   "filas": 1042,
    "primaryid_distintos": 1033,
    "por_trimestre": [
     [
@@ -321,7 +376,7 @@
     ],
     [
      "2025q3",
-     524
+     525
     ]
    ],
    "rol": [
@@ -335,7 +390,7 @@
     ],
     [
      "PS",
-     1033
+     1034
     ],
     [
      "SS",
@@ -346,7 +401,7 @@
      2
     ]
    ],
-   "drugname_norm_distintos": 909,
+   "drugname_norm_distintos": 906,
    "drugname_norm": [
     [
      "farmaco acompanante",
@@ -385,6 +440,10 @@
      4
     ],
     [
+     "farmaco empate",
+     2
+    ],
+    [
      "farmaco epsilon",
      4
     ],
@@ -414,6 +473,10 @@
     ],
     [
      "farmaco nu",
+     4
+    ],
+    [
+     "farmaco omega",
      4
     ],
     [
@@ -454,24 +517,24 @@
     ]
    ],
    "drugname_norm_relleno": {
-    "filas": 883,
-    "distintos": 883
+    "filas": 878,
+    "distintos": 878
    }
   },
   "reac_curado": {
-   "filas": 5100,
+   "filas": 5102,
    "primaryid_distintos": 1036,
    "por_trimestre": [
     [
      "2025q2",
-     2546
+     2550
     ],
     [
      "2025q3",
-     2554
+     2552
     ]
    ],
-   "pt_norm_distintos": 932,
+   "pt_norm_distintos": 930,
    "pt_norm": [
     [
      "reaccion alfa",
@@ -484,6 +547,10 @@
     [
      "reaccion delta",
      322
+    ],
+    [
+     "reaccion empate",
+     2
     ],
     [
      "reaccion epsilon",
@@ -518,6 +585,10 @@
      301
     ],
     [
+     "reaccion omega",
+     4
+    ],
+    [
      "reaccion omicron",
      557
     ],
@@ -547,17 +618,17 @@
     ]
    ],
    "pt_norm_relleno": {
-    "filas": 914,
-    "distintos": 914
+    "filas": 910,
+    "distintos": 910
    }
   },
   "outc_curado": {
-   "filas": 234,
-   "primaryid_distintos": 234,
+   "filas": 237,
+   "primaryid_distintos": 237,
    "por_trimestre": [
     [
      "2025q2",
-     116
+     119
     ],
     [
      "2025q3",
@@ -571,7 +642,7 @@
     ],
     [
      "DE",
-     27
+     28
     ],
     [
      "DS",
@@ -579,7 +650,7 @@
     ],
     [
      "HO",
-     51
+     52
     ],
     [
      "LT",
@@ -587,7 +658,7 @@
     ],
     [
      "OT",
-     52
+     53
     ],
     [
      "RI",
@@ -596,7 +667,7 @@
    ]
   },
   "indi_curado": {
-   "filas": 141,
+   "filas": 142,
    "primaryid_distintos": 141,
    "por_trimestre": [
     [
@@ -605,7 +676,7 @@
     ],
     [
      "2025q3",
-     71
+     72
     ]
    ],
    "indi_pt_norm": [
@@ -619,21 +690,21 @@
     ],
     [
      "indicacion gamma",
-     34
+     35
     ]
    ]
   },
   "ther_curado": {
-   "filas": 173,
-   "primaryid_distintos": 173,
+   "filas": 176,
+   "primaryid_distintos": 175,
    "por_trimestre": [
     [
      "2025q2",
-     86
+     88
     ],
     [
      "2025q3",
-     87
+     88
     ]
    ],
    "start_dt_parsed_nulos": 38,
@@ -641,7 +712,7 @@
    "duracion_dias": [
     [
      null,
-     115
+     116
     ],
     [
      0,
@@ -653,12 +724,12 @@
     ],
     [
      7300,
-     20
+     22
     ]
    ]
   },
   "rpsr_curado": {
-   "filas": 317,
+   "filas": 318,
    "primaryid_distintos": 317,
    "por_trimestre": [
     [
@@ -667,7 +738,7 @@
     ],
     [
      "2025q3",
-     159
+     160
     ]
    ],
    "rpsr_cod_norm": [
@@ -677,7 +748,7 @@
     ],
     [
      "CSM",
-     32
+     33
     ],
     [
      "DT",
@@ -729,11 +800,11 @@
     ],
     [
      "NO_ESPECIFICADO",
-     277
+     276
     ],
     [
      "SUPRANACIONAL",
-     69
+     70
     ]
    ],
    "geo_analizable": [
@@ -752,11 +823,11 @@
      [
       [
        "NACIONAL",
-       356
+       357
       ],
       [
        "NO_ESPECIFICADO",
-       129
+       128
       ],
       [
        "SUPRANACIONAL",
@@ -769,7 +840,7 @@
      [
       [
        "NACIONAL",
-       337
+       336
       ],
       [
        "NO_ESPECIFICADO",
@@ -777,7 +848,7 @@
       ],
       [
        "SUPRANACIONAL",
-       37
+       38
       ]
      ]
     ]
@@ -787,10 +858,10 @@
  "oro": {
   "senales_prr_ror": {
    "n": 1030,
-   "combinaciones": 14,
-   "senales": 7,
-   "ror_significativas": 8,
-   "senal_y_ror": 5,
+   "combinaciones": 15,
+   "senales": 8,
+   "ror_significativas": 9,
+   "senal_y_ror": 6,
    "filas": [
     {
      "caso": "S1",
@@ -969,6 +1040,22 @@
      "ror_significativo": false
     },
     {
+     "caso": "H5",
+     "drugname_norm": "farmaco omega",
+     "pt_norm": "reaccion omega",
+     "a": 3.5,
+     "b": 1.5,
+     "c": 1.5,
+     "d": 1024.0,
+     "prr": 478.56666666666666,
+     "ror": 1592.888888888889,
+     "ror_ic_inf": 131.4482469818953,
+     "ror_ic_sup": 19302.615824881614,
+     "chi2": 502.5929886623428,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
      "caso": "I+",
      "drugname_norm": "farmaco omicron",
      "pt_norm": "reaccion omicron",
@@ -1062,7 +1149,7 @@
    "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
    "destino": "1.12",
    "en_la_muestra": {
-    "filas": 69,
+    "filas": 68,
     "nivel_geografico": [
      "NACIONAL"
     ]
@@ -1070,17 +1157,16 @@
   },
   {
    "id": "age_cod_sin_normalizar",
-   "regla": "D2: age_cod se compara tal cual; «yr», « YR» y «HR» dan age_years nula",
-   "inicio": "`age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula",
+   "regla": "D2: age_cod se compara tal cual; «yr» y « YR» dan age_years nula (desde la 1.0, HR se convierte con 8760 horas por año y ya no es parte de este fallo)",
+   "inicio": "`age_cod` se compara sin normalizar: «yr» o « YR» dan edad nula",
    "destino": "0.6",
    "en_la_muestra": {
     "age_cod": [
      " YR",
-     "HR",
      "yr"
     ],
-    "filas": 173,
-    "age_years_nulos": 173
+    "filas": 113,
+    "age_years_nulos": 113
    }
   }
  ]

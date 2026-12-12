@@ -34,6 +34,12 @@ Definiciones fijadas en el dictamen previo de la 0.6 (docs/ciencia/):
   se dice en cada función.
 - C6. Las aceptaciones son exactas (control, tabla, columna, código, trimestre y
   sentido) y solo cubren fallos.
+
+Añadidos en la 1.0 (casos eliminados; docs/ciencia/2026-12-11_1.0-dictamen-previo.md):
+- deleted_fichero_por_trimestre (raw, fallo): un solo fichero de eliminados por trimestre.
+- deleted_id_invalido (bronce/deleted, fallo): ids no numéricos o de más de 9 cifras.
+- eliminado_reaparecido (bronce/deleted y DEMO, aviso): eliminados con DEMO posterior a su lista.
+- age_sin_unidad (plata, aviso): edad informada con age_cod nulo.
 """
 
 import argparse
@@ -57,6 +63,7 @@ import pyarrow.compute as pc
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config, lanzador, sello  # noqa: E402
+from src.ingesta import eliminados as elim  # noqa: E402
 
 # Límites técnicos de la lectura (no son umbrales de los controles): el tamaño de
 # cada trozo y los bytes máximos que se leen buscando el fin de la primera línea.
@@ -212,6 +219,28 @@ def localizar_ficheros(trimestres, tablas):
             for n in casan:
                 ficheros.append((trimestre, tabla, os.path.join(ascii_dir, n)))
     return ficheros, hallazgos
+
+
+def localizar_eliminados(trimestres):
+    """Un fichero de eliminados por trimestre (1.0): deleted_fichero_por_trimestre.
+
+    Busca en las carpetas Deleted o DELETED de cada trimestre (insensible a mayúsculas)
+    los .txt. Con 0 o con más de 1 es un fallo, y uno solo con un nombre que no es de
+    ninguno de los tres formatos conocidos también. Devuelve los hallazgos.
+    """
+    hallazgos = []
+    esperado = "1 fichero con un formato de nombre conocido"
+    for trimestre, carpeta in trimestres:
+        ficheros = elim.ficheros_de_carpeta(carpeta)
+        if len(ficheros) != 1:
+            hallazgos.append(Hallazgo("deleted_fichero_por_trimestre", "fallo", trimestre=trimestre,
+                                      codigo="falta" if not ficheros else "repetido", valor=len(ficheros),
+                                      referencia=esperado))
+        elif elim.formato_de(ficheros[0].name) is None:
+            hallazgos.append(Hallazgo("deleted_fichero_por_trimestre", "fallo", trimestre=trimestre,
+                                      codigo="formato_desconocido", valor=limpiar_texto(ficheros[0].name),
+                                      referencia=esperado))
+    return hallazgos
 
 
 # --- Una pasada por fichero: sha256, líneas (C2a) y primera línea ---------------
@@ -433,6 +462,7 @@ def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecer
     trimestres, hallazgos = listar_trimestres(raiz)
     ficheros, h_tablas = localizar_ficheros(trimestres, list(cabeceras))
     hallazgos += h_tablas
+    hallazgos += localizar_eliminados(trimestres)
     escaneados, shas = [], {}
     for trimestre, tabla, ruta in ficheros:
         r = escanear_fichero(ruta, tam_trozo, tope_cabecera, tope_linea)
@@ -464,6 +494,7 @@ def controlar_raw(raiz, ruta_sumas, cabeceras, tam_trozo=TAM_TROZO, tope_cabecer
         "trimestre_falta": (max(claves) - min(claves) + 1) if claves else 0,
         "tabla_falta": combinaciones,
         "tabla_repetida": combinaciones,
+        "deleted_fichero_por_trimestre": len(trimestres),
         "cabecera": len(escaneados),
         "linea_excedida": len(escaneados),
         "suma_mal_formada": resumen_sumas["lineas"],
@@ -504,6 +535,12 @@ _TEXTOS = {
     "age_cod_sin_normalizar": "age_cod «{codigo}» sin normalizar: {valor} registros",
     "trimestre_sin_clasificar": "trimestre posterior al último de la lista de clasificados y sin recodificar",
     "trimestre_no_valido": "trimestre «{codigo}» con un formato no válido en {tabla}: {valor} registros",
+    "deleted_fichero_por_trimestre": "lista de eliminados del trimestre: {codigo} ({valor}); se espera {referencia}",
+    "deleted_id_invalido": "{valor} líneas de las listas de eliminados con un identificador que no es solo de "
+                           "cifras o que tiene demasiadas",
+    "eliminado_reaparecido": "{valor} identificadores eliminados por la FDA tienen notificaciones en trimestres "
+                             "posteriores a su primera lista (se excluyen igual)",
+    "age_sin_unidad": "{valor} registros con la edad informada y sin unidad (age_cod): su edad en años queda nula",
     "aceptacion_sin_uso": "aceptación de {control} en {tabla}.{columna} con el código «{codigo}» que no cubre ningún hallazgo",
 }
 
@@ -685,23 +722,92 @@ def medir_tabla(ruta, version, tabla, columnas_codigo, conjuntos_demo=None, fila
     return metricas, conjuntos
 
 
-def medir_age_cod(ruta, version, filas_lote=None, memoria_gb=None):
-    """Conteos de age_cod por trimestre en plata/demo_curado: {trimestre: {valor: filas}}."""
+def medir_edad_plata(ruta, version, filas_lote=None, memoria_gb=None):
+    """Edad en plata/demo_curado, por trimestre y en una sola pasada (1.0).
+
+    Devuelve (age_cod, sin_unidad): los conteos de age_cod {trimestre: {valor: filas}} y
+    las filas con la edad informada (no vacía) y sin unidad (age_cod nulo) {trimestre: filas},
+    cuya edad en años queda nula (D6 del dictamen de la 1.0).
+    """
     filas_lote = filas_lote or config.CONTROLES_FILAS_LOTE
     memoria_gb = memoria_gb or config.CONTROLES_MEMORIA_GB
     dataset = _dataset(ruta, version)
-    for c in ("trimestre", "age_cod"):
+    for c in ("trimestre", "age_cod", "age"):
         if c not in dataset.schema.names:
             raise ErrorControles(f"demo_curado no tiene la columna {c}")
-    cuentas = {}
-    for lote in dataset.to_batches(columns=["trimestre", "age_cod"], batch_size=filas_lote):
+    cuentas, sin_unidad = {}, Counter()
+    for lote in dataset.to_batches(columns=["trimestre", "age_cod", "age"], batch_size=filas_lote):
         t = pa.Table.from_batches([lote])
         if t.num_rows:
             for fila in t.group_by(["trimestre", "age_cod"]).aggregate([([], "count_all")]).to_pylist():
                 por_tr = cuentas.setdefault(clave_valor(fila["trimestre"]), Counter())
                 por_tr[clave_valor(fila["age_cod"])] += fila["count_all"]
+            informada = pc.fill_null(pc.not_equal(pc.utf8_trim_whitespace(t["age"]), ""), False)
+            huecos = t.filter(pc.and_(informada, pc.is_null(t["age_cod"])))
+            if huecos.num_rows:
+                for fila in huecos.group_by("trimestre").aggregate([([], "count_all")]).to_pylist():
+                    sin_unidad[clave_valor(fila["trimestre"])] += fila["count_all"]
         _vigilar_memoria(memoria_gb)
-    return {tr: dict(c) for tr, c in cuentas.items()}
+    return {tr: dict(c) for tr, c in cuentas.items()}, dict(sin_unidad)
+
+
+def medir_age_cod(ruta, version, filas_lote=None, memoria_gb=None):
+    """Conteos de age_cod por trimestre en plata/demo_curado: {trimestre: {valor: filas}}."""
+    return medir_edad_plata(ruta, version, filas_lote, memoria_gb)[0]
+
+
+def medir_eliminados(ruta_deleted, version_deleted, ruta_demo, version_demo, filas_lote=None, memoria_gb=None):
+    """Las listas de eliminados de bronce y su cruce con el DEMO de bronce (1.0).
+
+    Devuelve un diccionario con: lineas e invalidas {trimestre de la lista: líneas con un id,
+    y de ellas las no válidas}; caseid_distintos (válidos); caseid_con_demo (con alguna fila en
+    DEMO); y reaparecidos {trimestre de su primera lista: caseid cuyo DEMO más reciente es de un
+    trimestre posterior}. El caseid de DEMO se recorta como el de las listas (espacio, tabulador
+    y CR) y se compara por cadena. Una lista es una orden de retirar casos: un reaparecido se
+    excluye igual y se cuenta, no se reabre.
+    """
+    filas_lote = filas_lote or config.CONTROLES_FILAS_LOTE
+    memoria_gb = memoria_gb or config.CONTROLES_MEMORIA_GB
+    lista = _dataset(ruta_deleted, version_deleted)
+    for c in ("caseid", "trimestre_lista", "valido"):
+        if c not in lista.schema.names:
+            raise ErrorControles(f"la tabla deleted no tiene la columna {c}")
+    lineas, invalidas, primera = Counter(), Counter(), {}
+    for fila in lista.to_table(columns=["caseid", "trimestre_lista", "valido"]).to_pylist():
+        tl = clave_valor(fila["trimestre_lista"])
+        if not RE_TRIMESTRE_VALIDO.match(tl):
+            raise ErrorControles(f"la tabla deleted tiene un trimestre_lista no válido: {limpiar_texto(tl)}")
+        lineas[tl] += 1
+        if fila["valido"] is not True or fila["caseid"] is None:
+            invalidas[tl] += 1
+            continue
+        previo = primera.get(fila["caseid"])
+        if previo is None or clave_trimestre(tl) < clave_trimestre(previo):
+            primera[fila["caseid"]] = tl
+    _vigilar_memoria(memoria_gb)
+    ultimo = {}
+    demo = _dataset(ruta_demo, version_demo)
+    for c in ("caseid", "trimestre"):
+        if c not in demo.schema.names:
+            raise ErrorControles(f"la tabla demo no tiene la columna {c}")
+    conjunto = pa.array(sorted(primera), type=pa.string())
+    for lote in demo.to_batches(columns=["caseid", "trimestre"], batch_size=filas_lote):
+        t = pa.Table.from_batches([lote])
+        if t.num_rows:
+            ids = pc.utf8_trim(t["caseid"], characters=elim.CARACTERES_RECORTE)
+            coinciden = pa.table({"caseid": ids, "trimestre": t["trimestre"]}).filter(
+                pc.fill_null(pc.is_in(ids, value_set=conjunto), False))
+            if coinciden.num_rows:
+                for fila in coinciden.group_by(["caseid", "trimestre"]).aggregate([([], "count_all")]).to_pylist():
+                    if not RE_TRIMESTRE_VALIDO.match(fila["trimestre"] or ""):
+                        continue
+                    previo = ultimo.get(fila["caseid"])
+                    if previo is None or clave_trimestre(fila["trimestre"]) > clave_trimestre(previo):
+                        ultimo[fila["caseid"]] = fila["trimestre"]
+        _vigilar_memoria(memoria_gb)
+    reaparecidos = Counter(primera[c] for c, u in ultimo.items() if clave_trimestre(u) > clave_trimestre(primera[c]))
+    return {"lineas": dict(lineas), "invalidas": dict(invalidas), "caseid_distintos": len(primera),
+            "caseid_con_demo": len(ultimo), "reaparecidos": dict(reaparecidos)}
 
 
 def medir_delta(ruta_bronce, ruta_plata, tablas, params, nombre_demo_curado="demo_curado"):
@@ -709,11 +815,13 @@ def medir_delta(ruta_bronce, ruta_plata, tablas, params, nombre_demo_curado="dem
 
     Fija la versión Delta de cada tabla al empezar y la vuelve a leer al terminar:
     si cambia, la ejecución no fue de solo lectura. Devuelve un diccionario con las
-    métricas de bronce por tabla, los conteos de age_cod de plata y las versiones.
+    métricas de bronce por tabla, los conteos de age_cod de plata, las edades sin unidad, las
+    listas de eliminados y las versiones.
     """
     ruta_bronce, ruta_plata = Path(ruta_bronce), Path(ruta_plata)
     rutas = {f"bronce/{t}": ruta_bronce / t for t in tablas}
     rutas[f"plata/{nombre_demo_curado}"] = ruta_plata / nombre_demo_curado
+    rutas["bronce/deleted"] = ruta_bronce / "deleted"  # las listas de eliminados (1.0)
     for nombre, ruta in rutas.items():
         if not (ruta / "_delta_log").is_dir():
             raise ErrorControles(f"no existe la tabla Delta {nombre}")
@@ -732,12 +840,18 @@ def medir_delta(ruta_bronce, ruta_plata, tablas, params, nombre_demo_curado="dem
         por_tabla[tabla] = metricas
         if tabla == "demo":
             conjuntos = c
-    age = medir_age_cod(rutas[f"plata/{nombre_demo_curado}"], antes[f"plata/{nombre_demo_curado}"],
-                        params.filas_lote, params.memoria_gb)
+    age, age_sin_unidad = medir_edad_plata(rutas[f"plata/{nombre_demo_curado}"],
+                                           antes[f"plata/{nombre_demo_curado}"],
+                                           params.filas_lote, params.memoria_gb)
+    eliminados = medir_eliminados(rutas["bronce/deleted"], antes["bronce/deleted"],
+                                  rutas["bronce/demo"], antes["bronce/demo"],
+                                  params.filas_lote, params.memoria_gb)
     despues = {nombre: version_delta(ruta) for nombre, ruta in rutas.items()}
     return {
         "bronce": por_tabla,
         "plata_age_cod": age,
+        "plata_age_sin_unidad": age_sin_unidad,
+        "eliminados": eliminados,
         "versiones": {n: {"antes": antes[n], "despues": despues[n]} for n in rutas},
     }
 
@@ -973,6 +1087,28 @@ def analizar_metricas(medidas, filas_raw, params, trimestres_raw=()):
                 hallazgos.append(Hallazgo("age_cod_sin_normalizar", "fallo", tabla="demo", columna="age_cod",
                                           codigo=etiqueta_codigo(valor),
                                           trimestre=t if RE_TRIMESTRE_VALIDO.match(t) else "", valor=n))
+    # edad informada y sin unidad en plata (1.0, D6): solo vigilada, no se corrige
+    sin_unidad = medidas.get("plata_age_sin_unidad")
+    if sin_unidad is not None:
+        for t in sorted((t for t in medidas["plata_age_cod"] if RE_TRIMESTRE_VALIDO.match(t)), key=clave_trimestre):
+            n = sin_unidad.get(t, 0)
+            cont.sumar("age_sin_unidad", evaluados=1, pasan=not n)
+            if n:
+                hallazgos.append(Hallazgo("age_sin_unidad", "aviso", tabla="demo", columna="age_cod", trimestre=t,
+                                          valor=n, referencia=0))
+    # listas de eliminados (1.0, D1 y D4): un id no válido es fallo; un reaparecido, solo aviso
+    eliminados = medidas.get("eliminados")
+    if eliminados is not None:
+        for t in sorted(eliminados["lineas"], key=clave_trimestre):
+            n_inv, n_rea = eliminados["invalidas"].get(t, 0), eliminados["reaparecidos"].get(t, 0)
+            cont.sumar("deleted_id_invalido", evaluados=1, pasan=not n_inv)
+            if n_inv:
+                hallazgos.append(Hallazgo("deleted_id_invalido", "fallo", tabla="deleted", columna="caseid",
+                                          trimestre=t, valor=n_inv, referencia=0))
+            cont.sumar("eliminado_reaparecido", evaluados=1, pasan=not n_rea)
+            if n_rea:
+                hallazgos.append(Hallazgo("eliminado_reaparecido", "aviso", tabla="deleted", columna="caseid",
+                                          trimestre=t, valor=n_rea, referencia=0))
     # trimestres posteriores al último de España y sin recodificar (se comparan como tupla)
     todos = {t for m in bronce.values() for t in m["filas"] if RE_TRIMESTRE_VALIDO.match(t)}
     todos |= {t for t in trimestres_raw if RE_TRIMESTRE_VALIDO.match(t)}

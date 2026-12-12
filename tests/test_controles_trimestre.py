@@ -24,8 +24,9 @@ def _sha(datos):
     return hashlib.sha256(datos).hexdigest()
 
 
-def _crear_trimestre(raiz, trimestre, saltar=(), contenido=None):
-    """Crea faers_ascii_<trimestre>/ASCII con las 7 tablas y sus cabeceras de config."""
+def _crear_trimestre(raiz, trimestre, saltar=(), contenido=None, eliminados=True):
+    """Crea faers_ascii_<trimestre>/ASCII con las 7 tablas y sus cabeceras de config y, salvo
+    eliminados=False, la lista de eliminados del trimestre (Deleted/DELETE<AA>Q<n>.txt, 1.0)."""
     ascii_dir = raiz / f"faers_ascii_{trimestre}" / "ASCII"
     ascii_dir.mkdir(parents=True, exist_ok=True)
     yy = f"{trimestre[2:4]}{trimestre[4:].upper()}"
@@ -34,6 +35,10 @@ def _crear_trimestre(raiz, trimestre, saltar=(), contenido=None):
             continue
         datos = contenido(tabla) if contenido else (CABECERAS[tabla] + "\n1$1\n2$2\n").encode()
         (ascii_dir / f"{tabla.upper()}{yy}.txt").write_bytes(datos)
+    if eliminados:
+        borrados = ascii_dir.parent / "Deleted"
+        borrados.mkdir(exist_ok=True)
+        (borrados / f"DELETE{yy}.txt").write_bytes(b"1234567\n")
     return ascii_dir
 
 
@@ -102,7 +107,7 @@ def test_raw_correcto_no_da_hallazgos(raw, tmp_path):
     assert r["hallazgos"] == []
     assert r["trimestres"] == ["2024q4", "2025q1", "2025q2"]
     assert len(r["ficheros"]) == 21
-    assert r["sumas"] == {"entradas": 21, "comprobadas": 21, "lineas": 21, "ficheros_txt": 21}
+    assert r["sumas"] == {"entradas": 24, "comprobadas": 24, "lineas": 24, "ficheros_txt": 24}  # 21 de ASCII y 3 de Deleted
 
 
 def test_carpeta_mal_formada_es_fallo(raw):
@@ -331,7 +336,7 @@ def test_el_tamano_de_trozo_no_cambia_el_resultado(tmp_path, datos):
 def test_sumas_correctas_no_dan_hallazgos(raw, tmp_path):
     sumas = _escribir_sumas(raw, tmp_path / "sumas.sha256")
     hs, resumen = ct.verificar_sumas(raw, sumas)
-    assert hs == [] and resumen == {"entradas": 21, "comprobadas": 21, "lineas": 21, "ficheros_txt": 21}
+    assert hs == [] and resumen == {"entradas": 24, "comprobadas": 24, "lineas": 24, "ficheros_txt": 24}
 
 
 def test_suma_distinta(raw, tmp_path):
@@ -363,7 +368,7 @@ def test_pdf_con_suma_distinta_tambien_salta(raw, tmp_path):
 def test_txt_sin_suma_en_ascii_y_en_las_dos_cajas_de_deleted(raw, tmp_path):
     for carpeta in ("Deleted", "DELETED"):
         d = raw / "faers_ascii_2025q2" / carpeta
-        d.mkdir()
+        d.mkdir(exist_ok=True)
         (d / "ADR25Q2DeletedCases.txt").write_bytes(b"1\n")
     (raw / "faers_ascii_2025q2" / "ASCII" / "DEMO25Q2_extra.txt").write_bytes(b"x\n")
     sumas = _escribir_sumas(raw, tmp_path / "sumas.sha256", excluir={
@@ -412,7 +417,7 @@ def test_ruta_con_punto_punto_no_se_sigue_fuera_de_raw(raw, tmp_path):
     sumas = _escribir_sumas(raw, tmp_path / "sumas.sha256", extra=[f"{_sha(b'x')}  ../fuera.txt"])
     hs, resumen = ct.verificar_sumas(raw, sumas)
     assert _controles(hs) == ["suma_mal_formada"]
-    assert resumen["comprobadas"] == 21
+    assert resumen["comprobadas"] == 24
 
 
 def test_ruta_repetida_en_sumas(raw, tmp_path):
@@ -441,7 +446,8 @@ def test_la_pasada_por_fichero_aporta_el_sha_de_los_txt_de_ascii(raw, tmp_path, 
 
     monkeypatch.setattr(ct, "sha256_fichero", espia)
     ct.controlar_raw(raw, sumas, CABECERAS)
-    assert llamadas == []
+    # Solo se lee dos veces lo que no pasa por la pasada de ASCII: las listas de eliminados.
+    assert sorted(llamadas) == ["DELETE24Q4.txt", "DELETE25Q1.txt", "DELETE25Q2.txt"]
 
 
 # --- Composición ------------------------------------------------------------------------
@@ -527,7 +533,10 @@ T6 = ["2024q1", "2024q2", "2024q3", "2024q4", "2025q1", "2025q2"]
 ULTIMO = T6[-1]
 PAISES_BASE = ["US"] * 300 + ["ES"] * 150 + ["DE"] * 120  # 570 notificaciones por trimestre
 ESQ_DEMO = pa.schema([("primaryid", pa.string()), ("caseid", pa.string()), ("age_cod", pa.string()),
-                      ("reporter_country", pa.string()), ("trimestre", pa.string())])
+                      ("age", pa.string()), ("reporter_country", pa.string()), ("trimestre", pa.string())])
+ESQ_DELETED = pa.schema([("caseid", pa.string()), ("id_original", pa.string()), ("trimestre_lista", pa.string()),
+                         ("fichero", pa.string()), ("linea", pa.int32()), ("formato", pa.string()),
+                         ("valido", pa.bool_())])
 ESQ_DRUG = pa.schema([("primaryid", pa.string()), ("caseid", pa.string()), ("role_cod", pa.string()),
                       ("drugname", pa.string()), ("trimestre", pa.string())])
 
@@ -544,11 +553,20 @@ def _parametros(**kw):
     return p
 
 
-def _mundo(tmp_path, trimestres=T6, paises=None, roles=None, edades=None, demo_extra=None, drug_extra=None):
-    """Bronce (demo, drug) y plata (demo_curado) con una notificación de fármaco por DEMO.
+def _lista_eliminados(filas):
+    """Filas de bronce/deleted a partir de (caseid, trimestre_lista); un caseid None es una línea no válida."""
+    return [{"caseid": c, "id_original": c or "x", "trimestre_lista": tl, "fichero": f"faers_ascii_{tl}/Deleted/x.txt",
+             "linea": i, "formato": "delete", "valido": c is not None} for i, (c, tl) in enumerate(filas, start=1)]
+
+
+def _mundo(tmp_path, trimestres=T6, paises=None, roles=None, edades=None, demo_extra=None, drug_extra=None,
+           eliminados=None, plata_extra=None):
+    """Bronce (demo, drug, deleted) y plata (demo_curado) con una notificación de fármaco por DEMO.
 
     paises, roles y edades: {trimestre: lista de valores}; sin ellos, los de PAISES_BASE,
     «PS» y «YR». demo_extra y drug_extra: {trimestre: filas sueltas} que se añaden tal cual.
+    eliminados: lista de (caseid, trimestre_lista) de la tabla deleted (por defecto, una por
+    trimestre, sin DEMO); plata_extra: filas sueltas de demo_curado.
     """
     paises, roles, edades = paises or {}, roles or {}, edades or {}
     demo_extra, drug_extra = demo_extra or {}, drug_extra or {}
@@ -568,7 +586,10 @@ def _mundo(tmp_path, trimestres=T6, paises=None, roles=None, edades=None, demo_e
     bronce, plata_dir = tmp_path / "bronce", tmp_path / "plata"
     write_deltalake(str(bronce / "demo"), pa.Table.from_pylist(demo, ESQ_DEMO))
     write_deltalake(str(bronce / "drug"), pa.Table.from_pylist(drug, ESQ_DRUG))
-    write_deltalake(str(plata_dir / "demo_curado"), pa.Table.from_pylist(plata, ESQ_DEMO))
+    write_deltalake(str(plata_dir / "demo_curado"), pa.Table.from_pylist(plata + (plata_extra or []), ESQ_DEMO))
+    if eliminados is None:
+        eliminados = [("1234567", trimestres[0])]
+    write_deltalake(str(bronce / "deleted"), pa.Table.from_pylist(_lista_eliminados(eliminados), ESQ_DELETED))
     return bronce, plata_dir
 
 
@@ -863,12 +884,13 @@ def test_mismo_primaryid_en_dos_trimestres_no_es_repetido(tmp_path):
 
 # --- age_cod y trimestres sin clasificar ----------------------------------------------------
 
-def test_age_cod_hr_minusculas_y_espacios_saltan_pero_yr_no(tmp_path):
+def test_age_cod_minusculas_y_espacios_saltan_pero_yr_y_hr_no(tmp_path):
+    # Desde la 1.0 HR es un código normalizado (curar_demo.py lo convierte a años).
     edades = ["YR"] * 564 + ["HR"] * 3 + ["yr", " YR", None]
     r = _controlar(tmp_path, mundo=_mundo(tmp_path, edades={T6[4]: edades}))
     hs = _por_control(r, "age_cod_sin_normalizar")
     assert sorted((h.codigo, h.valor, h.trimestre, h.severidad) for h in hs) == [
-        (" YR", 1, T6[4], "fallo"), ("HR", 3, T6[4], "fallo"), ("yr", 1, T6[4], "fallo")]
+        (" YR", 1, T6[4], "fallo"), ("yr", 1, T6[4], "fallo")]
     assert all(h.tabla == "demo" and h.columna == "age_cod" and h.sentido == "ninguno" for h in hs)
 
 
@@ -1030,7 +1052,7 @@ def test_las_versiones_delta_antes_y_despues_son_iguales_y_no_se_escribe(tmp_pat
     r = _controlar(tmp_path, mundo=mundo)
     despues = {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in tmp_path.rglob("*") if p.is_file()}
     assert antes == despues
-    assert set(r["versiones"]) == {"bronce/demo", "bronce/drug", "plata/demo_curado"}
+    assert set(r["versiones"]) == {"bronce/demo", "bronce/drug", "bronce/deleted", "plata/demo_curado"}
     assert all(v["antes"] == v["despues"] == 0 for v in r["versiones"].values())
 
 
@@ -1075,7 +1097,7 @@ def test_el_modulo_no_contiene_los_literales_de_los_paises():
 
 def test_los_textos_no_hablan_de_senales_ni_de_incidencia_ni_de_casos(tmp_path):
     paises = {ULTIMO: ["US"] * 300 + [None] * 100 + ["EU"] * 50 + ["DE"] * 120}
-    edades = {T6[4]: ["HR"] * 570}
+    edades = {T6[4]: ["ZZ"] * 570}
     drug_extra = {ULTIMO: [{"primaryid": "9", "caseid": "c", "role_cod": "PS", "drugname": "x", "trimestre": ULTIMO}]}
     r = _controlar(tmp_path, mundo=_mundo(tmp_path, paises=paises, edades=edades, drug_extra=drug_extra),
                    filas_raw={("demo", T6[0]): 1}, aceptados=[_acept("QQ", "cae")], trimestres_raw=["2026q4"])
@@ -1153,3 +1175,130 @@ def test_los_codigos_con_caracteres_no_imprimibles_dan_hallazgos_distintos(tmp_p
          "trimestres": [ULTIMO], "sentido": "cae", "clase": "A", "motivo": "m", "evidencia": "e", "referencia": "r"}])
     etiquetas = {e["codigo"] for e in r["evaluaciones"] if e["control"] == "codigo_cambio" and e["trimestre"] == ULTIMO}
     assert {"ES", "ES\\x00", "ES\\u200b"} <= etiquetas
+
+
+# --- Casos eliminados y edad sin unidad (1.0) ------------------------------------------------
+
+def _fila_demo(caseid, trimestre, **kw):
+    return {"primaryid": f"p{caseid}{trimestre}", "caseid": caseid, "age_cod": "YR", "age": None,
+            "reporter_country": "US", "trimestre": trimestre, **kw}
+
+
+def _sumas_de(raw, tmp_path):
+    return _escribir_sumas(raw, tmp_path / "sumas.sha256")
+
+
+def test_deleted_fichero_por_trimestre_pasa_con_un_fichero_por_trimestre(raw, tmp_path):
+    r = ct.controlar_raw(raw, _sumas_de(raw, tmp_path), CABECERAS)
+    assert _controles(r["hallazgos"]) == []
+    assert r["evaluados"]["deleted_fichero_por_trimestre"] == 3
+
+
+def test_deleted_fichero_por_trimestre_sin_fichero_es_fallo(raw, tmp_path):
+    _crear_trimestre(raw, "2025q3", eliminados=False)
+    r = ct.controlar_raw(raw, _sumas_de(raw, tmp_path), CABECERAS)
+    (h,) = [h for h in r["hallazgos"] if h.control == "deleted_fichero_por_trimestre"]
+    assert (h.severidad, h.trimestre, h.codigo, h.valor) == ("fallo", "2025q3", "falta", 0)
+    assert r["evaluados"]["deleted_fichero_por_trimestre"] == 4  # 2024q4 a 2025q3
+
+
+def test_deleted_fichero_por_trimestre_con_dos_ficheros_es_fallo(raw, tmp_path):
+    (raw / "faers_ascii_2025q1" / "DELETED").mkdir()
+    (raw / "faers_ascii_2025q1" / "DELETED" / "ADR25Q1DeletedCases.txt").write_bytes(b"1\n")
+    r = ct.controlar_raw(raw, _sumas_de(raw, tmp_path), CABECERAS)
+    (h,) = [h for h in r["hallazgos"] if h.control == "deleted_fichero_por_trimestre"]
+    assert (h.severidad, h.trimestre, h.codigo, h.valor) == ("fallo", "2025q1", "repetido", 2)
+
+
+def test_deleted_fichero_por_trimestre_con_nombre_desconocido_es_fallo(tmp_path):
+    solo = tmp_path / "raw2"
+    solo.mkdir()
+    _crear_trimestre(solo, "2025q2", eliminados=False)
+    d = solo / "faers_ascii_2025q2" / "DELETED"
+    d.mkdir()
+    (d / "lista.txt").write_bytes(b"1\n")
+    r = ct.controlar_raw(solo, _escribir_sumas(solo, tmp_path / "sumas2.sha256"), CABECERAS)
+    (h,) = [h for h in r["hallazgos"] if h.control == "deleted_fichero_por_trimestre"]
+    assert (h.severidad, h.codigo, h.valor) == ("fallo", "formato_desconocido", "lista.txt")
+
+
+def test_deleted_id_invalido_es_fallo_por_trimestre_de_la_lista(tmp_path):
+    mundo = _mundo(tmp_path, eliminados=[("1234567", T6[0]), (None, T6[0]), (None, T6[0]), (None, T6[2]),
+                                         ("7654321", T6[2])])
+    r = _controlar(tmp_path, mundo=mundo)
+    hs = _por_control(r, "deleted_id_invalido")
+    assert sorted((h.trimestre, h.valor, h.severidad, h.tabla) for h in hs) == [
+        (T6[0], 2, "fallo", "deleted"), (T6[2], 1, "fallo", "deleted")]
+    c = r["contadores"]["deleted_id_invalido"]
+    assert (c["evaluados"], c["pasan"], c["hallazgos"]) == (2, 0, 2)
+
+
+def test_deleted_id_valido_no_salta_y_evalua_cada_trimestre_de_lista(tmp_path):
+    mundo = _mundo(tmp_path, eliminados=[("1234567", T6[0]), ("7654321", T6[1])])
+    r = _controlar(tmp_path, mundo=mundo)
+    assert _por_control(r, "deleted_id_invalido") == []
+    c = r["contadores"]["deleted_id_invalido"]
+    assert (c["evaluados"], c["pasan"]) == (2, 2)
+
+
+def test_eliminado_reaparecido_es_solo_aviso_y_se_cuenta_por_su_primera_lista(tmp_path):
+    ids = {"r": "100", "ant": "200", "igual": "300", "recortado": "400", "lista2": "500"}
+    demo_extra = {
+        T6[3]: [_fila_demo(ids["r"], T6[3]),                      # DEMO posterior a su lista (T6[1]): reaparece
+                _fila_demo(ids["igual"], T6[3]),                  # mismo trimestre que su lista: no
+                _fila_demo(" 400\t", T6[4]),                      # con espacio y tabulador: se recorta
+                _fila_demo(ids["lista2"], T6[3])],                # en dos listas (T6[2] y T6[5]): cuenta por la primera
+        T6[0]: [_fila_demo(ids["ant"], T6[0])]}                   # DEMO anterior a su lista: no
+    eliminados = [(ids["r"], T6[1]), (ids["ant"], T6[2]), (ids["igual"], T6[3]), (ids["recortado"], T6[2]),
+                  (ids["lista2"], T6[2]), (ids["lista2"], T6[5])]
+    mundo = _mundo(tmp_path, demo_extra=demo_extra, eliminados=eliminados)
+    r = _controlar(tmp_path, mundo=mundo)
+    hs = _por_control(r, "eliminado_reaparecido")
+    assert sorted((h.trimestre, h.valor, h.severidad) for h in hs) == [(T6[1], 1, "aviso"), (T6[2], 2, "aviso")]
+    assert r["medidas"]["eliminados"]["reaparecidos"] == {T6[1]: 1, T6[2]: 2}
+    assert r["medidas"]["eliminados"]["caseid_distintos"] == 5
+    assert r["medidas"]["eliminados"]["caseid_con_demo"] == 5
+    assert not [h for h in r["hallazgos"] if h.severidad == "fallo"]  # un aviso no para el pipeline
+
+
+def test_eliminados_sin_demo_no_son_reaparecidos(tmp_path):
+    r = _controlar(tmp_path, mundo=_mundo(tmp_path, eliminados=[("999", T6[1])]))
+    assert _por_control(r, "eliminado_reaparecido") == []
+    assert r["medidas"]["eliminados"]["caseid_con_demo"] == 0
+
+
+def test_age_sin_unidad_cuenta_la_edad_informada_sin_age_cod_y_solo_avisa(tmp_path):
+    plata_extra = [
+        _fila_demo("a1", T6[2], age="5", age_cod=None),       # informada y sin unidad: cuenta
+        _fila_demo("a2", T6[2], age="40", age_cod=None),      # también
+        _fila_demo("a3", T6[2], age="  ", age_cod=None),      # solo espacios: no está informada
+        _fila_demo("a4", T6[2], age=None, age_cod=None),      # nulo de verdad: no cuenta
+        _fila_demo("a5", T6[2], age="5", age_cod="YR"),       # con unidad: no cuenta
+        _fila_demo("a6", T6[4], age="1", age_cod=None)]
+    r = _controlar(tmp_path, mundo=_mundo(tmp_path, plata_extra=plata_extra))
+    hs = _por_control(r, "age_sin_unidad")
+    assert sorted((h.trimestre, h.valor, h.severidad, h.columna) for h in hs) == [
+        (T6[2], 2, "aviso", "age_cod"), (T6[4], 1, "aviso", "age_cod")]
+    assert r["medidas"]["plata_age_sin_unidad"] == {T6[2]: 2, T6[4]: 1}
+    c = r["contadores"]["age_sin_unidad"]
+    assert (c["evaluados"], c["pasan"], c["hallazgos"]) == (len(T6), len(T6) - 2, 2)
+
+
+def test_los_textos_de_los_controles_nuevos_no_hablan_de_senales_ni_de_incidencia_ni_de_casos(tmp_path):
+    prohibidas = re.compile(r"se[ñn]al|incidencia|\bcasos?\b", re.IGNORECASE)
+    hs = [ct.Hallazgo("deleted_fichero_por_trimestre", "fallo", trimestre="2025q1", codigo="falta", valor=0,
+                      referencia="1 fichero con un formato de nombre conocido"),
+          ct.Hallazgo("deleted_id_invalido", "fallo", tabla="deleted", columna="caseid", valor=2, referencia=0),
+          ct.Hallazgo("eliminado_reaparecido", "aviso", tabla="deleted", columna="caseid", valor=3, referencia=0),
+          ct.Hallazgo("age_sin_unidad", "aviso", tabla="demo", columna="age_cod", valor=33, referencia=0)]
+    for h in hs:
+        texto = ct.texto_hallazgo(h)
+        assert str(h.valor) in texto and not prohibidas.search(texto), texto
+
+
+def test_sin_la_tabla_deleted_los_controles_dan_error_propio(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    import shutil
+    shutil.rmtree(bronce / "deleted")
+    with pytest.raises(ct.ErrorControles, match="deleted"):
+        ct.controlar_delta(bronce, plata, _parametros(), tablas=["demo", "drug"])

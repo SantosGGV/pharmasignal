@@ -14,10 +14,17 @@ Las 7 tablas de FAERS son:
 - THER: información de la terapia (dosis, fechas)
 - RPSR: fuente de la notificación
 
+Además (1.0), las listas de casos eliminados que la FDA publica cada trimestre
+(carpetas Deleted o DELETED) pasan a la tabla de bronce `deleted`, una fila por
+línea con un id; la lectura está en src/ingesta/eliminados.py.
+
 """
 
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import lit
+from pyspark.sql.types import (
+    BooleanType, IntegerType, StringType, StructField, StructType
+)
 from delta import configure_spark_with_delta_pip
 import glob
 import sys
@@ -27,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
 from src import sello
+from src.ingesta import eliminados
 
 # Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
 ejecucion = sello.Ejecucion.desde_lanzador(__file__)
@@ -109,6 +117,42 @@ def ingestar_tabla(nombre_tabla, patron_fichero):
     print(f"\n  Total {nombre_tabla.upper()}: {total_filas:,} filas")
     return consolidado
 
+# Esquema de bronce/deleted, explícito: nada de inferir tipos.
+ESQUEMA_DELETED = StructType([
+    StructField("caseid", StringType(), True),
+    StructField("id_original", StringType(), True),
+    StructField("trimestre_lista", StringType(), False),
+    StructField("fichero", StringType(), False),
+    StructField("linea", IntegerType(), False),
+    StructField("formato", StringType(), False),
+    StructField("valido", BooleanType(), False),
+])
+
+
+def ingestar_eliminados():
+    """
+    Lee las listas de casos eliminados de todos los trimestres (una por trimestre)
+    y devuelve un DataFrame con una fila por línea con un id. Si algún trimestre no
+    tiene exactamente un fichero con un formato de nombre conocido, para.
+    """
+    print(f"\n{'='*50}")
+    print("INGESTA: DELETED (casos eliminados por la FDA)")
+    print(f"{'='*50}")
+    try:
+        filas, descartadas, trimestres = eliminados.leer_eliminados(RAW_PATH)
+    except eliminados.ErrorEliminados as e:
+        print(f"  ERROR: {e}")
+        spark.stop()
+        sys.exit(2)
+    TRIMESTRES_LEIDOS["deleted"] = trimestres
+    no_validas = sum(1 for f in filas if not f["valido"])
+    print(f"  {len(trimestres)} trimestres, {len(filas):,} líneas con un id "
+          f"({no_validas:,} no válidas) y {descartadas:,} líneas vacías descartadas")
+    datos = [tuple(f[c] for c in eliminados.COLUMNAS) for f in filas]
+    # Una tabla pequeña (unos pocos MB): una sola partición.
+    return spark.createDataFrame(datos, schema=ESQUEMA_DELETED).coalesce(1)
+
+
 def guardar_tabla(df, nombre_tabla):
     """
     Persistirá el DataFrame consolidado en formato Delta Lake.
@@ -125,11 +169,16 @@ def guardar_tabla(df, nombre_tabla):
     print(f"Guardado en: {ruta}")
 
 
+# Las listas de eliminados van primero: si falta una, se para antes de escribir nada.
+df_deleted = ingestar_eliminados()
+
 # Procesamos las 7 tablas en orden
 for nombre, patron in TABLAS_FAERS:
     df = ingestar_tabla(nombre, patron)
     if df is not None:
         guardar_tabla(df, nombre)
+
+guardar_tabla(df_deleted, "deleted")
 
 print("\n" + "="*50)
 print("INGESTA COMPLETA — todas las tablas procesadas")
