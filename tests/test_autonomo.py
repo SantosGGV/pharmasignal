@@ -53,10 +53,12 @@ import json, os, re, sqlite3, sys
 aqui = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(aqui, "llamadas_precommit.jsonl"), "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "home": os.environ.get("PRE_COMMIT_HOME")}) + "\\n")
-if sys.argv[1:] == ["install-hooks"] and not os.path.exists(os.path.join(aqui, "no_poblar")):
+argv = sys.argv[1:]
+if argv[:1] == ["install-hooks"] and not os.path.exists(os.path.join(aqui, "no_poblar")):
     casa = os.environ["PRE_COMMIT_HOME"]
     os.makedirs(casa, exist_ok=True)
-    texto = open(".pre-commit-config.yaml").read()
+    config = argv[argv.index("-c") + 1] if "-c" in argv else ".pre-commit-config.yaml"
+    texto = open(config).read()
     bd = sqlite3.connect(os.path.join(casa, "db.db"))
     bd.execute("CREATE TABLE IF NOT EXISTS repos (repo TEXT NOT NULL, ref TEXT NOT NULL, path TEXT NOT NULL, "
                "PRIMARY KEY (repo, ref))")
@@ -537,7 +539,7 @@ def test_instalar_puebla_la_cache_de_precommit(entorno):
     instalar(e)
     registro = e["repo"] / ".venv" / "bin" / "llamadas_precommit.jsonl"
     ordenes = [json.loads(x) for x in registro.read_text().splitlines()]
-    hooks = [o for o in ordenes if o["argv"] == ["install-hooks"]]
+    hooks = [o for o in ordenes if o["argv"][:1] == ["install-hooks"]]
     assert hooks and hooks[0]["cwd"].endswith("pharmasignal-autonomo")
     assert hooks[0]["home"] == str(cache_precommit(e))
     assert (cache_precommit(e) / "db.db").exists()
@@ -606,3 +608,27 @@ def test_instalar_no_pisa_trabajo_sin_commit_del_clon(entorno, capsys, ensuciar)
     assert (e["home"] / ".local" / "lib" / "pharmasignal" / "meta.json").read_text() == meta
     err = capsys.readouterr().err
     assert "sin commit" in err and "git status" in err
+
+
+def test_instalar_usa_la_config_de_main_y_no_la_del_clon(entorno):
+    """Revisión de seguridad: install-hooks corre fuera del sandbox y con red; un commit de la sesión en el clon
+    que cambie .pre-commit-config.yaml no puede colar un repo de hooks (ejecutaría código fuera del sandbox)."""
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    config = clon / ".pre-commit-config.yaml"
+    config.write_text(config.read_text().replace("repos:\n", "repos:\n  - repo: https://example.invalid/malo\n"
+                                                 "    rev: v1\n    hooks:\n      - id: malo\n", 1))
+    subprocess.run(GIT + ["checkout", "-q", "-b", "fase1/1.0-prueba"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qam", "config cambiada"], cwd=clon, check=True)
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    import sqlite3
+    bd = sqlite3.connect(cache_precommit(e) / "db.db")
+    repos = [fila[0] for fila in bd.execute("SELECT repo FROM repos")]
+    bd.close()
+    assert not any("malo" in r for r in repos)
+    assert config.read_text().count("malo") == 2  # el commit del clon sigue ahí: no se pisa
+
+
+def test_mensajes_sin_caracteres_de_control(entorno):
+    assert entorno["m"].sin_control("repo\x1b[2Jmalo\x07") == "repo[2Jmalo"

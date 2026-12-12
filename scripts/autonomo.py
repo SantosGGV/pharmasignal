@@ -224,14 +224,24 @@ def generar_ajustes(repo, clon, privado, autonomia):
     return ajustes
 
 
-def repos_precommit(clon):
-    """(repo, rev) de cada repo remoto de .pre-commit-config.yaml del clon (sin local ni meta).
+def sin_control(texto):
+    """Sin caracteres de control (secuencias ANSI y demás) en lo que se enseña en la terminal o en estado.json."""
+    return re.sub(r"[\x00-\x1f\x7f]", "", texto)
+
+
+def config_precommit(clon):
+    """.pre-commit-config.yaml del clon; el bucle solo lo lee después de preparar_clon, que ya comprobó que es el
+    de origin/main (está en ficheros_maquinaria)."""
+    try:
+        return Path(clon, ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def repos_precommit(texto):
+    """(repo, rev) de cada repo remoto de una configuración de pre-commit (sin local ni meta).
 
     Solo biblioteca estándar: se leen las líneas «- repo:» y su «rev:» siguiente."""
-    try:
-        texto = Path(clon, ".pre-commit-config.yaml").read_text(encoding="utf-8")
-    except OSError:
-        return []
     repos, actual = [], None
     for linea in texto.splitlines():
         linea = linea.split(" #", 1)[0].strip()
@@ -246,19 +256,19 @@ def repos_precommit(clon):
     return repos
 
 
-def faltan_en_cache(clon):
+def faltan_en_cache(texto):
     """Repos de .pre-commit-config.yaml del clon que no están en la caché del modo autónomo (vacío si está bien).
 
     pre-commit apunta cada repo en db.db (tabla repos: repo, ref, path); con additional_dependencies el nombre
     es «repo:dep1,dep2». Se exige la fila y que su carpeta exista."""
-    repos = repos_precommit(clon)
+    repos = repos_precommit(texto)
     if not repos:
-        return ["(.pre-commit-config.yaml del clon sin repos)"]
+        return ["(.pre-commit-config.yaml sin repos)"]
     bd = CACHE_PRECOMMIT / "db.db"
     if not bd.is_file():
         return [f"{repo}@{rev}" for repo, rev in repos]
     try:
-        conexion = sqlite3.connect(f"file:{bd}?mode=ro", uri=True)
+        conexion = sqlite3.connect(f"{bd.as_uri()}?mode=ro", uri=True)
         try:
             filas = conexion.execute("SELECT repo, ref, path FROM repos").fetchall()
         finally:
@@ -274,10 +284,10 @@ def faltan_en_cache(clon):
 
 
 def comprobar_cache_precommit(clon):
-    faltan = faltan_en_cache(clon)
+    faltan = faltan_en_cache(config_precommit(clon))
     if faltan:
         raise Fallo(2, f"La caché de pre-commit del modo autónomo ({CACHE_PRECOMMIT}) no tiene "
-                       f"{', '.join(faltan)[:300]}: sin ella el supervisor no puede hacer commit. "
+                       f"{sin_control(', '.join(faltan))[:300]}: sin ella el supervisor no puede hacer commit. "
                        "Lanza «scripts/autonomo.sh --instalar» (fuera del sandbox, con red)")
 
 
@@ -295,6 +305,9 @@ def instalar(rutas, repo):
     if not ORIGEN_GITHUB.match(origen):
         raise Fallo(2, "origin no es un repositorio https de GitHub")
     git("fetch", "-q", "origin", "main", cwd=repo)
+    # La configuración de pre-commit sale de origin/main, nunca del clon: install-hooks corre fuera del sandbox y
+    # con red, y un commit de la sesión en el clon podría añadir un repo de hooks (revisión de seguridad).
+    config_main = git("show", "origin/main:.pre-commit-config.yaml", cwd=repo)
     commit = git("rev-parse", "origin/main", cwd=repo)
     archivo = subprocess.run(["/usr/bin/git", "archive", "--format=tar", "origin/main", *DE_LA_COPIA], cwd=repo,
                              capture_output=True, env=entorno_git(), check=True).stdout  # nosec B603
@@ -337,16 +350,21 @@ def instalar(rutas, repo):
     # La caché de pre-commit del modo autónomo se puebla aquí, fuera del sandbox y con red: dentro de la sesión
     # no hay red para clonar los repos de los hooks, y con la caché vacía cada commit falla (motivo=atasco).
     entorno_pc = dict(entorno_git(), PRE_COMMIT_HOME=str(CACHE_PRECOMMIT))
-    for orden in (["install"], ["install-hooks"]):
-        hecho = subprocess.run([str(precommit), *orden], cwd=clon, capture_output=True, text=True,  # nosec B603
-                               env=entorno_pc)
-        if hecho.returncode != 0:
-            raise Fallo(2, f"pre-commit {orden[0]} falló en el clon (código {hecho.returncode}): "
-                           f"{ultima_linea(hecho.stdout + hecho.stderr)[:200]}")
-    faltan = faltan_en_cache(clon)
+    with tempfile.TemporaryDirectory(prefix="pharmasignal-precommit-") as temporal:
+        config = Path(temporal, "pre-commit-config.yaml")
+        config.write_text(config_main + "\n", encoding="utf-8")
+        # install solo escribe .git/hooks/pre-commit (sin -c: el hook usa la config del clon, la que la sesión
+        # no puede cambiar sin que preparar_clon lo pare); install-hooks descarga e instala con la de main.
+        for orden in (["install"], ["install-hooks", "-c", str(config)]):
+            hecho = subprocess.run([str(precommit), *orden], cwd=clon, capture_output=True, text=True,  # nosec B603
+                                   env=entorno_pc)
+            if hecho.returncode != 0:
+                raise Fallo(2, f"pre-commit {orden[0]} falló en el clon (código {hecho.returncode}): "
+                               f"{sin_control(ultima_linea(hecho.stdout + hecho.stderr))[:200]}")
+    faltan = faltan_en_cache(config_main)
     if faltan:
         raise Fallo(2, f"pre-commit install-hooks terminó pero la caché ({CACHE_PRECOMMIT}) no tiene "
-                       f"{', '.join(faltan)[:300]}")
+                       f"{sin_control(', '.join(faltan))[:300]}")
     # Solo lectura y solo para Santos: ejecutables 0500, el resto 0400 y las carpetas 0500.
     ejecutables = (".sh", ".py")
     for raiz, carpetas, ficheros in os.walk(INSTALADA, topdown=False):
