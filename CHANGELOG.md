@@ -5,6 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Casos eliminados por la FDA (1.0): tabla de bronce `deleted` con la lista de los 24 trimestres, normalización de ids y `valido` (ADR 0089 y 0090) (1.0).
+- Exclusión de los casos eliminados en todas sus versiones y trimestres, antes de deduplicar DEMO y en las tablas hijas curadas (ADR 0087 y 0088) (1.0).
+- Controles `deleted_id_invalido` (fallo), `deleted_fichero_por_trimestre` (fallo), `eliminado_reaparecido` y `age_sin_unidad` (solo vigilados) (1.0).
+- Sección `[curacion]` en `config.toml` con `horas_por_anio = 8760`, leída como `config.CURACION_HORAS_POR_ANIO` (ADR 0091) (1.0).
+- Decisiones 0087 a 0093 de la 1.0 (1.0).
 - Visor web del modo autónomo: agents-observe (MIT) fijado al commit `b3a7238`, con el parche `docs/visor/agents-observe-b3a7238.patch` (sin autoarranque, sin servidor MCP, sin red, sin callbacks, guarda de `Host` y `Origin`, CSP y XSS corregido), `scripts/visor.sh` (solo en `127.0.0.1:4981`, contenedor de solo lectura y sin DNS, `verificar` del plugin instalado, datos en `$PHARMASIGNAL_PRIVADO/visor`), guía `docs/visor/README.md` y `tests/test_visor.py` (ADR 0086) (0.18).
 - `scripts/autonomo.sh --seco`: prueba de arranque del supervisor, sin integrar nada (ADR 0085) (0.16).
 - El hook de términos se salta avisando dentro del sandbox, sin lista legible; la revisión la hace `integrar.sh --auto` fuera del sandbox en cada commit de la rama (ADR 0084) (0.16).
@@ -85,6 +90,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- La deduplicación de DEMO desempata de forma total: `caseversion`, `trimestre`, `primaryid` y hash `sha2` de la fila, todo descendente (ADR 0093) (1.0).
+- `docs/criterio.md`: edad en `HR`, fallos conocidos de la 1.0 y deuda de los divisores 365, 52 y 12 (1.0).
 - Spark escribe su temporal y su caché de Ivy en `[lanzador] temporal` e `ivy` (`~/.cache/pharmasignal/`), no en `/tmp` ni en `~/.ivy2.5.2`, para funcionar dentro del sandbox; el control de espacio del lanzador mide esa temporal (ADR 0083) (0.16).
 - CI: `actions/checkout@v7`, `actions/setup-python@v7` y `actions/setup-java@v6` (0.16).
 - CLAUDE.md: Parte D con las puertas P1 a P6; la antigua P7 pasa a decisión del equipo, salvo que afloje una puerta, y entonces es P4 (0.16).
@@ -133,6 +140,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
+- La edad en horas (`HR`) se convierte a años. Antes quedaba nula: 208 casos medidos el 05/12 (ADR 0091) (1.0).
+- Empates de `caseversion` entre trimestres: el desempate ya no depende del orden de lectura (144 casos medidos en raw) (1.0).
 - `generar_ajustes` cambia el intérprete solo en los comandos de los hooks; antes también habría reescrito una regla de `permissions` con `python3` (0.16).
 - Las guardas de la copia instalada corren todas con `/usr/bin/python3 -I`; `guarda_git.py` iba sin `-I` y leía el `site-packages` del usuario (0.16).
 - `.claude/agents/arquitecto.md` hablaba de las puertas «P1 a P7»; la P7 ya no existe (0.16).
