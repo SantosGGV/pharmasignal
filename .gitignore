@@ -5,6 +5,8 @@ data/plata/
 data/oro/
 # Tabla de ejecuciones del lanzador (0.4)
 data/ejecuciones/
+# Bases aparte de medición (PHARMASIGNAL_BASE): enlaces a rutas personales (0.16-codigos)
+data/_base_*/
 
 # Entorno virtual Python
 .venv/

@@ -109,3 +109,14 @@ def test_sin_rutas_personales_en_lo_versionado():
             if RUTA_PERSONAL.search(linea):
                 con_ruta.append(f"{relativa}:{n}")
     assert con_ruta == [], f"Rutas personales en: {con_ruta}"
+
+
+@hay_git
+@pytest.mark.parametrize("ruta", ["data/_base_medicion/raw", "data/_base_1.0/plata/demo_curado/x.parquet"])
+def test_bases_aparte_ignoradas(ruta, tmp_path):
+    """0.16-codigos: las bases aparte de medición (data/_base_*/) llevan enlaces a rutas personales. Se mira
+    solo el .gitignore versionado, en un repo aparte: el .git/info/exclude local no viaja a otros clones."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    shutil.copy(RAIZ / ".gitignore", tmp_path / ".gitignore")
+    hecho = subprocess.run(["git", "check-ignore", "-q", "--no-index", ruta], cwd=tmp_path)
+    assert hecho.returncode == 0, f"{ruta} no está ignorada por el .gitignore versionado"

@@ -5,6 +5,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- `integrar.sh --auto`: un código por caso (6 push fallido con main intacto y 7 error inesperado, con JSON), stderr del push en el log del día y puerta de nivel A: sin medición sobre datos reales ni dictamen final del científico en el Cierre, sale con 3 (ADR 0095) (0.16).
+- `autonomo.py`: cada código del integrador se traduce a un solo estado con el motivo real; `ci_rojo` solo con el 5; `--instalar` avisa si la maquinaria de la rama del clon difiere de origin/main y da la orden con `merge=union` (ADR 0095) (0.16).
+- `[autonomia].rutas_nivel_a` y `secciones_nivel_a` en `config.toml`; marcas del Cierre en la plantilla de la bitácora (0.16).
+- `data/_base_*/` en el `.gitignore` (0.16).
 - Visor web del modo autónomo: agents-observe (MIT) fijado al commit `b3a7238`, con el parche `docs/visor/agents-observe-b3a7238.patch` (sin autoarranque, sin servidor MCP, sin red, sin callbacks, guarda de `Host` y `Origin`, CSP y XSS corregido), `scripts/visor.sh` (solo en `127.0.0.1:4981`, contenedor de solo lectura y sin DNS, `verificar` del plugin instalado, datos en `$PHARMASIGNAL_PRIVADO/visor`), guía `docs/visor/README.md` y `tests/test_visor.py` (ADR 0086) (0.18).
 - `scripts/autonomo.sh --seco`: prueba de arranque del supervisor, sin integrar nada (ADR 0085) (0.16).
 - El hook de términos se salta avisando dentro del sandbox, sin lista legible; la revisión la hace `integrar.sh --auto` fuera del sandbox en cada commit de la rama (ADR 0084) (0.16).

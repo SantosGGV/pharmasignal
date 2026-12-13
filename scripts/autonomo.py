@@ -28,6 +28,13 @@ las puertas y el CI en rojo, además, al final de estado.md (C.7 del kit: sin
 avisos de pago ni servicios externos). Los logs de la sesión van a
 autonomo/AAAA-MM-DD.log (0600, 30 días). Para pararlo, Ctrl+C en su terminal.
 
+Cada código de integrar.sh --auto se traduce a un solo estado (0.16-codigos, ADR 0095): 0 integrada; 1
+comprobación previa fallida y 6 push fallido (los dos con main intacto: «parado»); 3 puerta; 4 CI rojo
+revertido; 5 CI rojo con revert fallido (el único «ci_rojo»); 7 u otro, error inesperado («error»). El
+motivo del integrador va a supervisor.log y a estado.json, y su salida completa, al log del día.
+--instalar avisa si la rama de tarea del clon lleva una maquinaria distinta de la de origin/main y da la
+orden para traer main (con merge=union para CHANGELOG.md y docs/bitacora/README.md).
+
 Si claude sale con un código distinto de 0 (y no es el límite de uso), o el supervisor termina con
 motivo=atasco, para en voz alta: estado «parado» con el motivo, aviso en la terminal (y en estado.md si es un
 atasco) y código 1, sin reintentos ni relanzar (0.16-atascos).
@@ -52,6 +59,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -230,7 +238,7 @@ def generar_ajustes(repo, clon, privado, autonomia):
 
 def sin_control(texto):
     """Sin caracteres de control (secuencias ANSI y demás) en lo que se enseña en la terminal o en estado.json."""
-    return re.sub(r"[\x00-\x1f\x7f]", "", texto)
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", "", texto)
 
 
 def config_precommit(clon):
@@ -382,7 +390,44 @@ def instalar(rutas, repo):
         os.chmod(raiz, 0o500)
     escribir_privado(rutas.huellas, huellas_de(INSTALADA) + huellas_clon(clon))
     print(f"Instalado desde origin/main {commit[:12]} en la copia de solo lectura; clon autónomo listo.")
+    aviso = aviso_maquinaria_clon(clon, autonomia)
+    if aviso:
+        print(aviso, file=sys.stderr)
     return 0
+
+
+# Ficheros que casi siempre chocan al traer main a una rama de tarea: entradas añadidas por las dos partes.
+UNION = ("CHANGELOG.md", "docs/bitacora/README.md")
+
+
+def aviso_maquinaria_clon(clon, autonomia):
+    """Aviso de --instalar (0.16-codigos): si la rama de tarea del clon lleva una maquinaria (protegidos y
+    maquinaria de [autonomia]) distinta de la de origin/main, el bucle pararía al arrancar con código 3. Se
+    avisa al instalar, con la orden exacta para traer main a esa rama; no se toca nada."""
+    git("fetch", "-q", "origin", cwd=clon, check=False)
+    rama = git("branch", "--show-current", cwd=clon, check=False)
+    if rama in ("", "main"):
+        return ""
+    prefijos = list(autonomia.get("ficheros_protegidos", [])) + list(autonomia.get("ficheros_maquinaria", []))
+    cambiados = [r for r in git("diff", "--name-only", "-z", "origin/main", "HEAD", cwd=clon,
+                                check=False).split("\0") if r]
+    distintos = [r for r in cambiados
+                 if any(r == p[:-1] or r.startswith(p) if p.endswith("/") else r.startswith(p) for p in prefijos)]
+    if not distintos:
+        return ""
+    ident = re.match(r"fase\d+/(\d+\.\d+)-", rama)
+    prefijo = f"[{ident.group(1)}] " if ident else ""
+    # Una sola cadena de «&&» (revisión de seguridad): si falla el cd o el fetch no se escribe ni se fusiona nada.
+    atributos = " && ".join(f'{{ grep -qxF "{f} merge=union" .git/info/attributes 2>/dev/null || '
+                            f'echo "{f} merge=union" >> .git/info/attributes; }}' for f in UNION)
+    orden = (f"cd {shlex.quote(str(clon))} && git fetch origin && {atributos} && "
+             f'git merge --no-edit -m "{prefijo}Trae main a la rama" origin/main')
+    lista = ", ".join(sin_control(r) for r in distintos[:10]) + (" …" if len(distintos) > 10 else "")
+    return (f"Aviso: la rama {sin_control(rama)} del clon autónomo tiene una maquinaria distinta de la de origin/main "
+            f"({lista}). El bucle pararía al arrancar (código 3). Con el autónomo parado, trae main a esa rama "
+            f"(CHANGELOG.md y docs/bitacora/README.md se fusionan con merge=union) y vuelve a lanzar --instalar. "
+            f"Copia solo la línea de la orden:\n"
+            f"  {orden}")
 
 
 def comprobar_instalacion(rutas):
@@ -556,10 +601,16 @@ def espera_limite(texto, intento, retrocesos):
 
 
 def integrar(rutas, meta, rama):
-    """integrar.sh --auto de la copia instalada; devuelve (código, resumen JSON)."""
+    """integrar.sh --auto de la copia instalada; devuelve (código, resumen JSON).
+
+    Su salida completa (stdout y stderr) va al log privado del día (0600): el 12/12 el integrador falló y no
+    quedó dónde mirar por qué (0.16-codigos)."""
     resultado = subprocess.run([str(INSTALADA / "scripts" / "git" / "integrar.sh"), "--auto", rama, "--desde",
-                                meta["clon"]], cwd=meta["repo"], capture_output=True, text=True,
+                                meta["clon"]], cwd=meta["repo"], capture_output=True, text=True, errors="replace",
                                env=dict(entorno_git(), PHARMASIGNAL_PRIVADO=str(rutas.privado)))  # nosec B603
+    texto = sin_control_lineas(resultado.stdout + resultado.stderr)[-4000:]
+    escribir_privado(rutas.carpeta / f"{ahora().date().isoformat()}.log",
+                     f"\n== integrar.sh --auto {rama}: código {resultado.returncode}\n{texto}\n", anadir=True)
     resumen = {}
     for linea in reversed(resultado.stdout.strip().splitlines()):
         try:
@@ -567,7 +618,17 @@ def integrar(rutas, meta, rama):
             break
         except ValueError:
             continue
-    return resultado.returncode, resumen
+    return resultado.returncode, resumen if isinstance(resumen, dict) else {}
+
+
+def sin_control_lineas(texto):
+    """Como sin_control, pero conserva los saltos de línea (para el log del día)."""
+    return re.sub(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", "", texto)
+
+
+def motivo_integrador(resumen):
+    """El motivo que da integrar.sh, en una línea, sin «|» (supervisor.log es una tabla) y recortado."""
+    return sin_control(str(resumen.get("motivo") or "sin motivo")).replace("|", "/")[:150]
 
 
 def dormir(segundos):
@@ -647,23 +708,39 @@ def bucle(rutas, una=False, tarea=None):
             ident = rama.split("/", 1)[1].split("-", 1)[0]
             poner_estado(rutas, "integrando", rama, ident)
             codigo_i, resumen = integrar(rutas, meta, rama)
-            sha = str(resumen.get("sha", ""))[:12]
+            sha = sin_control(str(resumen.get("sha", "")))[:12]
+            motivo_i = motivo_integrador(resumen)
+            # Un código, un caso (0.16-codigos, ADR 0095). Solo el 5 es «CI en rojo y revert fallido»: el 12/12
+            # un push fallido (entonces código 1) se anotó así y puso ci_rojo sin que hubiera CI.
             if codigo_i == 0:
                 anotar(rutas, ident, "integrada", sha)
                 git("fetch", "-q", "origin", cwd=meta["repo"], check=False)
             elif codigo_i == 3:
-                anotar(rutas, ident, "puerta: no se integra sola", "", str(resumen.get("motivo", ""))[:150])
+                anotar(rutas, ident, "puerta: no se integra sola", "", motivo_i)
                 avisos.append(f"La rama {rama} espera a Santos para integrarse (puerta). Sigue con otra tarea.")
-                poner_estado(rutas, "puerta", f"{rama} espera a Santos", ident)
-                avisar(rutas, f"la rama {rama} no se integra sola (puerta); intégrala con scripts/git/integrar.sh {rama}")
+                poner_estado(rutas, "puerta", f"{rama} espera a Santos: {motivo_i}", ident)
+                avisar(rutas, f"la rama {rama} no se integra sola (puerta: {motivo_i}); intégrala con "
+                              f"scripts/git/integrar.sh {rama}")
             elif codigo_i == 4:
-                anotar(rutas, ident, "CI en rojo: revertida", sha)
+                anotar(rutas, ident, "CI en rojo: revertida", sha, motivo_i)
                 avisos.append(f"El CI falló tras integrar {rama}; se revirtió. Arregla la tarea en {rama}-r1.")
                 tarea = ident
-            else:
-                anotar(rutas, ident, f"CI en rojo sin poder revertir (código {codigo_i})", sha)
-                poner_estado(rutas, "ci_rojo", "CI en rojo y el revert falló: mira main", ident, ci_rojo=True)
+            elif codigo_i == 5:
+                anotar(rutas, ident, "CI en rojo sin poder revertir (código 5)", sha, motivo_i)
+                poner_estado(rutas, "ci_rojo", f"CI en rojo y el revert falló: mira main ({motivo_i})", ident,
+                             ci_rojo=True)
                 avisar(rutas, f"CI en rojo tras integrar {rama} y el revert falló; main necesita a Santos")
+                return 1
+            else:
+                if codigo_i == 1:
+                    texto, estado_i = "no integrada: comprobación previa fallida; main intacto", "parado"
+                elif codigo_i == 6:
+                    texto, estado_i = "no integrada: el push a main falló (main intacto)", "parado"
+                else:
+                    texto, estado_i = f"error inesperado del integrador (código {codigo_i}); revisa main", "error"
+                anotar(rutas, ident, texto, sha, motivo_i)
+                poner_estado(rutas, estado_i, f"{texto}: {motivo_i}", ident)
+                avisar(rutas, f"{rama}: {texto} ({motivo_i}). Detalle en el log del día de autonomo/")
                 return 1
         elif motivo in ("fin_fase", "sin_tareas"):
             poner_estado(rutas, "parado", "No quedan tareas desbloqueadas en la fase")

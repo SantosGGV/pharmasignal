@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-13 | 0.16 | Códigos del integrador: un código por caso (6 push fallido, 7 error inesperado) y traducción sin ambigüedad en `autonomo.py`, puerta de nivel A con marcas estructuradas, aviso de maquinaria en `--instalar` y `data/_base_*/` ignorado; parche de `integrar.sh` pendiente de aprobar (ADR 0095) | [2026-12-13_0.16-codigos.md](2026-12-13_0.16-codigos.md) |
 | 2026-12-12 | 0.16 | Atascos: el modo autónomo para con estado «parado» en vez de relanzar; `--instalar` puebla y comprueba la caché de pre-commit y la revisión de seguridad cambia `install-hooks` a la configuración de `origin/main` (ADR 0087) | [2026-12-12_0.16-atascos.md](2026-12-12_0.16-atascos.md) |
 | 2026-12-11 | 0.18 | Visor web del autónomo: agents-observe fijado y parcheado sin red, solo en 127.0.0.1 y con los datos en la carpeta privada; XSS y DNS rebinding cerrados en la revisión de seguridad; 10 pruebas nuevas | [2026-12-11_0.18-visor.md](2026-12-11_0.18-visor.md) |
 | 2026-12-11 | 0.16 | Cierre: prueba real del supervisor en la bitácora, estado y hoja al día, «P1 a P6» en el arquitecto y guardas instaladas con `/usr/bin/python3 -I` | [2026-12-11_0.16-cierre.md](2026-12-11_0.16-cierre.md) |

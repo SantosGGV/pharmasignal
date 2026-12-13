@@ -44,7 +44,8 @@ print(json.dumps({"type": "result", "subtype": "success", "result": final}))
 
 INTEGRAR_FALSO = """#!/usr/bin/env bash
 codigo="$(cat "$(dirname "$0")/../../../codigo_integrar" 2>/dev/null || echo 0)"
-echo "{\\"rama\\": \\"$2\\", \\"codigo\\": $codigo, \\"sha\\": \\"abc123def456\\", \\"motivo\\": \\"prueba\\"}"
+echo "detalle del integrador falso | con barra" >&2
+echo "{\\"rama\\": \\"$2\\", \\"codigo\\": $codigo, \\"sha\\": \\"abc123def456\\", \\"motivo\\": \\"motivo real | de prueba\\"}"
 exit "$codigo"
 """
 
@@ -239,21 +240,87 @@ def test_sesion_lista_e_integrada(entorno):
     assert oct(log.stat().st_mode & 0o777) == "0o600"
 
 
-@pytest.mark.parametrize("codigo, texto, estado_final", [
-    (3, "puerta: no se integra sola", "puerta"),
-    (4, "CI en rojo: revertida", "integrando"),
-    (5, "CI en rojo sin poder revertir", "ci_rojo"),
+@pytest.mark.parametrize("codigo, texto, estado_final, salida", [
+    (3, "puerta: no se integra sola", "puerta", 0),
+    (4, "CI en rojo: revertida", "integrando", 0),
+    (5, "CI en rojo sin poder revertir", "ci_rojo", 1),
+    (1, "no integrada: comprobación previa fallida", "parado", 1),
+    (6, "no integrada: el push a main falló (main intacto)", "parado", 1),
+    (7, "error inesperado del integrador (código 7)", "error", 1),
+    (2, "error inesperado del integrador (código 2)", "error", 1),
+    (127, "error inesperado del integrador (código 127)", "error", 1),
 ])
-def test_resultados_del_integrador(entorno, codigo, texto, estado_final):
+def test_resultados_del_integrador(entorno, codigo, texto, estado_final, salida):
+    """0.16-codigos: cada código de integrar.sh --auto se traduce a un solo estado y a su texto; solo el 5
+    marca ci_rojo. El incidente del 12/12 (código 1 leído como «CI en rojo y revert fallido») no se repite."""
     e = entorno
     instalar(e)
     copia = e["home"] / ".local" / "lib" / "pharmasignal"
     (copia.parent / "codigo_integrar").write_text(str(codigo))  # lo lee el integrar.sh falso
-    assert e["m"].main(["--una"]) == (1 if codigo == 5 else 0)
+    assert e["m"].main(["--una"]) == salida
     assert texto in supervisor(e)
     assert estado(e)["estado"] == estado_final
-    if codigo == 5:
-        assert estado(e)["ci_rojo"] is True
+    assert estado(e)["ci_rojo"] is (codigo == 5)
+    if codigo not in (0, 4, 5):
+        assert "CI en rojo" not in supervisor(e) and "CI en rojo" not in estado(e)["motivo"]
+    if codigo in (1, 3, 6, 7):
+        # el motivo real del integrador, en una línea de la tabla (sin «|») y en estado.json
+        assert "motivo real / de prueba" in supervisor(e).splitlines()[-1]
+        assert "motivo real" in estado(e)["motivo"]
+
+
+def test_salida_del_integrador_en_el_log_del_dia(entorno):
+    """Para que el próximo fallo deje evidencia: stdout y stderr de integrar.sh van al log privado del día."""
+    e = entorno
+    instalar(e)
+    (e["home"] / ".local" / "lib" / "codigo_integrar").write_text("6")
+    e["m"].main(["--una"])
+    log = next((e["privado"] / "autonomo").glob("20*.log")).read_text()
+    assert "integrar.sh --auto fase1/1.0-eliminados: código 6" in log
+    assert "detalle del integrador falso" in log
+
+
+def test_instalar_avisa_si_la_maquinaria_de_la_rama_del_clon_no_es_la_de_main(entorno, capsys):
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    subprocess.run(GIT + ["checkout", "-q", "-b", "fase1/1.0-prueba"], cwd=clon, check=True)
+    (clon / "trabajo.txt").write_text("de la tarea\n")
+    subprocess.run(GIT + ["add", "trabajo.txt"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qm", "[1.0] trabajo"], cwd=clon, check=True)
+    # main gana maquinaria nueva después de que la rama saliera
+    (e["repo"] / "scripts" / "git" / "nuevo.sh").write_text("echo\n")
+    subprocess.run(GIT + ["add", "-A"], cwd=e["repo"], check=True)
+    subprocess.run(GIT + ["commit", "-qm", "maquinaria"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    capsys.readouterr()
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    salida = capsys.readouterr()
+    texto = salida.out + salida.err
+    assert "fase1/1.0-prueba" in texto and "scripts/git/nuevo.sh" in texto
+    assert "CHANGELOG.md merge=union" in texto and "docs/bitacora/README.md merge=union" in texto
+    assert "git merge --no-edit" in texto and "origin/main" in texto and "[1.0]" in texto
+    # revisión de seguridad: una sola cadena de «&&»; si falla el cd no se escribe ni se fusiona nada
+    orden = [l.strip() for l in texto.splitlines() if l.strip().startswith("cd ")][0]
+    assert "; grep" not in orden and "|| echo" in orden and orden.count(" && ") >= 4
+    # solo avisa: la rama del clon sigue como estaba
+    assert subprocess.run(["git", "branch", "--show-current"], cwd=clon, capture_output=True,
+                          text=True).stdout.strip() == "fase1/1.0-prueba"
+    assert not (clon / "scripts" / "git" / "nuevo.sh").exists()
+
+
+def test_instalar_no_avisa_si_la_rama_del_clon_tiene_la_maquinaria_de_main(entorno, capsys):
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    subprocess.run(GIT + ["checkout", "-q", "-b", "fase1/1.0-prueba"], cwd=clon, check=True)
+    (clon / "trabajo.txt").write_text("de la tarea\n")
+    subprocess.run(GIT + ["add", "trabajo.txt"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qm", "[1.0] trabajo"], cwd=clon, check=True)
+    capsys.readouterr()
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    salida = capsys.readouterr()
+    assert "merge=union" not in salida.out + salida.err
 
 
 def test_limite_de_uso(entorno):
