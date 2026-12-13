@@ -49,7 +49,7 @@ modo_auto() {
     tmp=""
     if [ "$AUTO_FIN" != 1 ]; then
       # Una señal (Ctrl+C o SIGTERM del bucle) no es un error del integrador: sale con su código, 130 o 143.
-      [ "$c" -lt 128 ] || sale "$c" interrumpido "interrumpido por una señal (código $c)"
+      { [ "$c" != 130 ] && [ "$c" != 143 ]; } || sale "$c" interrumpido "interrumpido por una señal (código $c)"
       sale 7 inesperado "error inesperado (código $c, línea ${linea_err:-desconocida} del integrador)"
     fi
   }
@@ -305,9 +305,11 @@ print("nivel A con medición y dictamen final")
     tail -n 5 "$tmp/push.err" | tr -d '\000-\010\013-\037\177' | sed 's/^/integrar: git push: /' >&2 || true
     # Si el servidor aceptó la fusión aunque git diga que falló (corte tras recibirla), main sí cambió: se sigue
     # al CI como si el push hubiera ido bien, para no decir «main intacto» en falso.
-    if [ "$(git ls-remote origin refs/heads/main 2>/dev/null | cut -f1 || true)" != "$sha" ]; then
-      sale 6 push_fallido "el push a main ha fallado; main intacto"
-    fi
+    local remoto
+    remoto="$(git ls-remote origin refs/heads/main 2>/dev/null | cut -f1)" || remoto=""
+    # Sin respuesta de origin no se puede afirmar «main intacto»: 7 y que lo mire Santos (tercera revisión).
+    [ -n "$remoto" ] || sale 7 inesperado "el push a main ha fallado y no se pudo comprobar origin; mira main"
+    [ "$remoto" = "$sha" ] || sale 6 push_fallido "el push a main ha fallado; main intacto"
   fi
   [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$sha" ] || sale 7 inesperado "origin main no coincide con la fusión tras el push; mira main"
 
