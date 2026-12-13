@@ -28,12 +28,19 @@ las puertas y el CI en rojo, además, al final de estado.md (C.7 del kit: sin
 avisos de pago ni servicios externos). Los logs de la sesión van a
 autonomo/AAAA-MM-DD.log (0600, 30 días). Para pararlo, Ctrl+C en su terminal.
 
-Si claude sale con un código distinto de 0 (y no es el límite de uso), para en voz alta:
-estado «parado» con el motivo, aviso en la terminal y código 1, sin reintentos.
+Si claude sale con un código distinto de 0 (y no es el límite de uso), o el supervisor termina con
+motivo=atasco, para en voz alta: estado «parado» con el motivo, aviso en la terminal (y en estado.md si es un
+atasco) y código 1, sin reintentos ni relanzar (0.16-atascos).
+
+La caché de pre-commit de las sesiones (~/.cache/pharmasignal/pre-commit-autonomo) la puebla --instalar con
+`pre-commit install-hooks` desde el clon, fuera del sandbox; antes de cada sesión el bucle comprueba que tiene
+todos los repos de .pre-commit-config.yaml del clon y que gitleaks está en el PATH de la sesión (la copia de
+--instalar en ~/.local/lib/pharmasignal/bin); si no, no lanza (código 2) y dice qué ejecutar.
+--instalar se niega si el clon tiene trabajo sin commit.
 
 Códigos de salida: 0 (fin normal: fase terminada, tope diario, --una o --seco), 1
-(error, también claude con código distinto de 0), 2 (uso o comprobaciones previas: falta bwrap o socat, sin instalar,
-huellas cambiadas), 3 (puerta: la maquinaria del clon no es la de main) y 75
+(error, también claude con código distinto de 0 o motivo=atasco), 2 (uso o comprobaciones previas: falta bwrap o
+socat, sin instalar, huellas cambiadas, caché de pre-commit incompleta, sin gitleaks, clon con trabajo sin commit al instalar), 3 (puerta: la maquinaria del clon no es la de main) y 75
 (otro autonomo.sh en marcha).
 """
 import argparse
@@ -47,6 +54,7 @@ import os
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess  # nosec B404 — órdenes fijas, sin shell
 import sys
 import tarfile
@@ -57,6 +65,11 @@ from pathlib import Path
 
 CASA = Path.home()
 INSTALADA = CASA / ".local" / "lib" / "pharmasignal"
+# PRE_COMMIT_HOME de las sesiones autónomas: la puebla --instalar (con red) y el bucle la comprueba antes de cada sesión.
+CACHE_PRECOMMIT = CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"
+# Solo la copia de gitleaks que hace --instalar (0500, con huella): va en el PATH de las sesiones para el hook
+# gitleaks-system. No se pone ~/.local/bin entero, que tiene más programas (0.16-atascos, ADR 0087).
+BIN_INSTALADA = INSTALADA / "bin"
 DE_LA_COPIA = [".claude", "scripts/git", "scripts/autonomo.sh", "scripts/autonomo.py", "config.toml"]
 MOTIVO = re.compile(r"motivo=(lista|puerta|fin_fase|atasco|sin_tareas)")
 RAMA = re.compile(r"rama=(fase\d+/\d+\.\d+-[a-z0-9][a-z0-9.-]*)")
@@ -215,12 +228,90 @@ def generar_ajustes(repo, clon, privado, autonomia):
     return ajustes
 
 
+def sin_control(texto):
+    """Sin caracteres de control (secuencias ANSI y demás) en lo que se enseña en la terminal o en estado.json."""
+    return re.sub(r"[\x00-\x1f\x7f]", "", texto)
+
+
+def config_precommit(clon):
+    """.pre-commit-config.yaml del clon; el bucle solo lo lee después de preparar_clon, que ya comprobó que es el
+    de origin/main (está en ficheros_maquinaria)."""
+    try:
+        return Path(clon, ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def repos_precommit(texto):
+    """(repo, rev) de cada repo remoto de una configuración de pre-commit (sin local ni meta).
+
+    Solo biblioteca estándar: se leen las líneas «- repo:» y su «rev:» siguiente."""
+    repos, actual = [], None
+    for linea in texto.splitlines():
+        linea = linea.split(" #", 1)[0].strip()
+        encontrado = re.fullmatch(r"-\s*repo:\s*(\S+)", linea)
+        if encontrado:
+            actual = encontrado.group(1).strip("'\"")
+            continue
+        encontrado = re.fullmatch(r"rev:\s*(\S+)", linea)
+        if encontrado and actual and actual not in ("local", "meta"):
+            repos.append((actual, encontrado.group(1).strip("'\"")))
+            actual = None
+    return repos
+
+
+def faltan_en_cache(texto):
+    """Repos de .pre-commit-config.yaml del clon que no están en la caché del modo autónomo (vacío si está bien).
+
+    pre-commit apunta cada repo en db.db (tabla repos: repo, ref, path); con additional_dependencies el nombre
+    es «repo:dep1,dep2». Se exige la fila y que su carpeta exista."""
+    repos = repos_precommit(texto)
+    if not repos:
+        return ["(.pre-commit-config.yaml sin repos)"]
+    bd = CACHE_PRECOMMIT / "db.db"
+    if not bd.is_file():
+        return [f"{repo}@{rev}" for repo, rev in repos]
+    try:
+        conexion = sqlite3.connect(f"{bd.as_uri()}?mode=ro", uri=True)
+        try:
+            filas = conexion.execute("SELECT repo, ref, path FROM repos").fetchall()
+        finally:
+            conexion.close()
+    except sqlite3.Error:
+        return [f"{repo}@{rev}" for repo, rev in repos]
+    faltan = []
+    for repo, rev in repos:
+        if not any((nombre == repo or nombre.startswith(repo + ":")) and ref == rev and os.path.isdir(ruta)
+                   for nombre, ref, ruta in filas):
+            faltan.append(f"{repo}@{rev}")
+    return faltan
+
+
+def comprobar_cache_precommit(clon):
+    faltan = faltan_en_cache(config_precommit(clon))
+    if faltan:
+        raise Fallo(2, f"La caché de pre-commit del modo autónomo ({CACHE_PRECOMMIT}) no tiene "
+                       f"{sin_control(', '.join(faltan))[:300]}: sin ella el supervisor no puede hacer commit. "
+                       "Lanza «scripts/autonomo.sh --instalar» (fuera del sandbox, con red)")
+
+
 def instalar(rutas, repo):
     repo = Path(git("rev-parse", "--show-toplevel", cwd=repo))
+    clon = repo.parent / "pharmasignal-autonomo"
+    # Antes de tocar nada: --instalar nunca pisa trabajo sin commit del clon (puede ser del supervisor).
+    if (clon / ".git").exists() and git("status", "--porcelain", cwd=clon):
+        raise Fallo(2, f"El clon autónomo ({clon}) tiene trabajo sin commit (git status no está limpio): "
+                       "no instalo. Revísalo y deja el clon limpio antes de --instalar")
+    precommit = repo / ".venv" / "bin" / "pre-commit"
+    if not precommit.is_file():
+        raise Fallo(2, f"Falta pre-commit en {repo / '.venv'}: sin él no puedo poblar la caché del modo autónomo")
     origen = git("remote", "get-url", "origin", cwd=repo)
     if not ORIGEN_GITHUB.match(origen):
         raise Fallo(2, "origin no es un repositorio https de GitHub")
     git("fetch", "-q", "origin", "main", cwd=repo)
+    # La configuración de pre-commit sale de origin/main, nunca del clon: install-hooks corre fuera del sandbox y
+    # con red, y un commit de la sesión en el clon podría añadir un repo de hooks (revisión de seguridad).
+    config_main = git("show", "origin/main:.pre-commit-config.yaml", cwd=repo)
     commit = git("rev-parse", "origin/main", cwd=repo)
     archivo = subprocess.run(["/usr/bin/git", "archive", "--format=tar", "origin/main", *DE_LA_COPIA], cwd=repo,
                              capture_output=True, env=entorno_git(), check=True).stdout  # nosec B603
@@ -239,7 +330,6 @@ def instalar(rutas, repo):
                 fichero.chmod(0o600)
         shutil.rmtree(INSTALADA)
     nueva.rename(INSTALADA)
-    clon = repo.parent / "pharmasignal-autonomo"
     nombre = git("config", "user.name", cwd=repo, check=False)
     correo = git("config", "user.email", cwd=repo, check=False)
     ayudante = git("config", "--global", "--get-all", "credential.helper", check=False).splitlines()
@@ -252,19 +342,37 @@ def instalar(rutas, repo):
     escribir_privado(rutas.meta, json.dumps({"repo": str(repo), "clon": str(clon), "commit": commit}))
     # gitleaks para integrar.sh --auto: una copia en la instalación, para no depender del PATH.
     gitleaks = shutil.which("gitleaks", path=os.environ.get("PATH_ORIGINAL") or os.environ.get("PATH", ""))
-    if gitleaks and os.path.isfile(gitleaks):
+    if not (gitleaks and os.path.isfile(gitleaks)):
+        # Donde lo deja la instalación de usuario, aunque el PATH de quien lanza --instalar no lo tenga.
+        gitleaks = str(CASA / ".local" / "bin" / "gitleaks")
+    if os.path.isfile(gitleaks):
         (INSTALADA / "bin").mkdir(exist_ok=True)
         shutil.copy2(os.path.realpath(gitleaks), INSTALADA / "bin" / "gitleaks")
     else:
-        print("Aviso: no encuentro gitleaks; integrar.sh --auto no integrará nada hasta que esté.", file=sys.stderr)
+        print("Aviso: no encuentro gitleaks; integrar.sh --auto no integrará nada y el bucle no lanzará sesiones "
+              "hasta que esté.", file=sys.stderr)
     if not clon.exists():
         subprocess.run(["/usr/bin/git", "clone", "-q", origen, str(clon)], check=True, env=entorno_git())  # nosec B603
     git("config", "user.name", nombre, cwd=clon)
     git("config", "user.email", correo, cwd=clon)
-    precommit = repo / ".venv" / "bin" / "pre-commit"
-    if precommit.exists():
-        subprocess.run([str(precommit), "install"], cwd=clon, check=True, capture_output=True,  # nosec B603
-                       env=dict(entorno_git(), PRE_COMMIT_HOME=str(CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo")))
+    # La caché de pre-commit del modo autónomo se puebla aquí, fuera del sandbox y con red: dentro de la sesión
+    # no hay red para clonar los repos de los hooks, y con la caché vacía cada commit falla (motivo=atasco).
+    entorno_pc = dict(entorno_git(), PRE_COMMIT_HOME=str(CACHE_PRECOMMIT))
+    with tempfile.TemporaryDirectory(prefix="pharmasignal-precommit-") as temporal:
+        config = Path(temporal, "pre-commit-config.yaml")
+        config.write_text(config_main + "\n", encoding="utf-8")
+        # install solo escribe .git/hooks/pre-commit (sin -c: el hook usa la config del clon, la que la sesión
+        # no puede cambiar sin que preparar_clon lo pare); install-hooks descarga e instala con la de main.
+        for orden in (["install"], ["install-hooks", "-c", str(config)]):
+            hecho = subprocess.run([str(precommit), *orden], cwd=clon, capture_output=True, text=True,  # nosec B603
+                                   env=entorno_pc)
+            if hecho.returncode != 0:
+                raise Fallo(2, f"pre-commit {orden[0]} falló en el clon (código {hecho.returncode}): "
+                               f"{sin_control(ultima_linea(hecho.stdout + hecho.stderr))[:200]}")
+    faltan = faltan_en_cache(config_main)
+    if faltan:
+        raise Fallo(2, f"pre-commit install-hooks terminó pero la caché ({CACHE_PRECOMMIT}) no tiene "
+                       f"{sin_control(', '.join(faltan))[:300]}")
     # Solo lectura y solo para Santos: ejecutables 0500, el resto 0400 y las carpetas 0500.
     ejecutables = (".sh", ".py")
     for raiz, carpetas, ficheros in os.walk(INSTALADA, topdown=False):
@@ -328,15 +436,31 @@ def contar_sesion(rutas, conf):
     return True
 
 
+def path_sesion(meta):
+    # La copia instalada delante del venv: así gitleaks no depende de que el venv siga sin poder escribirse.
+    return f"{BIN_INSTALADA}:{meta['repo']}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+
+
+def comprobar_gitleaks(meta):
+    """Sin gitleaks en el PATH de la sesión, el hook gitleaks-system falla en cada commit y el supervisor acaba
+    en motivo=atasco (la causa real de los atascos de la 0.16-atascos): no se lanza."""
+    for carpeta in path_sesion(meta).split(":"):
+        if os.path.isfile(os.path.join(carpeta, "gitleaks")) and os.access(os.path.join(carpeta, "gitleaks"), os.X_OK):
+            return
+    raise Fallo(2, f"No encuentro gitleaks en el PATH de las sesiones ({BIN_INSTALADA} y el sistema): sin él "
+                   "pre-commit falla en cada commit. Instálalo (por ejemplo en ~/.local/bin) y vuelve a lanzar "
+                   "«scripts/autonomo.sh --instalar», que copia gitleaks en la instalación")
+
+
 def entorno_sesion(rutas, meta):
     repo = meta["repo"]
     venv = f"{repo}/.venv"
     entorno = {
         "HOME": str(CASA), "USER": os.environ.get("USER", ""), "LANG": os.environ.get("LANG", "C.UTF-8"),
-        "PATH": f"{venv}/bin:/usr/local/bin:/usr/bin:/bin", "VIRTUAL_ENV": venv, "TERM": "dumb",
+        "PATH": path_sesion(meta), "VIRTUAL_ENV": venv, "TERM": "dumb",
         "PHARMASIGNAL_BASE": os.environ.get("PHARMASIGNAL_BASE") or repo,
         "PHARMASIGNAL_PRIVADO": str(rutas.privado), "PHARMASIGNAL_AUTONOMO": "1",
-        "PRE_COMMIT_HOME": str(CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"),
+        "PRE_COMMIT_HOME": str(CACHE_PRECOMMIT),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     if os.environ.get("JAVA_HOME"):
@@ -396,8 +520,13 @@ def ultima_linea(texto):
 
 
 def motivo_fallo(rutas, final, salida, codigo):
-    """Una línea para Santos: lo último que dijo claude antes de salir con error, saneada con saneado.py de la
-    copia instalada (secretos, correos y rutas personales), sin el token y sin «|» (supervisor.log es una tabla)."""
+    """Una línea para Santos: lo último que dijo claude antes de salir con error."""
+    return f"claude salió con código {codigo}: {linea_saneada(rutas, final, salida)}"
+
+
+def linea_saneada(rutas, final, salida=""):
+    """Última línea útil de la sesión, saneada con saneado.py de la copia instalada (secretos, correos y rutas
+    personales), sin el token y sin «|» (supervisor.log es una tabla)."""
     texto = ultima_linea(final) or ultima_linea(salida) or "sin mensaje"
     try:
         token = rutas.token.read_text(encoding="utf-8").strip()
@@ -408,8 +537,7 @@ def motivo_fallo(rutas, final, salida, codigo):
     spec = importlib.util.spec_from_file_location("saneado", INSTALADA / ".claude" / "hooks" / "saneado.py")
     saneado = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(saneado)
-    texto = saneado.sanear(texto, str(rutas.privado), maximo=160).replace("|", "/")
-    return f"claude salió con código {codigo}: {texto}"
+    return saneado.sanear(texto, str(rutas.privado), maximo=160).replace("|", "/")
 
 
 def espera_limite(texto, intento, retrocesos):
@@ -470,6 +598,8 @@ def bucle(rutas, una=False, tarea=None):
         podar_logs(rutas, autonomia["retencion_dias"])
         comprobar_instalacion(rutas)
         preparar_clon(meta, autonomia)
+        comprobar_cache_precommit(meta["clon"])
+        comprobar_gitleaks(meta)
         if not contar_sesion(rutas, conf):
             poner_estado(rutas, "parado", "Tope diario de sesiones")
             anotar(rutas, tarea, "parado: tope diario de sesiones")
@@ -539,7 +669,15 @@ def bucle(rutas, una=False, tarea=None):
             poner_estado(rutas, "parado", "No quedan tareas desbloqueadas en la fase")
             anotar(rutas, "-", "parado: fin de fase o sin tareas")
             return 0
-        elif motivo in ("puerta", "atasco"):
+        elif motivo == "atasco":
+            # Un atasco no se arregla relanzando (0.16-atascos: siete sesiones seguidas hasta el tope diario con
+            # la caché de pre-commit vacía). Se para en voz alta y lo mira Santos.
+            explicacion = linea_saneada(rutas, MOTIVO.sub("", final))
+            texto = f"el supervisor paró por atasco: {explicacion}"
+            anotar(rutas, actual or "-", f"parado: {texto}")
+            avisar(rutas, f"{texto}. autonomo.sh no relanza tras un atasco: arréglalo y vuelve a lanzarlo")
+            raise Fallo(1, texto)
+        elif motivo == "puerta":
             anotar(rutas, "-", f"el supervisor paró: {motivo}")
             poner_estado(rutas, "puerta", "Puerta abierta: mira estado.md")
             avisos.append("La sesión anterior paró en una puerta; sigue con otra tarea si la hay.")
@@ -552,6 +690,8 @@ def seco(rutas):
     meta = comprobar_instalacion(rutas)
     conf = config_instalada()
     preparar_clon(meta, conf["autonomia"])
+    comprobar_cache_precommit(meta["clon"])
+    comprobar_gitleaks(meta)
     if not contar_sesion(rutas, conf):
         raise Fallo(1, "Tope diario de sesiones")
     poner_estado(rutas, "trabajando", "Prueba en seco")

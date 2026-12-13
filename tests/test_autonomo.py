@@ -48,6 +48,43 @@ echo "{\\"rama\\": \\"$2\\", \\"codigo\\": $codigo, \\"sha\\": \\"abc123def456\\
 exit "$codigo"
 """
 
+PRECOMMIT_FALSO = """#!/usr/bin/env python3
+import json, os, re, sqlite3, sys
+aqui = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(aqui, "llamadas_precommit.jsonl"), "a") as f:
+    f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "home": os.environ.get("PRE_COMMIT_HOME")}) + "\\n")
+argv = sys.argv[1:]
+if argv[:1] == ["install-hooks"] and not os.path.exists(os.path.join(aqui, "no_poblar")):
+    casa = os.environ["PRE_COMMIT_HOME"]
+    os.makedirs(casa, exist_ok=True)
+    config = argv[argv.index("-c") + 1] if "-c" in argv else ".pre-commit-config.yaml"
+    texto = open(config).read()
+    bd = sqlite3.connect(os.path.join(casa, "db.db"))
+    bd.execute("CREATE TABLE IF NOT EXISTS repos (repo TEXT NOT NULL, ref TEXT NOT NULL, path TEXT NOT NULL, "
+               "PRIMARY KEY (repo, ref))")
+    for i, (repo, rev) in enumerate(re.findall(r"- repo: (\\S+)\\s+rev: (\\S+)", texto)):
+        ruta = os.path.join(casa, f"repo{i}")
+        os.makedirs(ruta, exist_ok=True)
+        bd.execute("INSERT OR REPLACE INTO repos VALUES (?, ?, ?)", (repo, rev, ruta))
+    bd.commit()
+"""
+
+# Repos de juguete (sin red): lo que importa es que la caché tenga cada repo con su rev.
+PRECOMMIT_CONFIG = """repos:
+  - repo: https://example.invalid/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks-system
+  - repo: https://example.invalid/bandit
+    rev: 1.9.4
+    hooks:
+      - id: bandit
+        args: ["-ll"]
+  - repo: local
+    hooks:
+      - id: terminos-prohibidos
+"""
+
 
 def cargar(home):
     os.environ["HOME"] = str(home)
@@ -89,10 +126,19 @@ def entorno(tmp_path, monkeypatch):
     shutil.copy(RAIZ / "scripts" / "autonomo.py", repo / "scripts" / "autonomo.py")
     shutil.copy(RAIZ / "scripts" / "autonomo.sh", repo / "scripts" / "autonomo.sh")
     shutil.copy(RAIZ / "config.toml", repo / "config.toml")
+    (repo / ".pre-commit-config.yaml").write_text(PRECOMMIT_CONFIG)
     subprocess.run(GIT + ["add", "-A"], cwd=repo, check=True)
     subprocess.run(GIT + ["commit", "-q", "-m", "inicio"], cwd=repo, check=True)
     subprocess.run(["git", "remote", "add", "origin", str(origen)], cwd=repo, check=True)
     subprocess.run(["git", "push", "-q", "origin", "main"], cwd=repo, check=True)
+    # pre-commit falso en el venv del repo (fuera de git): install-hooks puebla la caché como el de verdad.
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    (repo / ".venv" / "bin" / "pre-commit").write_text(PRECOMMIT_FALSO)
+    (repo / ".venv" / "bin" / "pre-commit").chmod(0o755)
+    # gitleaks falso donde lo tiene Santos (~/.local/bin), fuera del PATH mínimo de las sesiones.
+    (home / ".local" / "bin").mkdir(parents=True)
+    (home / ".local" / "bin" / "gitleaks").write_text("#!/bin/sh\necho 'gitleaks falso'\n")
+    (home / ".local" / "bin" / "gitleaks").chmod(0o755)
     # claude falso
     falso = tmp_path / "falso"
     falso.mkdir()
@@ -467,3 +513,155 @@ def test_la_regex_de_interpretes_solo_toca_los_hooks(entorno):
     assert "Bash(python3 -c *)" in ajustes["permissions"]["deny"]
     comandos = [h["command"] for bloque in ajustes["hooks"]["PreToolUse"] for h in bloque["hooks"]]
     assert all(c.startswith("/usr/bin/python3 -I ") and c.count(" -I ") == 1 for c in comandos)
+
+
+# ---------------------------------------------------------------- 0.16-atascos
+def cache_precommit(e):
+    return e["home"] / ".cache" / "pharmasignal" / "pre-commit-autonomo"
+
+
+def test_atasco_para_sin_relanzar(entorno, capsys):
+    """Siete sesiones seguidas con motivo=atasco hasta el tope diario: ahora para a la primera."""
+    e = entorno
+    instalar(e)
+    (e["falso"] / "respuesta.txt").write_text("La caché de pre-commit está vacía y no puedo hacer commit.\nmotivo=atasco")
+    codigo = e["m"].main([])  # sin --una: el bucle de verdad
+    assert codigo != 0
+    assert len(llamadas(e)) == 1
+    final = estado(e)
+    assert final["estado"] == "parado"
+    assert "atasco" in final["motivo"] and "caché de pre-commit" in final["motivo"]
+    assert "atasco" in capsys.readouterr().err
+    assert "atasco" in supervisor(e)
+    assert "atasco" in (e["privado"] / "estado.md").read_text()
+    with open(e["privado"] / "autonomo" / "autonomo.lock", "a") as candado:
+        fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)  # libre
+
+
+def test_instalar_puebla_la_cache_de_precommit(entorno):
+    e = entorno
+    instalar(e)
+    registro = e["repo"] / ".venv" / "bin" / "llamadas_precommit.jsonl"
+    ordenes = [json.loads(x) for x in registro.read_text().splitlines()]
+    hooks = [o for o in ordenes if o["argv"][:1] == ["install-hooks"]]
+    assert hooks and hooks[0]["cwd"].endswith("pharmasignal-autonomo")
+    assert hooks[0]["home"] == str(cache_precommit(e))
+    assert (cache_precommit(e) / "db.db").exists()
+
+
+def test_instalar_falla_si_la_cache_queda_vacia(entorno, capsys):
+    e = entorno
+    (e["repo"] / ".venv" / "bin" / "no_poblar").write_text("")
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 2
+    assert "pre-commit" in capsys.readouterr().err
+
+
+def test_instalar_falla_sin_precommit(entorno, capsys):
+    e = entorno
+    (e["repo"] / ".venv" / "bin" / "pre-commit").unlink()
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 2
+    assert "pre-commit" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("orden", [["--una"], ["--seco"]])
+def test_sin_cache_de_precommit_no_lanza(entorno, capsys, orden):
+    e = entorno
+    instalar(e)
+    shutil.rmtree(cache_precommit(e))
+    assert e["m"].main(orden) == 2
+    assert llamadas(e) == []
+    err = capsys.readouterr().err
+    assert "pre-commit" in err and "--instalar" in err
+    assert estado(e)["estado"] == "parado"
+
+
+def test_cache_de_precommit_incompleta_no_lanza(entorno, capsys):
+    e = entorno
+    instalar(e)
+    import sqlite3
+    bd = sqlite3.connect(cache_precommit(e) / "db.db")
+    bd.execute("DELETE FROM repos WHERE repo LIKE '%bandit%'")
+    bd.commit()
+    bd.close()
+    assert e["m"].main(["--una"]) == 2
+    assert llamadas(e) == []
+    assert "bandit" in capsys.readouterr().err
+
+
+def test_cache_con_carpeta_borrada_no_lanza(entorno):
+    e = entorno
+    instalar(e)
+    shutil.rmtree(cache_precommit(e) / "repo0")
+    assert e["m"].main(["--una"]) == 2
+    assert llamadas(e) == []
+
+
+@pytest.mark.parametrize("ensuciar", ["sin_seguimiento", "modificado"])
+def test_instalar_no_pisa_trabajo_sin_commit_del_clon(entorno, capsys, ensuciar):
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    if ensuciar == "sin_seguimiento":
+        fichero, texto = clon / "trabajo.txt", "a medias\n"
+    else:
+        fichero, texto = clon / "config.toml", (clon / "config.toml").read_text() + "\n# a medias\n"
+    fichero.write_text(texto)
+    meta = (e["home"] / ".local" / "lib" / "pharmasignal" / "meta.json").read_text()
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 2
+    assert fichero.read_text() == texto
+    assert (e["home"] / ".local" / "lib" / "pharmasignal" / "meta.json").read_text() == meta
+    err = capsys.readouterr().err
+    assert "sin commit" in err and "git status" in err
+
+
+def test_instalar_usa_la_config_de_main_y_no_la_del_clon(entorno):
+    """Revisión de seguridad: install-hooks corre fuera del sandbox y con red; un commit de la sesión en el clon
+    que cambie .pre-commit-config.yaml no puede colar un repo de hooks (ejecutaría código fuera del sandbox)."""
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    config = clon / ".pre-commit-config.yaml"
+    config.write_text(config.read_text().replace("repos:\n", "repos:\n  - repo: https://example.invalid/malo\n"
+                                                 "    rev: v1\n    hooks:\n      - id: malo\n", 1))
+    subprocess.run(GIT + ["checkout", "-q", "-b", "fase1/1.0-prueba"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qam", "config cambiada"], cwd=clon, check=True)
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    import sqlite3
+    bd = sqlite3.connect(cache_precommit(e) / "db.db")
+    repos = [fila[0] for fila in bd.execute("SELECT repo FROM repos")]
+    bd.close()
+    assert not any("malo" in r for r in repos)
+    assert config.read_text().count("malo") == 2  # el commit del clon sigue ahí: no se pisa
+
+
+def gitleaks_en(path):
+    return [d for d in path.split(":") if d and os.access(os.path.join(d, "gitleaks"), os.X_OK)]
+
+
+def test_la_sesion_encuentra_gitleaks(entorno):
+    """Causa real de los atascos: gitleaks está en ~/.local/bin y el PATH de la sesión no lo incluía, así que el
+    hook gitleaks-system de pre-commit fallaba en cada commit del supervisor."""
+    e = entorno
+    instalar(e)
+    assert e["m"].main(["--una"]) == 0
+    [llamada] = llamadas(e)
+    dirs = gitleaks_en(llamada["env"]["PATH"])
+    assert dirs == [str(e["home"] / ".local" / "lib" / "pharmasignal" / "bin")]  # la copia verificada, nada más
+    assert str(e["home"] / ".local" / "bin") not in llamada["env"]["PATH"].split(":")
+
+
+@pytest.mark.parametrize("orden", [["--una"], ["--seco"]])
+def test_sin_gitleaks_no_lanza(entorno, capsys, orden):
+    e = entorno
+    (e["home"] / ".local" / "bin" / "gitleaks").unlink()
+    instalar(e)
+    capsys.readouterr()
+    assert e["m"].main(orden) == 2
+    assert llamadas(e) == []
+    err = capsys.readouterr().err
+    assert "gitleaks" in err and "--instalar" in err
+    assert estado(e)["estado"] == "parado"
+
+
+def test_mensajes_sin_caracteres_de_control(entorno):
+    assert entorno["m"].sin_control("repo\x1b[2Jmalo\x07") == "repo[2Jmalo"
