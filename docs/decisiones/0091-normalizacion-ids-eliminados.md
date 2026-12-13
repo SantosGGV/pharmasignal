@@ -1,4 +1,4 @@
-# 0090 · Los ids de las listas se comparan como cadena recortada, y los no válidos son fallo
+# 0091 · Los ids de las listas se comparan como cadena recortada, y los no válidos son fallo
 
 - Fecha: 2026-12-11 · Tarea: 1.0 · Estado: aceptada (decidida por el equipo) · Agente: cientifico (dictamen previo, decisión D4)
 

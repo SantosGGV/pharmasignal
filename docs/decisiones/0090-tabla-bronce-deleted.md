@@ -1,4 +1,4 @@
-# 0089 · La lista de eliminados entra en una tabla de bronce `deleted`
+# 0090 · La lista de eliminados entra en una tabla de bronce `deleted`
 
 - Fecha: 2026-12-11 · Tarea: 1.0 · Estado: aceptada (decidida por el equipo) · Agente: cientifico (dictamen previo, decisión D3)
 

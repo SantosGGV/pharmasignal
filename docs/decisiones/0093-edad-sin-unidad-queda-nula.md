@@ -1,4 +1,4 @@
-# 0092 · Una edad informada sin unidad queda sin convertir, y se cuenta
+# 0093 · Una edad informada sin unidad queda sin convertir, y se cuenta
 
 - Fecha: 2026-12-11 · Tarea: 1.0 · Estado: aceptada (decidida por el equipo) · Agente: cientifico (dictamen previo, decisión D6)
 

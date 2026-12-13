@@ -1,4 +1,4 @@
-# 0087 · Un caso eliminado por la FDA sale en todas sus versiones y trimestres
+# 0088 · Un caso eliminado por la FDA sale en todas sus versiones y trimestres
 
 - Fecha: 2026-12-11 · Tarea: 1.0 · Estado: aceptada (decidida por el equipo) · Agente: cientifico (dictamen previo, decisión D1)
 
@@ -24,6 +24,7 @@ Los 33 reaparecidos se excluyen igual. Se cuentan y se publican (control `elimin
 
 - Si la FDA reabriera un caso, la regla lo quitaría. La amenaza está acotada a 33 `caseid` sobre 53.072.
 - Si H7 se falsa (la semántica B cambia alguna señal con al menos 20 casos), esta decisión se revisa con un ADR nuevo.
-- La regla no cambia sin ADR. Las cifras de impacto en datos reales están sin medir.
+- H7 se falsó en el dictamen final del 13/12 (13 combinaciones cambian con la semántica B, 3 con `a` ≥ 20). La revisión está hecha y **se mantiene la semántica A**: [ADR 0095](0095-exclusion-total-tras-h7.md).
+- La regla no cambia sin ADR. Impacto medido el 13/12: ver la bitácora.
 
 Entrada: [2026-12-12_1.0-casos-eliminados.md](../bitacora/2026-12-12_1.0-casos-eliminados.md). Dictamen: [2026-12-11_1.0-dictamen-previo.md](../ciencia/2026-12-11_1.0-dictamen-previo.md).

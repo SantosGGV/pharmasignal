@@ -1,4 +1,4 @@
-# 0091 · La edad en horas (`HR`) se divide entre 8760, en `config.toml`
+# 0092 · La edad en horas (`HR`) se divide entre 8760, en `config.toml`
 
 - Fecha: 2026-12-11 · Tarea: 1.0 · Estado: aceptada (decidida por el equipo) · Agente: cientifico (dictamen previo, decisión D5)
 

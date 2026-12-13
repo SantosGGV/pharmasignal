@@ -1,4 +1,4 @@
-# 0093 · El desempate de la deduplicación es total: versión, trimestre, `primaryid` y hash de la fila
+# 0094 · El desempate de la deduplicación es total: versión, trimestre, `primaryid` y hash de la fila
 
 - Fecha: 2026-12-11 · Tarea: 1.0 · Estado: aceptada (decidida por el equipo) · Agente: cientifico (dictamen previo, decisión D7)
 
