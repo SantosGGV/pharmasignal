@@ -68,3 +68,12 @@ Arreglado antes del commit:
 Queda anotado:
 - Una interrupción (SIGINT o SIGTERM) durante el sondeo del CI sale con 7.
 - Las secciones `[rutas]` y `[lanzador]` no cuentan como nivel A.
+
+Segunda ronda, sobre el diff real de `integrar.sh` (escrito con la herramienta de edición, a petición de Santos). No marcó nada como «hay que arreglar». Se aplicaron también estos opcionales:
+- El veredicto se ancla a toda la línea: «favorable» o «favorable con condiciones», y en todas las líneas de veredicto. «No es favorable», «poco favorable» o un veto en otra línea no valen.
+- Si hay varios Cierres de la tarea, cuentan todos: un «Nivel: C» no tapa un «Nivel: A».
+- Si el push falla pero origin/main ya tiene la fusión (corte después de recibirla), se sigue al CI en vez de decir «main intacto».
+- Una señal sale con 130 o 143 y resultado «interrumpido». Ya no sale con 7, y `autonomo.py` lo anota como interrupción.
+- Si falla el bloque Python, el motivo ya no queda vacío.
+
+Pendiente, porque tocar `config.toml` lanza Spark en el pre-commit (hook `referencia`): añadir `tests/test_referencia` y `src/lanzador.py` a `rutas_nivel_a`.

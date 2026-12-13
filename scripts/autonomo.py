@@ -736,6 +736,8 @@ def bucle(rutas, una=False, tarea=None):
                     texto, estado_i = "no integrada: comprobación previa fallida; main intacto", "parado"
                 elif codigo_i == 6:
                     texto, estado_i = "no integrada: el push a main falló (main intacto)", "parado"
+                elif codigo_i in (130, 143):
+                    texto, estado_i = f"integrador interrumpido por una señal (código {codigo_i}); revisa main", "parado"
                 else:
                     texto, estado_i = f"error inesperado del integrador (código {codigo_i}); revisa main", "error"
                 anotar(rutas, ident, texto, sha, motivo_i)

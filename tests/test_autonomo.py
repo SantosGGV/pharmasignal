@@ -249,6 +249,7 @@ def test_sesion_lista_e_integrada(entorno):
     (7, "error inesperado del integrador (código 7)", "error", 1),
     (2, "error inesperado del integrador (código 2)", "error", 1),
     (127, "error inesperado del integrador (código 127)", "error", 1),
+    (143, "integrador interrumpido por una señal (código 143)", "parado", 1),
 ])
 def test_resultados_del_integrador(entorno, codigo, texto, estado_final, salida):
     """0.16-codigos: cada código de integrar.sh --auto se traduce a un solo estado y a su texto; solo el 5

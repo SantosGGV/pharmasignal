@@ -204,8 +204,28 @@ nombre = "juguete"
 [autonomia]
 ci_espera_min = 0.5
 ficheros_protegidos = [".claude/", "scripts/git/", "scripts/autonomo.sh", ".pre-commit-config.yaml", ".github/", "requirements", "CLAUDE.md"]
+rutas_nivel_a = ["src/analisis/", "src/curacion/", "docs/criterio.md"]
+secciones_nivel_a = ["senal"]
+
+[senal]
+prr_min = 2.0
 """
-CIERRE = "# Bitácora\n\n## Cierre de la tarea 0.99\n\nHecho.\n"
+# Desde 0.16-codigos el Cierre lleva la marca estructurada del nivel; sin ella la tarea cuenta como de nivel A.
+CIERRE = "# Bitácora\n\n## Cierre de la tarea 0.99\n\n- Nivel: C\n\nHecho.\n"
+DICTAMEN = "# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: **favorable**\n"
+
+
+def cierre_a(medicion="ejecución 20261212-0a1b2c3d", dictamen="docs/ciencia/2026-12-12_0.99-dictamen-final.md",
+             nivel="A"):
+    """Cierre de nivel A con las marcas estructuradas (cada una se puede quitar pasando None)."""
+    lineas = ["# Bitácora", "", "## Cierre de la tarea 0.99", ""]
+    if nivel:
+        lineas.append(f"- Nivel: {nivel}")
+    if medicion is not None:
+        lineas.append(f"- Medición sobre datos reales: {medicion}")
+    if dictamen is not None:
+        lineas.append(f"- Dictamen final del científico: {dictamen}")
+    return "\n".join(lineas + ["", "Hecho.", "", "## Para contar", "- Nivel: C", ""])
 VERDE = {"workflow_runs": [{"status": "completed", "conclusion": "success"}]}
 ROJO = {"workflow_runs": [{"status": "completed", "conclusion": "failure"}]}
 SIN_RUNS = {"workflow_runs": []}
@@ -576,6 +596,128 @@ def test_auto_tiempo_agotado_revierte(auto, tmp_path):
     assert git(auto.desde, auto.base, "show", f"{RAMA}-r1:nuevo.txt") == "hola"
 
 
+
+# ---------------------------------------------------------------------------------------------
+# 0.16-codigos: un código por caso y puerta de nivel A
+# ---------------------------------------------------------------------------------------------
+def gancho(origen, nombre, cuerpo):
+    ruta = origen / "hooks" / nombre
+    ruta.write_text("#!/bin/sh\n" + cuerpo, encoding="utf-8")
+    ruta.chmod(0o755)
+
+
+def test_auto_push_fallido_es_6_y_main_intacto(auto):
+    """Incidente del 12/12: el push a main falló y salió con 1, que autonomo.py leyó como «CI rojo y revert
+    fallido». Ahora es un código propio y dice que main sigue intacto."""
+    auto.api.cuerpo = VERDE
+    gancho(auto.origen, "pre-receive", "echo 'rechazado por la prueba' >&2\nexit 1\n")
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 6, resultado.stdout + resultado.stderr
+    assert salida["resultado"] == "push_fallido" and salida["codigo"] == 6
+    assert "main intacto" in salida["motivo"]
+    assert "rechazado por la prueba" in resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_main_distinto_tras_el_push_es_7(auto):
+    auto.api.cuerpo = VERDE
+    gancho(auto.origen, "post-receive", f"git update-ref refs/heads/main {auto.antes}\n")
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 7, resultado.stdout + resultado.stderr
+    assert salida["resultado"] == "inesperado" and "no coincide" in salida["motivo"]
+
+
+def test_auto_error_no_previsto_es_7_con_json(auto):
+    """Un fallo que el script no esperaba (aquí, mktemp sin carpeta temporal) ya no sale con el código de la
+    orden que falló (1, como una comprobación previa), sino con 7 y su línea JSON."""
+    resultado, salida = auto.lanzar(TMPDIR=str(auto.tmp / "no-existe"))
+    assert resultado.returncode == 7, resultado.stdout + resultado.stderr
+    assert salida["resultado"] == "inesperado" and "línea" in salida["motivo"]
+    assert "desconocida" not in salida["motivo"]  # el trap ERR da la línea real
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_codigos_documentados():
+    cabecera = INTEGRAR.read_text(encoding="utf-8").split("set -euo pipefail")[0]
+    for texto in ("0 integrada", "1 comprobación previa", "3 puerta", "4 CI rojo", "5 CI rojo",
+                  "6 push", "7 error inesperado"):
+        assert texto in cabecera
+
+
+@pytest.mark.parametrize("ficheros, palabra", [
+    ({"src/curacion/curar.py": "x = 1\n"}, "src/curacion/curar.py"),
+    ({"docs/criterio.md": "PRR\n"}, "docs/criterio.md"),
+    ({"config.toml": CONFIG_BASE.replace("prr_min = 2.0", "prr_min = 3.0")}, "[senal]"),
+], ids=["ruta", "criterio", "seccion"])
+def test_auto_nivel_a_por_lo_que_toca(auto, ficheros, palabra):
+    """El Cierre dice «Nivel: C», pero la rama toca el método: cuenta como A y le falta la medición."""
+    auto.api.cuerpo = VERDE
+    auto.trabajo(ficheros)
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3, resultado.stdout + resultado.stderr
+    assert "nivel A" in salida["motivo"] and palabra in salida["motivo"]
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_sin_marca_de_nivel_cuenta_como_a(auto):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": "# B\n\n## Cierre de la tarea 0.99\n\nHecho.\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "sin marca de nivel" in salida["motivo"]
+    assert auto.main_origen() == auto.antes
+
+
+@pytest.mark.parametrize("cambios, palabra", [
+    ({"medicion": None}, "medición"),
+    ({"medicion": "sin medir"}, "medición"),
+    ({"medicion": "pendiente; la lanza Santos"}, "medición"),
+    ({"dictamen": None}, "dictamen"),
+    ({"dictamen": "docs/ciencia/no-existe.md"}, "dictamen"),
+    ({"dictamen": "docs/bitacora/2026-12-08_0.99-ensayo.md"}, "dictamen"),
+], ids=["sin-medicion", "sin-medir", "pendiente", "sin-dictamen", "dictamen-ausente", "fuera-de-ciencia"])
+def test_auto_nivel_a_incompleto_es_puerta(auto, cambios, palabra):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a(**cambios),
+                  "docs/ciencia/2026-12-12_0.99-dictamen-final.md": DICTAMEN})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3, resultado.stdout + resultado.stderr
+    assert "nivel A" in salida["motivo"] and palabra in salida["motivo"]
+    assert auto.main_origen() == auto.antes
+
+
+@pytest.mark.parametrize("dictamen", [
+    "# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: **desfavorable**\n",
+    "# Dictamen previo · 0.99 Ensayo\n\n## 1. Veredicto: **favorable**\n",
+    "# Dictamen final · 0.98 Otra\n\n## 1. Veredicto: **favorable**\n",
+    "# Dictamen final · 0.99 Ensayo\n\nSin veredicto.\n",
+], ids=["desfavorable", "previo", "otra-tarea", "sin-veredicto"])
+def test_auto_nivel_a_con_dictamen_que_no_vale(auto, dictamen):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a(),
+                  "docs/ciencia/2026-12-12_0.99-dictamen-final.md": dictamen})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "dictamen" in salida["motivo"], resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_nivel_a_completo_integra(auto):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a(),
+                  "docs/ciencia/2026-12-12_0.99-dictamen-final.md": DICTAMEN,
+                  "src/curacion/curar.py": "x = 1\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert salida["resultado"] == "integrada"
+
+
+def test_auto_sin_listas_de_nivel_a_en_la_copia_es_puerta(auto):
+    """Copia instalada antigua, sin rutas_nivel_a: no se puede decidir el nivel y no se integra."""
+    auto.api.cuerpo = VERDE
+    (auto.inst / "config.toml").write_text(CONFIG_BASE.replace('rutas_nivel_a = ["src/analisis/", "src/curacion/", '
+                                                               '"docs/criterio.md"]\n', ""), encoding="utf-8")
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "rutas_nivel_a" in salida["motivo"], resultado.stdout + resultado.stderr
+
 @manual
 def test_manual_con_pty_sigue_funcionando(repo, entorno):
     resultado = integrar(repo, entorno, RAMA)
@@ -584,3 +726,89 @@ def test_manual_con_pty_sigue_funcionando(repo, entorno):
 
 def test_manual_ya_no_acepta_variable_de_terminal():
     assert "INTEGRAR_SIN_TERMINAL" not in INTEGRAR.read_text(encoding="utf-8")
+
+
+# Revisión de seguridad de la 0.16-codigos: tres huecos de la puerta de nivel A
+def test_auto_dictamen_que_ya_estaba_en_main_no_vale(auto):
+    auto.api.cuerpo = VERDE
+    auto.escribir(auto.repo, {"docs/ciencia/2026-12-12_0.99-dictamen-final.md": DICTAMEN})
+    git(auto.repo, auto.base, "add", "-A")
+    git(auto.repo, auto.base, "commit", "-q", "-m", "dictamen de una ronda anterior")
+    git(auto.repo, auto.base, "push", "-q", "origin", "main")
+    auto.antes = auto.main_origen()
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a()})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "no lo añade ni lo cambia" in salida["motivo"], \
+        resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+@pytest.mark.parametrize("nivel", ["Crítica", "Ce", "a-b"])
+def test_auto_marca_de_nivel_no_exacta_cuenta_como_a(auto, nivel):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md":
+                  f"# B\n\n## Cierre de la tarea 0.99\n\n- Nivel: {nivel}\n\nHecho.\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "nivel A" in salida["motivo"], resultado.stdout + resultado.stderr
+
+
+@pytest.mark.parametrize("veredicto", ["con veto", "pendiente", "rechazado", "no favorable"])
+def test_auto_veredicto_en_lista_blanca(auto, veredicto):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a(),
+                  "docs/ciencia/2026-12-12_0.99-dictamen-final.md":
+                      f"# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: **{veredicto}**\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "veredicto" in salida["motivo"], resultado.stdout + resultado.stderr
+
+
+def test_auto_favorable_con_condiciones_vale(auto):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a(),
+                  "docs/ciencia/2026-12-12_0.99-dictamen-final.md":
+                      "# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: **favorable con condiciones**\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+
+
+# Segunda revisión de seguridad de la 0.16-codigos
+@pytest.mark.parametrize("dictamen", [
+    "# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: no es favorable\n",
+    "# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: poco favorable\n",
+    "# Dictamen final · 0.99 Ensayo\n\n## 1. Veredicto: **favorable**\n\n- Veredicto: veto en método\n",
+], ids=["no-es", "poco", "veto-en-otra-linea"])
+def test_auto_veredicto_anclado(auto, dictamen):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a(),
+                  "docs/ciencia/2026-12-12_0.99-dictamen-final.md": dictamen})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "veredicto" in salida["motivo"], resultado.stdout + resultado.stderr
+
+
+def test_auto_un_cierre_c_no_tapa_otro_a(auto):
+    auto.api.cuerpo = VERDE
+    auto.trabajo({"docs/bitacora/2026-12-07_0.99-a.md": "# B\n\n## Cierre de la tarea 0.99\n\n- Nivel: C\n",
+                  "docs/bitacora/2026-12-09_0.99-b.md": "# B\n\n## Cierre de la tarea 0.99\n\n- Nivel: A\n"})
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 3 and "nivel A" in salida["motivo"], resultado.stdout + resultado.stderr
+    assert auto.main_origen() == auto.antes
+
+
+def test_auto_sigterm_sale_con_143_y_no_con_7(auto):
+    """Una señal durante la espera del CI no es un «error inesperado»: sale con 143 y su JSON."""
+    import signal
+    import time
+    auto.api.cuerpo = SIN_RUNS  # el CI no responde: el integrador se queda sondeando
+    entorno = {"HOME": str(auto.home), "PATH": "/usr/bin:/bin", "TMPDIR": str(auto.tmp),
+               "PHARMASIGNAL_PRIVADO": str(auto.privado), "INTEGRAR_API_CI": auto.api.url,
+               "INTEGRAR_SONDEO_S": "1"}
+    proceso = subprocess.Popen(["bash", str(auto.instalado), "--auto", RAMA, "--desde", str(auto.desde)],
+                               cwd=auto.repo, env=entorno, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    limite = time.monotonic() + 60
+    while auto.main_origen() == auto.antes and time.monotonic() < limite:  # espera al push (ya sondeando)
+        time.sleep(0.2)
+    time.sleep(1)
+    proceso.send_signal(signal.SIGTERM)
+    salida, _ = proceso.communicate(timeout=60)
+    assert proceso.returncode == 143
+    assert json.loads(salida.strip().splitlines()[-1])["resultado"] == "interrumpido"

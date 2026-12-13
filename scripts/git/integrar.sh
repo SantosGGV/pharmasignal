@@ -5,8 +5,15 @@
 # instalada de solo lectura (~/.local/lib/pharmasignal/):
 #   integrar.sh --auto <rama> --desde <ruta del clon autónomo>
 # No usa el .venv ni ejecuta código de la rama: pruebas y pre-commit los pasó la sesión y manda
-# el CI. Códigos: 0 integrada, 1 precondición, 3 puerta para Santos (main intacto), 4 CI rojo o
-# sin respuesta (revertida), 5 fallo al revertir. Última línea de la salida: JSON de una línea.
+# el CI. Última línea de la salida: JSON de una línea. Códigos, uno por caso (0.16-codigos, ADR 0095):
+#   0 integrada (CI en verde)
+#   1 comprobación previa fallida (rama, clon, Cierre, conflicto…); main intacto
+#   3 puerta para Santos (protegidos, secretos, nivel A sin medición o sin dictamen…); main intacto
+#   4 CI rojo o sin respuesta, fusión revertida en main y trabajo en <rama>-rN
+#   5 CI rojo o sin respuesta y el revert ha fallado; main necesita a Santos
+#   6 push a main fallido; main intacto
+#   7 error inesperado (fallo no previsto del script u origin/main distinto tras el push)
+#   130/143 interrumpido por una señal (SIGINT/SIGTERM), con su JSON
 # Pasos: árbol limpio y rama con formato; pruebas y pre-commit sobre la rama; resumen y
 # confirmación s/n; release de datos pendiente (si la hay), antes del push; fusión --no-ff en
 # main, push y comprobación de que main coincide con origin/main. Para en el primer fallo.
@@ -18,17 +25,37 @@ falla() { echo "integrar.sh: $*" >&2; exit 1; }
 # Modo --auto
 # ---------------------------------------------------------------------------------------------
 modo_auto() {
-  local aviso="" rama="${1:-}" desde="" id="" sha="" tmp="" url="" api="" sondeo=60
+  # Sin «local»: el cierre de emergencia (trap EXIT) los lee después de que falle cualquier orden.
+  aviso="" rama="${1:-}" id="" sha="" tmp="" AUTO_FIN=0 linea_err=""
+  local desde="" url="" api="" sondeo=60
   shift || true
   if [ "${1:-}" = "--desde" ]; then desde="${2:-}"; fi
 
   # Cierre único: imprime la línea JSON final y sale con el código dado.
   sale() {
     local codigo="$1" resultado="$2" motivo="$3"
+    AUTO_FIN=1
     AVISO_J="$aviso" RAMA_J="$rama" ID_J="$id" RES_J="$resultado" COD_J="$codigo" SHA_J="$sha" MOT_J="$motivo" \
       /usr/bin/python3 -I -c 'import json,os;e=os.environ;print(json.dumps({"rama":e["RAMA_J"],"id":e["ID_J"],"resultado":e["RES_J"],"codigo":int(e["COD_J"]),"sha":e["SHA_J"],"motivo":e["MOT_J"],"aviso":e["AVISO_J"]},ensure_ascii=False))'
     exit "$codigo"
   }
+
+  # Error inesperado (0.16-codigos): con set -e una orden que falla sin estar prevista sale con su propio
+  # código (a menudo 1, el de una comprobación previa) y sin JSON. El trap lo convierte en 7 con su línea.
+  trap 'linea_err=$LINENO' ERR
+  fin_auto() {
+    local c=$?
+    [ -z "$tmp" ] || rm -rf "$tmp"
+    tmp=""
+    if [ "$AUTO_FIN" != 1 ]; then
+      # Una señal (Ctrl+C o SIGTERM del bucle) no es un error del integrador: sale con su código, 130 o 143.
+      [ "$c" -lt 128 ] || sale "$c" interrumpido "interrumpido por una señal (código $c)"
+      sale 7 inesperado "error inesperado (código $c, línea ${linea_err:-desconocida} del integrador)"
+    fi
+  }
+  trap fin_auto EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   local inst
   inst="$(realpath -m "$HOME/.local/lib/pharmasignal")"
@@ -76,7 +103,6 @@ modo_auto() {
   done
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
   local clon="$tmp/clon"
   git -c core.hooksPath=/dev/null clone -q "$url" "$clon" 2>/dev/null || sale 1 precondicion "no se pudo clonar origin"
   cd "$clon"
@@ -87,9 +113,13 @@ modo_auto() {
   # a) commits nuevos y Cierre de la tarea en la bitácora de la rama
   [ "$(git rev-list --count "origin/main..$tarea")" -gt 0 ] || sale 1 precondicion "la rama no tiene commits nuevos respecto a origin/main"
   local f cierre=0
+  : > "$tmp/cierre.md"
   while IFS= read -r -d '' f; do
     case "$f" in docs/bitacora/*.md)
-      if git show "$tarea:$f" | grep -Fq "## Cierre de la tarea $id"; then cierre=1; fi ;;
+      if git show "$tarea:$f" | grep -Fq "## Cierre de la tarea $id"; then
+        cierre=1
+        git show "$tarea:$f" >> "$tmp/cierre.md"
+      fi ;;
     esac
   done < <(git diff --name-only -z "origin/main...$tarea")
   [ "$cierre" = 1 ] || sale 1 precondicion "falta «## Cierre de la tarea $id» en la bitácora de la rama"
@@ -132,6 +162,97 @@ if motivo:
     sys.exit(3)
 ' "$inst/config.toml" "$tmp/raw" "$tmp/config_antes.toml" "$tmp/config_despues.toml" > "$tmp/motivo" || r=$?
   [ "$r" = 0 ] || sale 3 puerta "$(head -n 1 "$tmp/motivo")"
+
+  # c2) nivel A (0.16-codigos, ADR 0095): cuenta como A si la rama toca rutas o secciones del método de
+  # [autonomia] (copia instalada), si su Cierre dice «- Nivel: A» o si no trae la marca exacta. Una tarea de
+  # nivel A solo se integra sola si su Cierre da la medición sobre datos reales (id de ejecución del lanzador)
+  # y el dictamen final del científico (fichero de docs/ciencia que añade o cambia la rama, con veredicto
+  # favorable). Evita olvidos, no falsificaciones.
+  r=0
+  /usr/bin/python3 -I -c '
+import re, subprocess, sys, tomllib
+cfg, raw, antes, despues, cierre, ident = sys.argv[1:7]
+with open(cfg, "rb") as h:
+    autonomia = tomllib.load(h)["autonomia"]
+def falla(motivo):
+    print(motivo)
+    sys.exit(3)
+if not isinstance(autonomia.get("rutas_nivel_a"), list) or not isinstance(autonomia.get("secciones_nivel_a"), list):
+    falla("la copia instalada no declara rutas_nivel_a ni secciones_nivel_a: no se puede decidir el nivel")
+def tabla(ruta):
+    with open(ruta, "rb") as h:
+        contenido = h.read()
+    return tomllib.loads(contenido.decode("utf-8")) if contenido else {}
+razones = []
+tocadas = {}
+partes = open(raw, "rb").read().split(b"\0")
+for i in range(0, len(partes) - 1, 2):
+    ruta = partes[i + 1].decode("utf-8", "replace")
+    tocadas[ruta] = partes[i].decode().split()[-1]
+    if any(ruta == p[:-1] or ruta.startswith(p) if p.endswith("/") else ruta.startswith(p)
+           for p in autonomia["rutas_nivel_a"]):
+        razones.append(ruta)
+try:
+    a, d = tabla(antes), tabla(despues)
+    razones += ["[" + s + "]" for s in autonomia["secciones_nivel_a"] if a.get(s) != d.get(s)]
+except Exception:
+    falla("config.toml ilegible al decidir el nivel")
+# Solo la sección del Cierre de esta tarea: de su título al siguiente «## ».
+texto = open(cierre, encoding="utf-8", errors="replace").read()
+# Si hay varias (varias bitácoras), cuentan todas: un Cierre «Nivel: C» no tapa a otro «Nivel: A».
+secciones = [m.group(1) for m in re.finditer(r"^## Cierre de la tarea " + re.escape(ident) + r"[ \t]*$(.*?)(?=^## |\Z)",
+                                              texto, re.M | re.S)] or [""]
+seccion = "\n".join(secciones)
+def marca(nombre, en=None):
+    hallado = re.search(r"^[ \t]*[-*][ \t]+" + nombre + r":[ \t]*(.*?)[ \t]*$", seccion if en is None else en, re.M)
+    return hallado.group(1).strip() if hallado else None
+# Solo una letra exacta: «Crítica» u otro texto cuenta como sin marca, es decir A (revisión de seguridad).
+niveles = []
+for s in secciones:
+    exacto = re.fullmatch(r"[*`]*([ABC])[*`]*(?:\s.*)?", marca("Nivel", s) or "")
+    niveles.append(exacto.group(1) if exacto else None)
+nivel = None if None in niveles else ("A" if "A" in niveles else max(niveles))
+if nivel is None:
+    razones.append("sin marca de nivel en el Cierre")
+elif nivel == "A":
+    razones.append("el Cierre declara nivel A")
+if not razones:
+    print("nivel " + nivel)
+    sys.exit(0)
+motivo = "nivel A (" + "; ".join(razones)[:120] + ")"
+medicion = marca("Medición sobre datos reales") or ""
+if not re.search(r"\b\d{8}-[0-9a-f]{8}\b", medicion) or re.search(r"sin medir|pendiente|no se midi", medicion, re.I):
+    falla(motivo + " sin medición sobre datos reales: falta «- Medición sobre datos reales: ejecución AAAAMMDD-xxxxxxxx»")
+dictamen = marca("Dictamen final del científico") or ""
+ruta_d = re.search(r"(docs/ciencia/[A-Za-z0-9_.-]+\.md)", dictamen)
+if not ruta_d or ".." in ruta_d.group(1):
+    falla(motivo + " sin dictamen final del científico: falta «- Dictamen final del científico: docs/ciencia/<fichero>.md»")
+# El dictamen lo añade o lo cambia esta rama: uno que ya estuviera en main no vale (revisión de seguridad).
+if tocadas.get(ruta_d.group(1)) not in ("A", "M"):
+    falla(motivo + ": el dictamen final " + ruta_d.group(1) + " no lo añade ni lo cambia esta rama")
+hecho = subprocess.run(["/usr/bin/git", "show", ":" + ruta_d.group(1)], capture_output=True, text=True)
+if hecho.returncode != 0:
+    falla(motivo + ": el dictamen final " + ruta_d.group(1) + " no está en la rama")
+lineas = [l for l in hecho.stdout.splitlines() if l.strip()]
+titulo = re.match(r"^# Dictamen final\b.*?(\d+\.\d+)", lineas[0]) if lineas else None
+if not titulo or titulo.group(1) != ident:
+    falla(motivo + ": " + ruta_d.group(1) + " no es el dictamen final de la tarea " + ident)
+veredicto = [l for l in lineas if re.search(r"veredicto\s*:", l, re.I)]
+if not veredicto:
+    falla(motivo + ": el dictamen final no tiene veredicto")
+# Lista blanca anclada (segunda revisión de seguridad): cada línea de veredicto dice exactamente «favorable» o
+# «favorable con condiciones»; «no es favorable», «poco favorable» o un veto en otra línea no valen.
+favorable = re.compile(r"^\W*(?:\d+\.\s*)?veredicto\s*:\s*\W*favorable(?:\s+con\s+condiciones)?\W*$", re.I)
+if not all(favorable.match(l.strip()) for l in veredicto):
+    falla(motivo + ": el veredicto del dictamen final no es favorable (veto del científico)")
+print("nivel A con medición y dictamen final")
+' "$inst/config.toml" "$tmp/raw" "$tmp/config_antes.toml" "$tmp/config_despues.toml" "$tmp/cierre.md" "$id" \
+    > "$tmp/motivo" 2>/dev/null || r=$?
+  if [ "$r" != 0 ]; then
+    local motivo_a
+    motivo_a="$(head -n 1 "$tmp/motivo")"
+    sale 3 puerta "${motivo_a:-nivel A: no se pudo decidir el nivel (fallo al leer la rama)}"
+  fi
 
   # d) escaneo: gitleaks, lista privada de términos y rutas personales
   [ -n "$gitleaks" ] || sale 3 puerta "no hay gitleaks en las rutas del sistema"
@@ -179,8 +300,16 @@ if motivo:
   # Confirmación de la fusión y push sin forzar ni etiquetas
   git commit -q -m "[$id] Fusión de $rama en main (integrar.sh --auto)" || sale 1 precondicion "no se pudo crear la fusión"
   sha="$(git rev-parse HEAD)"
-  git push -q --no-follow-tags origin "$sha:refs/heads/main" >/dev/null 2>&1 || sale 1 precondicion "el push a main ha fallado"
-  [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$sha" ] || sale 1 precondicion "origin main no coincide con la fusión"
+  # El push que falla no toca main: código 6, con la causa de git en stderr (va al log privado del día).
+  if ! git push -q --no-follow-tags origin "$sha:refs/heads/main" >/dev/null 2>"$tmp/push.err"; then
+    tail -n 5 "$tmp/push.err" | tr -d '\000-\010\013-\037\177' | sed 's/^/integrar: git push: /' >&2 || true
+    # Si el servidor aceptó la fusión aunque git diga que falló (corte tras recibirla), main sí cambió: se sigue
+    # al CI como si el push hubiera ido bien, para no decir «main intacto» en falso.
+    if [ "$(git ls-remote origin refs/heads/main 2>/dev/null | cut -f1 || true)" != "$sha" ]; then
+      sale 6 push_fallido "el push a main ha fallado; main intacto"
+    fi
+  fi
+  [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$sha" ] || sale 7 inesperado "origin main no coincide con la fusión tras el push; mira main"
 
   # CI: sondeo sin credenciales hasta ci_espera_min
   local limite
