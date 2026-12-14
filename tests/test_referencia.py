@@ -1,7 +1,8 @@
 """
 Prueba de referencia (0.5), parte rápida: la muestra sintética de
 tests/referencia/muestra es la que da su generador, es solo ASCII con nombres
-inventados y no repite (caseid, caseversion) en DEMO entre trimestres; y
+inventados y no repite (caseid, caseversion) en DEMO entre trimestres salvo un empate
+declarado (1.0), y lleva las listas de casos eliminados; y
 tests/referencia/esperado.json es el que da calcular_esperado.py, con los umbrales
 de config.toml y cada fallo fijado enlazado a su fila de docs/criterio.md; el
 cálculo independiente en pandas da lo mismo y cada mutación declarada en el LEEME
@@ -60,6 +61,7 @@ def test_muestra_coincide_con_el_generador():
     assert resumen["n"] == gen.N_OBJETIVO
     esperados = {f"faers_ascii_{q}/ASCII/{t}{q[2:4]}Q{q[-1]}.txt"
                  for q in gen.TRIMESTRES for t in gen.TABLAS}
+    esperados |= {f"faers_ascii_{q}/{carpeta}/{nombre}" for q, (carpeta, nombre, _) in gen.ELIMINADOS.items()}
     assert set(ficheros) == esperados
     disco = _en_disco()
     assert set(disco) == esperados, "sobran o faltan ficheros en la muestra"
@@ -72,12 +74,18 @@ def test_muestra_solo_ascii_y_nombres_inventados():
     imprimible = re.compile(rb"^[\x20-\x7e]*$")
     disco = _en_disco()
     for ruta, contenido in disco.items():
+        if "/ASCII/" not in ruta:
+            continue  # las listas de eliminados, abajo
         tabla = ruta.rsplit("/", 1)[1][:4]
         fin = gen.FIN_DE_LINEA[tabla].encode()
         lineas = contenido.split(fin)
         assert lineas[-1] == b"", ruta
         for linea in lineas[:-1]:
             assert imprimible.match(linea), f"{ruta}: carácter fuera del ASCII imprimible"
+    # Listas de eliminados: solo cifras, espacios, tabuladores y fin de línea.
+    for ruta, contenido in disco.items():
+        if "/ASCII/" not in ruta:
+            assert re.fullmatch(rb"[0-9 \t\r\n]*", contenido), ruta
     # Fármacos «FARMACO …», reacciones «REACCION …» e indicaciones «INDICACION …»;
     # vacíos o sin nombre solo donde el diseño los pide.
     def solo_nombre(valor):
@@ -97,13 +105,43 @@ def test_muestra_solo_ascii_y_nombres_inventados():
             assert fila[columna] == ""
 
 
-def test_caseid_caseversion_unico_en_demo():
+def test_caseid_caseversion_unico_en_demo_salvo_el_empate_declarado():
+    # Desde la 1.0 hay un empate de caseversion entre dos trimestres (mismo caseid,
+    # caseversion y primaryid), a propósito; ningún otro (caseid, caseversion) se repite.
     filas = gen.leer(_en_disco(), "DEMO")
     claves = [(f["caseid"], f["caseversion"]) for f in filas]
-    assert len(claves) == len(set(claves))
+    repetidas = {c for c in claves if claves.count(c) > 1}
+    assert len(repetidas) == 1 and claves.count(next(iter(repetidas))) == 2
     for f in filas:
         assert f["primaryid"] == f["caseid"] + f["caseversion"]
-    assert len({f["primaryid"] for f in filas}) == len(filas)
+    ids = [f["primaryid"] for f in filas]
+    assert len(ids) - len(set(ids)) == 1
+    empate = [f for f in filas if (f["caseid"], f["caseversion"]) in repetidas]
+    assert {f["trimestre"] for f in empate} == set(gen.TRIMESTRES)
+
+
+def test_listas_de_eliminados_cubren_los_casos_del_dictamen():
+    disco = _en_disco()
+    # Dos grafías de carpeta y dos formatos de nombre, con CRLF y LF.
+    rutas = sorted(r for r in disco if "/ASCII/" not in r)
+    assert [r.split("/")[1] for r in rutas] == ["DELETED", "Deleted"]
+    assert [r.split("/")[2] for r in rutas] == ["DELETE25Q2.txt", "ADR25Q3DeletedCases.txt"]
+    q2, q3 = (disco[r] for r in rutas)
+    assert b"\r\n" in q2 and b"\r" not in q3.replace(b"\r\n", b"")
+    assert q2.startswith(b" \r\n") and q3.startswith(b"   \n")      # primera línea de espacios
+    assert b"\r\n\r\n" in q2 and b"\n\n" in q3                          # línea vacía
+    assert b"\t\n" in q3                                              # id con tabulador
+    validos, vacias = gen.leer_eliminados(disco)
+    assert any(len(i) == 7 for i in validos) and vacias == 4
+    demo = gen.leer(disco, "DEMO")
+    por_caso = {}
+    for f in demo:
+        por_caso.setdefault(f["caseid"], []).append(f["trimestre"])
+    con_demo = {i for i in validos if i in por_caso}
+    assert len(con_demo) == 4 and len(set(validos) - con_demo) == 1   # con y sin DEMO
+    reaparecidos = [i for i in con_demo if max(por_caso[i]) > min(validos[i])]
+    assert len(reaparecidos) == 1                                        # DEMO posterior a su lista
+    assert any(len(por_caso[i]) == 2 for i in con_demo)                  # eliminado con dos versiones
 
 
 def test_git_no_normaliza_los_fines_de_linea_de_la_muestra():
@@ -154,6 +192,28 @@ def test_esperado_se_regenera_igual():
     assert o["senales"] == sum(f["es_senal"] for f in o["filas"])
     assert o["ror_significativas"] == sum(f["ror_significativo"] for f in o["filas"])
     assert o["senal_y_ror"] == sum(f["es_senal"] and f["ror_significativo"] for f in o["filas"])
+
+
+def test_esperado_aplica_las_decisiones_del_dictamen_de_la_1_0():
+    e = _esperado()
+    el = e["eliminados"]
+    # Listas: 6 líneas con id y 4 descartadas (vacías o de espacios); 5 caseid, 4 con DEMO y 1 sin.
+    assert (el["filas_deleted"], el["lineas_descartadas_vacias"], el["invalidas"]) == (6, 4, 0)
+    assert (el["caseid_distintos"], el["caseid_con_demo"], el["caseid_sin_demo"], el["reaparecidos"]) == (5, 4, 1, 1)
+    assert e["bronce"]["deleted"] == {"filas": 6, "por_trimestre_lista": [["2025q2", 2], ["2025q3", 4]]}
+    # Exclusión del caseid en todas sus versiones: 5 filas de DEMO y 4 casos menos.
+    assert el["filas_demo_excluidas"] == 5
+    assert el["casos_antes_de_excluir"] - el["casos_despues_de_excluir"] == el["casos_excluidos"] == 4
+    assert e["plata"]["demo_curado"]["caseid_distintos"] == el["casos_despues_de_excluir"]
+    # HR con 8760 horas por año (36 horas) y edad sin unidad que queda nula.
+    demo = e["plata"]["demo_curado"]
+    assert demo["age_hr_convertidas"] > 0 and demo["age_con_edad_sin_unidad"] > 0
+    assert [36 / 8760, 1] in [[v, n] for v, n in demo["age_years"] if v == 36 / 8760]
+    # Los eliminados no entran en N ni mueven a ALFA (a = 10,5).
+    o = e["oro"]["senales_prr_ror"]
+    assert o["n"] == gen.N_OBJETIVO
+    alfa = next(f for f in o["filas"] if f["caso"] == "S1")
+    assert alfa["a"] == 10.5
 
 
 def _filas_fallos_conocidos():
@@ -255,8 +315,8 @@ MUTACIONES = [
      FILAS + (_par("omicron"), "ror_significativo"), True, False),
     ("ic-", {"ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL * (1 - RESOLUCION)},
      FILAS + (_par("pi"), "ror_significativo"), False, True),
-    ("casos_min+1", {"casos_min": config.SENAL_CASOS_MIN + 1}, TOTAL + ("combinaciones",), 14, 9),
-    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 14, 16),
+    ("casos_min+1", {"casos_min": config.SENAL_CASOS_MIN + 1}, TOTAL + ("combinaciones",), 15, 9),
+    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 15, 17),
     ("sin_correccion", {"correccion": 0.0}, FILAS + (IOTA, "ror_significativo"), True, False),
     ("d_corregida", {"d_corregida": True}, FILAS + (BETA, "d"), 1024.0, 1025.5),
     ("chi2_n_mas_medio", {"chi2_n_extra": 0.5}, FILAS + (BETA, "chi2"), 502.592989, 502.836960),
@@ -271,6 +331,13 @@ MUTACIONES = [
     ("pt_sin_minusculas", {"pt_minusculas": False}, FILAS + ("farmaco alfa | REACCION ALFA", "a"), None, 8.5),
     ("trimestres_recodificados_vacio", {"trimestres_recodificados": []},
      ("plata", "demo_geo", "geo_analizable", "true"), 517, 1039),
+    # 1.0: reglas del dictamen previo. El esperado ya las aplica; con la regla al revés cambian estas cifras.
+    ("sin_eliminados", {"excluir_eliminados": False}, TOTAL + ("n",), 1030, 1034),
+    ("hr_sin_convertir", {"hr_a_anos": False}, ("plata", "demo_curado", "age_hr_convertidas"), 59, 0),
+    ("horas_8766", {"horas_por_anio": 8766.0},
+     ("plata", "demo_curado", "age_years", "0.00410958904109589"), 1, None),
+    ("empate_trimestre_asc", {"desempate_trimestre": "asc"},
+     ("plata", "demo_curado", "reporter_country", '"DE"'), 72, 71),
 ]
 
 
@@ -301,7 +368,10 @@ def test_la_muestra_detecta_cada_cambio(ident, reglas, ruta, antes, despues):
     mutado = ind.proyectar(ind.calcular(MUESTRA, **reglas))
     # La cifra declarada tiene el valor del esperado y la mutación la mueve.
     assert _igual(_en(esperado, ruta), antes) if antes is not None else _en(esperado, ruta) is None
-    assert _igual(_en(mutado, ruta), despues), f"{ident}: {'.'.join(ruta)} = {_en(mutado, ruta)}"
+    if despues is None:
+        assert _en(mutado, ruta) is None, f"{ident}: {'.'.join(ruta)} = {_en(mutado, ruta)}"
+    else:
+        assert _igual(_en(mutado, ruta), despues), f"{ident}: {'.'.join(ruta)} = {_en(mutado, ruta)}"
     cifras = [r for r in ind.diferencias(mutado, esperado, config.REFERENCIA_RTOL)
               if not r.startswith(("umbrales", "d_corregida", "fallos_fijados.d_menos_1.d_corregida"))]
     assert cifras, f"{ident}: la mutación no mueve ninguna cifra de la muestra"
@@ -326,3 +396,19 @@ def test_oraculos_no_importan_el_pipeline(ruta):
     assert not modulos & PROHIBIDOS, modulos & PROHIBIDOS
     permitidos = set(sys.stdlib_module_names) | ({"pandas", "numpy"} if ruta == INDEPENDIENTE else set())
     assert modulos <= permitidos, modulos - permitidos
+
+
+def test_el_divisor_de_hr_de_los_dos_oraculos_es_el_de_config():
+    """Los oráculos llevan 8760 a mano (no leen config.toml ni importan src/): aquí se
+    comprueba que coincide con [curacion] horas_por_anio, que usa curar_demo.py (1.0)."""
+    assert esp.HORAS_POR_ANIO == config.CURACION_HORAS_POR_ANIO
+    assert ind.FACTOR_EDAD["HR"] == ("/", float(config.CURACION_HORAS_POR_ANIO))
+    assert ind.REGLAS["horas_por_anio"] == float(config.CURACION_HORAS_POR_ANIO)
+
+
+def test_el_maximo_de_cifras_de_los_oraculos_es_el_de_config():
+    """Los dos oráculos validan un id de eliminados con 1 a 9 cifras, a mano; config.toml
+    ([ingesta] eliminados_max_cifras) manda en el pipeline."""
+    assert config.INGESTA_ELIMINADOS_MAX_CIFRAS == 9
+    for ruta in (CALCULO, INDEPENDIENTE):
+        assert "{1,9}" in ruta.read_text(encoding="utf-8"), ruta.name

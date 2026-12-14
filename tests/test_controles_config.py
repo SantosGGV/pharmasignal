@@ -39,7 +39,7 @@ def test_constantes_expuestas():
     assert config.CONTROLES_FILAS_LOTE == 1000000
     assert config.RUTAS_CONTROLES.endswith("outputs/controles")
     assert config.CONTROLES_SUMAS_RAW.endswith("data/integridad_faers.sha256")
-    assert len(config.CONTROLES_ACEPTADOS) == 28
+    assert len(config.CONTROLES_ACEPTADOS) == 27
 
 
 @pytest.mark.parametrize("clave", [
@@ -243,10 +243,11 @@ def _por_referencia(sufijo):
     return [a for a in config.CONTROLES_ACEPTADOS if f"hallazgos.md, {sufijo}" in a["referencia"]]
 
 
-def test_hay_28_aceptaciones_y_cubren_76_fallos():
-    assert len(config.CONTROLES_ACEPTADOS) == 28
-    assert sum(len(a["trimestres"]) for a in config.CONTROLES_ACEPTADOS) == 76
-    assert [len(_por_referencia(x)) for x in ("A1", "A2", "B1", "B2", "B3", "K1")] == [23, 1, 1, 1, 1, 1]
+def test_hay_27_aceptaciones_y_cubren_52_fallos():
+    # La 1.0 retiró la K1 (24 trimestres de HR): 28 aceptaciones y 76 fallos pasan a 27 y 52.
+    assert len(config.CONTROLES_ACEPTADOS) == 27
+    assert sum(len(a["trimestres"]) for a in config.CONTROLES_ACEPTADOS) == 52
+    assert [len(_por_referencia(x)) for x in ("A1", "A2", "B1", "B2", "B3", "K1")] == [23, 1, 1, 1, 1, 0]
 
 
 def test_las_aceptaciones_de_a1_cubren_exactamente_los_trimestres_recodificados():
@@ -270,11 +271,11 @@ def test_ninguna_aceptacion_tiene_comodines_ni_repite_su_clave():
         assert "5d2d6a8" in a["evidencia"] or "952ece28" in a["evidencia"] or a["clase"] == "A"
 
 
-def test_hr_lleva_los_24_trimestres_de_raw_explicitos():
-    (hr,) = _por_referencia("K1")
-    esperados = [f"{a}q{n}" for a in range(2020, 2026) for n in range(1, 5)]
-    assert hr["trimestres"] == esperados
-    assert (hr["control"], hr["codigo"], hr["sentido"], hr["clase"]) == ("age_cod_sin_normalizar", "HR", "ninguno", "A")
+def test_hr_ya_no_tiene_aceptacion_y_es_un_codigo_normalizado():
+    # La 1.0 convierte HR a años: deja de ser un fallo conocido que aceptar.
+    assert not _por_referencia("K1")
+    assert not [a for a in config.CONTROLES_ACEPTADOS if a["control"] == "age_cod_sin_normalizar"]
+    assert "HR" in config.CONTROLES_AGE_COD_NORMALIZADOS
 
 
 def test_las_de_clase_b_tienen_un_solo_trimestre():

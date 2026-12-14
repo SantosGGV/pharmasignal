@@ -19,10 +19,19 @@ FAERS ASCII: dos trimestres (2025q2 y 2025q3) con las siete tablas.
   límite inferior del IC95 del ROR, siguiendo a Evans et al. (2001) para PRR y
   chi cuadrado y a van Puijenbroek et al. (2002) para el ROR y su IC.
 
+- Desde la 1.0 la muestra lleva también las listas de casos eliminados de la FDA
+  (carpetas `DELETED` y `Deleted`, dos formatos de nombre, CRLF y LF, línea vacía,
+  primera línea de espacios, un id de 7 cifras y uno con tabulador) y un empate de
+  caseversion entre dos trimestres. Su semántica es la del dictamen previo de la
+  1.0 (docs/ciencia/2026-12-11_1.0-dictamen-previo.md): el caseid eliminado sale
+  en todas sus versiones y antes de deduplicar; la deduplicación desempata por
+  caseversion, trimestre, primaryid y hash de la fila, todos descendentes.
+
 Uso: python tests/referencia/generar_muestra.py [--tablas]
 """
 
 import argparse
+import hashlib
 import re
 import sys
 from decimal import Decimal, localcontext
@@ -55,6 +64,15 @@ CABECERAS = {
 FIN_DE_LINEA = {t: ("\r\n" if t == "DRUG" else "\n") for t in TABLAS}
 TAMANO_MAX = 1024 * 1024
 
+# Listas de casos eliminados (1.0): carpeta, nombre del fichero y fin de línea de
+# cada trimestre, como los de data/raw (la carpeta es `DELETED` en 2020Q1 y 2020Q2
+# y `Deleted` en el resto; los nombres, `DELETE<AA>Q<n>.txt`, `<AA>Q<n>DeletedCases.txt`
+# o `ADR<AA>Q<n>DeletedCases.txt`).
+ELIMINADOS = {
+    "2025q2": ("DELETED", "DELETE25Q2.txt", "\r\n"),
+    "2025q3": ("Deleted", "ADR25Q3DeletedCases.txt", "\n"),
+}
+
 # --- Parámetros del diseño (LEEME, «Diseño» y «Resolución declarada») ---------
 N_OBJETIVO = 1030
 # Dictamen previo, condición 7: cada miembro de un par, a entre 1e-6 y el 1 % de
@@ -86,7 +104,13 @@ COMBINACIONES = [
     ("X-", "XI", 3, 1, 299, 0, "chi2", "chi2 justo por debajo de 4"),
     ("I+", "OMICRON", 11, 2, 546, 0, "ic", "IC inferior justo por encima de 1"),
     ("I-", "PI", 11, 2, 547, 0, "ic", "IC inferior justo por debajo de 1"),
+    # 1.0 (H5): sin ningún caso eliminado en a, a + b ni a + c; lleva un HR y un
+    # age_cod nulo con edad. Los eliminados rodean a ALFA, BETA y GAMMA, no a esta.
+    ("H5", "OMEGA", 3, 1, 1, 0, None, "a = 3 sin eliminados cerca (H5); lleva un HR y una edad sin unidad"),
 ]
+# Edades fijas de los primeros reportes con el par de una combinación (1.0): 36 horas
+# (HR, 36 / 8760 años) y una edad de 7 sin unidad (nula, regla R6 del dictamen).
+EDAD_FIJA = {("OMEGA", 0): ("36", "HR"), ("OMEGA", 1): ("7", "")}
 # Resultado que tiene que dar cada combinación según su papel en el diseño:
 # (entra en la tabla con a >= casos_min, es_senal, ror_significativo). S7 no
 # entra; sus dos últimos valores son los que daría si entrara.
@@ -96,6 +120,7 @@ RESULTADO_DISENADO = {
     "S7": (False, False, True), "B0": (True, True, True), "C0": (True, True, True),
     "P+": (True, True, True), "P-": (True, False, True), "X+": (True, True, False),
     "X-": (True, False, False), "I+": (True, False, True), "I-": (True, False, False),
+    "H5": (True, True, True),
 }
 # Testigo de los roles: «FARMACO RHO» como PS en 2 reportes y como SS y C en otros
 # 2 con la misma reacción (a = 2; con todos los roles serían 4).
@@ -133,7 +158,7 @@ class Reporte:
     """Un reporte (una versión de un caso) con sus filas en cada tabla."""
 
     def __init__(self, caseid, caseversion, trimestre, farmacos, reacciones, pais=None, sexo=None,
-                 todas=False):
+                 todas=False, edad=None):
         self.caseid = caseid
         self.caseversion = caseversion
         self.trimestre = trimestre
@@ -142,6 +167,7 @@ class Reporte:
         self.pais = pais
         self.sexo = sexo
         self.todas = todas  # con filas en OUTC, INDI, THER y RPSR sí o sí
+        self.edad = edad    # (age, age_cod) fijos; None: los del ciclo EDADES
 
     @property
     def primaryid(self):
@@ -174,7 +200,11 @@ class Constructor:
 
 
 def construir():
-    """Crea todos los reportes del diseño. Devuelve (reportes, huérfanas)."""
+    """Crea todos los reportes del diseño. Devuelve (reportes, huérfanas, eliminados).
+
+    `eliminados` es {trimestre: [línea]} con el texto de cada línea de las listas de
+    casos eliminados, sin su fin de línea.
+    """
     k = Constructor()
     en_n = 0  # reportes que el diseño mete en N, para calcular el relleno
 
@@ -184,8 +214,8 @@ def construir():
         if letra == "ALFA":
             continue
         farmaco, reaccion = f"FARMACO {letra}", f"REACCION {letra}"
-        for _ in range(a):
-            k.nuevo([("PS", farmaco)], [reaccion])
+        for i in range(a):
+            k.nuevo([("PS", farmaco)], [reaccion], edad=EDAD_FIJA.get((letra, i)))
         for _ in range(b):
             k.nuevo([("PS", farmaco)], [k.reaccion_unica()])
         en_n += a + b
@@ -218,6 +248,15 @@ def construir():
     for nombre in ("FARMACO ALFA .", "FARMACO ALFA-", "FARMACO ALFA (50 MG"):
         k.nuevo([("PS", nombre)], ["REACCION ALFA"])
     en_n += 10 + 4 + 3  # A, B y C fijo de ALFA; comprobar() los contrasta con COMBINACIONES
+
+    # 1.0: empate de caseversion entre dos trimestres (mismo caseid, caseversion y
+    # primaryid), con filas hijas en los dos. Gana el trimestre más reciente (2025q3).
+    caso = k.caseid()
+    k.nuevo([("PS", "FARMACO EMPATE")], ["REACCION EMPATE"], "2025q2", caso, 3, pais="FR", sexo="F",
+            edad=("30", "YR"), todas=True)
+    k.nuevo([("PS", "FARMACO EMPATE")], ["REACCION EMPATE"], "2025q3", caso, 3, pais="DE", sexo="M",
+            edad=("31", "YR"), todas=True)
+    en_n += 1
 
     # Testigo RHO: PS en 2 reportes (el SS y el C van en el relleno).
     letra_testigo, a_testigo = TESTIGO
@@ -253,6 +292,26 @@ def construir():
     for j, (rol, nombre) in enumerate((("I", "FARMACO CHI"), ("X", "FARMACO PSI"), ("", "FARMACO PSI"))):
         relleno[(inicio + j) % n_relleno].farmacos.append((rol, nombre))
 
+    # 1.0: casos que la FDA eliminó. Ninguno entra en N (sus pares rodean a ALFA, BETA y
+    # GAMMA y moverían sus casillas si no se quitaran). Se crean al final para no mover
+    # los caseid de lo anterior.
+    e1 = k.caseid()   # dos versiones, v1 en 2025q2 y v2 en 2025q3; en la lista de 2025q3
+    k.nuevo(ps, ["REACCION ALFA"], "2025q2", e1, 1, todas=True)
+    k.nuevo(ps, ["REACCION ALFA"], "2025q3", e1, 2)
+    e2 = "1234567"    # id de 7 cifras, en las dos listas
+    k.nuevo([("PS", "FARMACO BETA")], [k.reaccion_unica()], "2025q2", e2, 1, todas=True)
+    e3 = k.caseid()   # en la lista de 2025q3 con un tabulador al final
+    k.nuevo([("PS", "FARMACO GAMMA")], ["REACCION BETA"], "2025q2", e3, 1)
+    r = k.caseid()    # reaparecido: en la lista de 2025q2 y con DEMO solo en 2025q3
+    k.nuevo(ps, ["REACCION ALFA"], "2025q3", r, 1)
+    e4 = "98765432"   # eliminado sin DEMO en ningún trimestre
+    eliminados = {
+        # CRLF, primera línea de un espacio y una línea vacía
+        "2025q2": [" ", e2, "", r],
+        # LF, primera línea de espacios, una vacía y un id con tabulador
+        "2025q3": ["   ", e1, e2, "", e3 + "\t", e4],
+    }
+
     huerfano = "999999011"
     huerfanas = {
         "DRUG": [[huerfano, "99999901", "1", "PS", "FARMACO THETA"]],
@@ -262,7 +321,7 @@ def construir():
         "THER": [[huerfano, "99999901", "1", "20250101", "20250111"]],
         "RPSR": [[huerfano, "99999901", "FGN"]],
     }
-    return k.reportes, huerfanas
+    return k.reportes, huerfanas, eliminados
 
 
 def _fila(tabla, valores):
@@ -274,14 +333,14 @@ def _fila(tabla, valores):
 
 def generar():
     """Devuelve {ruta relativa: bytes} de los 14 ficheros de la muestra."""
-    reportes, huerfanas = construir()
+    reportes, huerfanas, eliminados = construir()
     filas = {(q, t): [] for q in TRIMESTRES for t in TABLAS}
     por_trimestre = {q: 0 for q in TRIMESTRES}
     for r in reportes:
         q = r.trimestre
         j = por_trimestre[q]
         por_trimestre[q] += 1
-        edad, unidad = EDADES[j % len(EDADES)]
+        edad, unidad = r.edad if r.edad is not None else EDADES[j % len(EDADES)]
         pais = r.pais if r.pais is not None else PAISES[q][j % len(PAISES[q])]
         ocurrencia = PAISES[q][(j + 1) % len(PAISES[q])]
         sexo = r.sexo if r.sexo is not None else SEXOS[j % len(SEXOS)]
@@ -316,6 +375,9 @@ def generar():
         fin = FIN_DE_LINEA[t]
         texto = fin.join([CABECERAS[t]] + lineas) + fin
         ficheros[f"faers_ascii_{q}/ASCII/{t}{sufijo}.txt"] = texto.encode("ascii")
+    for q, lineas in eliminados.items():
+        carpeta, nombre, fin = ELIMINADOS[q]
+        ficheros[f"faers_ascii_{q}/{carpeta}/{nombre}"] = (fin.join(lineas) + fin).encode("ascii")
     return ficheros
 
 
@@ -348,6 +410,38 @@ def leer(ficheros, tabla):
     return filas
 
 
+def leer_eliminados(ficheros):
+    """Ids de las listas de eliminados: (válidos {caseid: [trimestre_lista]}, líneas descartadas).
+
+    Dictamen de la 1.0, D4: se recortan espacios, tabuladores y \\r, se descartan las
+    líneas que quedan vacías y se compara por cadena, sin rellenar con ceros.
+    """
+    validos, descartadas = {}, 0
+    for q in TRIMESTRES:
+        carpeta, nombre, _ = ELIMINADOS[q]
+        texto = ficheros[f"faers_ascii_{q}/{carpeta}/{nombre}"].decode("ascii")
+        for linea in texto.split("\n"):
+            id_ = linea.strip(" \t\r")
+            if not id_:
+                descartadas += 1
+            else:
+                assert re.fullmatch(r"[0-9]{1,9}", id_), f"id de eliminado no válido: {id_!r}"
+                validos.setdefault(id_, []).append(q)
+    # El texto acaba en fin de línea: el último «trozo» vacío no es una línea.
+    return validos, descartadas - len(TRIMESTRES)
+
+
+def clave_de_desempate(fila):
+    """Clave de la deduplicación (1.0, D7): caseversion, trimestre, primaryid y hash de la
+    fila, todos descendentes (se toma el máximo). El hash es el sha256 de las columnas de
+    DEMO en orden, unidas con `$`, más el trimestre; solo decide si dos filas coinciden
+    en las tres claves anteriores, y la muestra no lo ejercita."""
+    columnas = CABECERAS["DEMO"].split("$") + ["trimestre"]
+    texto = "$".join(fila[c] for c in columnas)
+    return (int(fila["caseversion"]), fila["trimestre"], int(fila["primaryid"]),
+            hashlib.sha256(texto.encode("ascii")).hexdigest())
+
+
 def _recortar(s):
     # trim de Spark: solo el espacio ASCII (la muestra no tiene otros).
     return s.strip(" ")
@@ -367,14 +461,16 @@ def pt_norm(pt):
 
 
 def pares_segun_especificacion(ficheros, roles=("PS",)):
-    """Pares (primaryid, drugname_norm, pt_norm) distintos según D1, A1, R1-R7 y P1."""
+    """Pares (primaryid, drugname_norm, pt_norm) distintos según E1 (eliminados), D1, A1, R1-R7 y P1."""
+    eliminados, _ = leer_eliminados(ficheros)
     ultima = {}
     for f in leer(ficheros, "DEMO"):
-        v = int(f["caseversion"])
+        if f["caseid"].strip(" ") in eliminados:  # 1.0: el caseid sale en todas sus versiones, antes de deduplicar
+            continue
+        clave = clave_de_desempate(f)
         previa = ultima.get(f["caseid"])
-        assert previa is None or previa[0] != v, f"empate de caseversion en {f['caseid']}"
-        if previa is None or v > previa[0]:
-            ultima[f["caseid"]] = (v, f["primaryid"])
+        if previa is None or clave > previa[0]:
+            ultima[f["caseid"]] = (clave, f["primaryid"])
     validos = {pid for _, pid in ultima.values()}
     farmacos, reacciones = {}, {}
     for f in leer(ficheros, "DRUG"):
@@ -433,7 +529,11 @@ def comprobar(ficheros):
     for ruta, contenido in ficheros.items():
         assert len(contenido) <= TAMANO_MAX, f"{ruta} pasa de 1024 KB"
     claves = [(f["caseid"], f["caseversion"]) for f in leer(ficheros, "DEMO")]
-    assert len(claves) == len(set(claves)), "(caseid, caseversion) repetido en DEMO"
+    repetidas = sorted({c for c in claves if claves.count(c) > 1})
+    assert len(repetidas) == 1 and claves.count(repetidas[0]) == 2, \
+        f"solo se declara un empate de (caseid, caseversion) entre dos trimestres: {repetidas}"
+    trimestres = {f["trimestre"] for f in leer(ficheros, "DEMO") if (f["caseid"], f["caseversion"]) == repetidas[0]}
+    assert trimestres == set(TRIMESTRES), "el empate tiene que estar en los dos trimestres"
 
     n, tabla = casillas(pares_segun_especificacion(ficheros))
     assert n == N_OBJETIVO, f"N = {n}, no {N_OBJETIVO}"

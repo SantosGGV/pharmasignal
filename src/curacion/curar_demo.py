@@ -2,15 +2,17 @@
 curar_demo.py
 
 Curación de la tabla DEMO de FAERS
-Se deduplica quedándose con la última versión de cada caso (caseversion),
-se pasa la edad a años, y se normalizan sexo, país y fechas.
+Se quitan los casos que la FDA ha eliminado (bronce/deleted), se deduplica
+quedándose con la última versión de cada caso (caseversion), se pasa la edad
+a años, y se normalizan sexo, país y fechas.
 
 """
 
 from pyspark.sql import SparkSession, Window
 from pyspark.sql.functions import (
     col, max as spark_max, when, trim, upper,
-    regexp_replace, expr, row_number
+    regexp_replace, expr, row_number,
+    broadcast, coalesce, concat_ws, lit, sha2
 )
 from delta import configure_spark_with_delta_pip
 import sys
@@ -44,6 +46,31 @@ demo = ejecucion.leer_delta(spark, f"{BRONCE_PATH}/demo")
 total_inicial = demo.count()
 print(f"\nRegistros iniciales DEMO: {total_inicial:,}")
 
+# Regla 0 - Casos eliminados por la FDA (1.0)
+# La FDA publica cada trimestre la lista de los casos que retira (duplicados o
+# retirados por el notificador o por el titular). Un caseid eliminado sale en todas
+# sus versiones y trimestres, estén o no en la lista del trimestre de la fila, y
+# se quita ANTES de deduplicar (anti-join): así se cuentan limpias las filas y los
+# casos que salen, y la deduplicación no gasta su desempate en casos que no van a
+# salir. Los que reaparecen en un trimestre posterior a su lista también salen.
+# La comparación es por cadena, sin ceros a la izquierda, y el caseid de DEMO se
+# recorta como el de las listas (espacio, tabulador y CR). Los ids no válidos
+# (valido = false) no entran: no hay caseid que comparar y lo vigila un control.
+eliminados = ejecucion.leer_delta(spark, f"{BRONCE_PATH}/deleted") \
+    .filter(col("valido") & col("caseid").isNotNull()) \
+    .select(col("caseid").alias("caseid_eliminado")).distinct()
+demo_con_clave = demo.withColumn(
+    "caseid_recortado", regexp_replace(col("caseid"), r"^[ \t\r]+|[ \t\r]+$", ""))
+demo_eliminado = demo_con_clave.join(
+    broadcast(eliminados), col("caseid_recortado") == col("caseid_eliminado"), "left_semi")
+n_filas_eliminadas = demo_eliminado.count()
+n_casos_eliminados = demo_eliminado.select("caseid_recortado").distinct().count()
+demo = demo_con_clave.join(
+    broadcast(eliminados), col("caseid_recortado") == col("caseid_eliminado"), "left_anti") \
+    .drop("caseid_recortado")
+print(f"Filas de DEMO de casos eliminados por la FDA: {n_filas_eliminadas:,} "
+      f"({n_casos_eliminados:,} casos)")
+
 # Regla 1 - Deduplicación por caseversion
 # Tras ejecutar la validación de la curación me topo con 144 primaryid duplicados
 # Se modifica bloque deduplicación caseversion
@@ -53,20 +80,32 @@ print(f"\nRegistros iniciales DEMO: {total_inicial:,}")
 # el primaryid también coincide, porque es caseid + caseversion. El orden por
 # primaryid no desempata y la fila que queda es arbitraria, no la de la carga
 # más reciente (fallo conocido, ver docs/criterio.md).
+# Corregido en la 1.0: el orden es total, caseversion, trimestre (la carga más
+# reciente; "aaaaqn" ordena como texto igual que en el calendario), primaryid y,
+# como último recurso, un hash de la fila entera, todos descendentes. Así ninguna
+# ejecución depende del orden de las particiones.
+columnas_fila = demo.columns
+hash_fila = sha2(concat_ws("$", *[coalesce(col(c).cast("string"), lit("")) for c in columnas_fila]), 256)
 ventana_dedup = Window.partitionBy("caseid").orderBy(
     col("caseversion_int").desc(),
-    col("primaryid").cast("long").desc()
+    col("trimestre").desc(),
+    col("primaryid").cast("long").desc(),
+    col("hash_fila").desc()
 )
 
 demo_dedup = demo \
     .withColumn("caseversion_int", col("caseversion").cast("integer")) \
+    .withColumn("hash_fila", hash_fila) \
     .withColumn("fila", row_number().over(ventana_dedup)) \
     .filter(col("fila") == 1) \
-    .drop("fila", "caseversion_int")
+    .drop("fila", "caseversion_int", "hash_fila")
 
 # Regla 2. Normalización de edad a años
 # Convertimos todas las unidades a años para poder filtrar y analizar.
-# Unidades: YR (años), MON (meses), DEC (décadas), WK (semanas), DY (días)
+# Unidades: YR (años), MON (meses), DEC (décadas), WK (semanas), DY (días) y HR (horas,
+# desde la 1.0: se divide por [curacion] horas_por_anio, 365 días de 24 horas).
+# Una edad informada sin unidad (age_cod nulo) o con una unidad desconocida no se
+# convierte: queda nula (otherwise), porque asignarle una unidad sería inventarla.
 demo_edad = demo_dedup.withColumn(
     "age_years",
     when(col("age_cod") == "YR",  col("age").cast("double"))
@@ -74,6 +113,7 @@ demo_edad = demo_dedup.withColumn(
     .when(col("age_cod") == "MON", col("age").cast("double") / 12)
     .when(col("age_cod") == "WK",  col("age").cast("double") / 52)
     .when(col("age_cod") == "DY",  col("age").cast("double") / 365)
+    .when(col("age_cod") == "HR",  col("age").cast("double") / config.CURACION_HORAS_POR_ANIO)
     .otherwise(None)
 )
 
@@ -85,10 +125,13 @@ edad_valida = demo_edad.filter(
     (col("age_years") <= 120)
 )
 sin_edad = demo_edad.filter(col("age_years").isNull()).count()
+sin_unidad = demo_edad.filter(
+    col("age_cod").isNull() & col("age").isNotNull() & (trim(col("age")) != "")).count()
 fuera_rango = con_edad.count() - edad_valida.count()
 
 print(f"\nCalidad de edad:")
 print(f"  Sin edad informada: {sin_edad:,}")
+print(f"  Con edad informada y sin unidad (age_cod nulo): {sin_unidad:,} — age_years nulo")
 print(f"  Con edad fuera de rango (0-120): {fuera_rango:,} — marcados como nulos")
 
 # Los registros fuera de rango se mantienen pero con age_years = null

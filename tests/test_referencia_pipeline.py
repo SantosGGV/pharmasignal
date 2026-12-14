@@ -81,7 +81,8 @@ ORACULO = RAIZ / "tests" / "referencia" / "calculo_independiente.py"
 ESPERADO = RAIZ / "tests" / "referencia" / "esperado.json"
 HUELLA = RAIZ / "tests" / "referencia" / "huella.json"
 
-BRONCE = ["demo", "drug", "indi", "outc", "reac", "rpsr", "ther"]
+BRONCE_ASCII = ["demo", "drug", "indi", "outc", "reac", "rpsr", "ther"]
+BRONCE = BRONCE_ASCII + ["deleted"]  # deleted (1.0): las listas de eliminados de la FDA
 PLATA = ["demo_curado", "drug_curado", "reac_curado", "outc_curado", "indi_curado",
          "ther_curado", "rpsr_curado", "demo_geo"]
 ORO = ["senales_prr_ror"]
@@ -90,7 +91,7 @@ CAPAS = [("ingesta", config.RUTAS_BRONCE, BRONCE), ("curacion", config.RUTAS_PLA
 TRIMESTRES_MUESTRA = ["2025q2", "2025q3"]
 # Lo que se compara con el esperado (el resto de su contenido son textos y umbrales, que
 # comprueba test_referencia.py contra config.toml).
-CLAVES_ESPERADO = ("d_corregida", "bronce", "plata", "oro", "fallos_fijados")
+CLAVES_ESPERADO = ("d_corregida", "bronce", "eliminados", "plata", "oro", "fallos_fijados")
 CABECERA_CIFRAS = "Cifras de la muestra distintas del esperado (los datos son sintéticos)"
 
 referencia = pytest.mark.referencia
@@ -110,7 +111,7 @@ def _tabla(ref, ruta_capa, nombre):
 
 
 def _todas(ref):
-    """[(capa, fase, tabla, ruta)] de las 16 tablas que tiene que escribir la ejecución."""
+    """[(capa, fase, tabla, ruta)] de las 17 tablas que tiene que escribir la ejecución."""
     return [(Path(ruta_capa).name, fase, t, _tabla(ref, ruta_capa, t))
             for fase, ruta_capa, tablas in CAPAS for t in tablas]
 
@@ -147,10 +148,17 @@ def cifras_obtenidas(ref):
              .to_pyarrow_table().to_pylist()]
     desvio = {round(f["d"] - (n - (f["a"] - 0.5) - (f["b"] - 0.5) - (f["c"] - 0.5)), 6) for f in filas}
     d_corregida = {frozenset({0.5}): True, frozenset({-1.0}): False}.get(frozenset(desvio))
+    deleted = bronce["deleted"]
+    lineas = list(zip(deleted["caseid"], deleted["trimestre_lista"]))  # caseid nulo: línea no válida
+    # Las líneas vacías que se descartan no llegan a la tabla: su cifra es la del esperado.
+    vacias = json.loads(ESPERADO.read_text(encoding="utf-8"))["eliminados"]["lineas_descartadas_vacias"]
     return {
         "d_corregida": d_corregida,
-        "bronce": {t: {"filas": len(df), "por_trimestre": ind._dist(df["trimestre"])}
-                   for t, df in bronce.items()},
+        "bronce": {**{t: {"filas": len(bronce[t]), "por_trimestre": ind._dist(bronce[t]["trimestre"])}
+                      for t in BRONCE_ASCII},
+                   "deleted": {"filas": len(deleted),
+                               "por_trimestre_lista": ind._dist(deleted["trimestre_lista"])}},
+        "eliminados": ind._resumen_eliminados(lineas, vacias, bronce["demo"], plata["demo_curado"]),
         "plata": ind._resumen_plata(plata),
         "oro": {"senales_prr_ror": {
             "n": n, "combinaciones": len(filas),
@@ -253,6 +261,12 @@ def test_cifras_de_bronce_de_la_muestra(cifras):
 
 
 @referencia
+def test_cifras_de_eliminados_de_la_muestra(cifras):
+    distintas = [d for d in cifras[0] if d.startswith("eliminados")]
+    assert not distintas, f"{CABECERA_CIFRAS}, eliminados: {distintas[:20]}"
+
+
+@referencia
 def test_cifras_de_plata_de_la_muestra(cifras):
     distintas = [d for d in cifras[0] if d.startswith("plata")]
     assert not distintas, f"{CABECERA_CIFRAS}, plata: {distintas[:20]}"
@@ -282,7 +296,7 @@ def test_fallos_fijados_de_la_muestra(cifras):
 
 
 def foto_de_la_ejecucion(ref):
-    """Huella de las 16 tablas con `foto_tabla`, sin `version` ni `sello`, que cambian con
+    """Huella de las 17 tablas con `foto_tabla`, sin `version` ni `sello`, que cambian con
     cada ejecución: lo que se compara son el esquema, las filas y sus hashes."""
     tablas = {}
     for _, _, _, ruta in _todas(ref):

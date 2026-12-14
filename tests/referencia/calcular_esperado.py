@@ -20,6 +20,12 @@ Calcula tests/referencia/esperado.json, las cifras que la prueba de referencia
 - Aritmética exacta: Fraction en conteos, PRR, ROR y chi cuadrado; Decimal a 50
   cifras en el logaritmo, la raíz y la exponencial del IC. A float solo al
   escribir.
+- Desde la 1.0 aplica las decisiones del dictamen previo
+  (docs/ciencia/2026-12-11_1.0-dictamen-previo.md), calculadas aquí sin el código
+  del pipeline: los casos de las listas de eliminados salen en todas sus versiones
+  y antes de deduplicar (D1, D2 y D4); la deduplicación desempata por caseversion,
+  trimestre, primaryid y hash de la fila, todos descendentes (D7); `HR` se pasa a años
+  con 8760 horas por año (D5); un `age_cod` nulo deja `age_years` nula (D6).
 - Reproduce el comportamiento actual, también los fallos conocidos de
   criterio.md que la muestra ejercita; cada uno queda en `fallos_fijados` con el
   inicio literal de su fila en «Fallos conocidos».
@@ -34,6 +40,7 @@ Uso:
 
 import argparse
 import datetime
+import hashlib
 import json
 import re
 import sys
@@ -57,6 +64,8 @@ AVISO = ("Datos sintéticos: las señales de la muestra son artefactos de su dis
 CORRECCION = Fraction(1, 2)
 Z_IC95 = Decimal("1.96")
 PRECISION = 50
+# Dictamen de la 1.0, D5: 8760 horas por año (365 días). Aquí a mano, sin leer config.toml.
+HORAS_POR_ANIO = 8760
 
 # Nombres de relleno del diseño (LEEME, «Diseño»): se resumen en vez de listarse.
 RELLENO_FARMACO = re.compile(r"farmaco relleno \d{4}")
@@ -83,8 +92,9 @@ FALLOS = [
      "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
      "destino": "1.12"},
     {"id": "age_cod_sin_normalizar",
-     "regla": "D2: age_cod se compara tal cual; «yr», « YR» y «HR» dan age_years nula",
-     "inicio": "`age_cod` se compara sin normalizar: «yr», « YR» o «HR» dan edad nula",
+     "regla": "D2: age_cod se compara tal cual; «yr» y « YR» dan age_years nula (desde la 1.0, HR se "
+              "convierte con 8760 horas por año y ya no es parte de este fallo)",
+     "inicio": "`age_cod` se compara sin normalizar: «yr» o « YR» dan edad nula",
      "destino": "0.6"},
 ]
 
@@ -134,6 +144,37 @@ def leer_bronce(muestra=MUESTRA):
     return bronce
 
 
+def leer_eliminados(muestra=MUESTRA):
+    """Listas de casos eliminados (1.0, E1 y D4): (filas, líneas descartadas).
+
+    Cada fila es {caseid, trimestre_lista, linea, valido}. Las carpetas se llaman
+    `Deleted` o `DELETED` y el nombre del fichero tiene uno de tres formatos; tiene
+    que haber uno por trimestre. Por línea: se recorta espacio, tabulador y CR, se
+    descartan las que quedan vacías y se compara por cadena (sin ceros a la izquierda).
+    """
+    formatos = [re.compile(r"DELETE\d{2}Q\d\.txt"),
+                re.compile(r"\d{2}Q\dDeletedCases\.txt"), re.compile(r"ADR\d{2}Q\dDeletedCases\.txt")]
+    filas, descartadas = [], 0
+    for carpeta in sorted(Path(muestra).glob("faers_ascii_*")):
+        trimestre = carpeta.name.removeprefix("faers_ascii_")
+        ficheros = [f for d in carpeta.iterdir() if d.is_dir() and d.name.lower() == "deleted"
+                    for f in sorted(d.iterdir()) if f.is_file()]
+        if len(ficheros) != 1 or not any(m.fullmatch(ficheros[0].name) for m in formatos):
+            raise ValueError(f"{trimestre}: se espera un fichero de eliminados con un formato conocido, hay {ficheros}")
+        lineas = ficheros[0].read_bytes().decode("ascii").split("\n")
+        if lineas[-1] == "":
+            lineas.pop()  # lo que queda tras el último fin de línea no es una línea
+        for n, linea in enumerate(lineas, start=1):
+            id_ = linea.strip(" \t\r")
+            if id_ == "":
+                descartadas += 1
+                continue
+            valido = re.fullmatch(r"[0-9]{1,9}", id_) is not None
+            filas.append({"caseid": id_ if valido else None, "trimestre_lista": trimestre,
+                          "linea": n, "valido": valido})
+    return filas, descartadas
+
+
 # --- Plata (LEEME, «Especificación de plata») ----------------------------------
 
 def _recortar(s):
@@ -162,7 +203,8 @@ def _fecha(s):
 def edad_en_anos(age, age_cod):
     """D2 y D3: Fraction o None."""
     factor = {"YR": Fraction(1), "DEC": Fraction(10), "MON": Fraction(1, 12),
-              "WK": Fraction(1, 52), "DY": Fraction(1, 365)}.get(age_cod)
+              "WK": Fraction(1, 52), "DY": Fraction(1, 365),
+              "HR": Fraction(1, HORAS_POR_ANIO)}.get(age_cod)  # HR: D5 de la 1.0
     if factor is None or age is None:
         return None
     edad = Fraction(age) * factor
@@ -205,21 +247,37 @@ def nivel_geografico(pais):
     return "NACIONAL"
 
 
-def curar(bronce, trimestres_recodificados):
-    """Tablas de plata según la especificación: {tabla: [fila]}."""
-    # D1: una fila por caseid, la de mayor caseversion como entero.
+def clave_de_desempate(f, columnas):
+    """D7 de la 1.0: caseversion, trimestre, primaryid y hash de la fila, todos descendentes.
+
+    El hash es el sha256 de las columnas de DEMO en el orden del fichero, con el vacío
+    para un nulo y unidas con `$`, más el trimestre. Solo decide si coinciden las tres
+    claves anteriores (dos filas del mismo trimestre y primaryid), cosa que la muestra no tiene.
+    """
+    texto = "$".join(["" if f[c] is None else f[c] for c in columnas] + [f["trimestre"]])
+    return (int(f["caseversion"]), f["trimestre"], int(f["primaryid"]),
+            hashlib.sha256(texto.encode("ascii")).hexdigest())
+
+
+def curar(bronce, trimestres_recodificados, eliminados=()):
+    """Tablas de plata según la especificación: {tabla: [fila]}.
+
+    `eliminados` son los caseid de las listas de la FDA (E1): salen todas sus versiones
+    antes de deduplicar.
+    """
+    columnas = [c for c in bronce["DEMO"][0] if c != "trimestre"]
+    # D1 y D7: una fila por caseid, la que gana por (caseversion, trimestre, primaryid, hash).
     ultima = {}
     for f in bronce["DEMO"]:
-        v = int(f["caseversion"])
+        if f["caseid"] in eliminados:
+            continue
         previa = ultima.get(f["caseid"])
-        if previa is not None and int(previa["caseversion"]) == v:
-            raise ValueError(f"empate de caseversion en {f['caseid']}: la muestra no debe tenerlo")
-        if previa is None or v > int(previa["caseversion"]):
+        if previa is None or clave_de_desempate(f, columnas) > clave_de_desempate(previa, columnas):
             ultima[f["caseid"]] = f
     demo = []
     for f in sorted(ultima.values(), key=lambda f: f["primaryid"]):
         g = dict(f)
-        g["age_years"] = edad_en_anos(f["age"], f["age_cod"])                 # D2 y D3
+        g["age_years"] = edad_en_anos(f["age"], f["age_cod"])                 # D2, D3 y, desde la 1.0, D5 (HR)
         g["reporter_country"] = _mayusculas_recortado(f["reporter_country"])  # D4
         g["occr_country"] = _mayusculas_recortado(f["occr_country"])
         g["sex"] = sexo(f["sex"])                                             # D5
@@ -426,6 +484,9 @@ def resumen_plata(plata):
             "caseversion": distribucion(demo, "caseversion"),
             "sex": distribucion(demo, "sex"),
             "age_years_nulos": sum(f["age_years"] is None for f in demo),
+            # 1.0: HR convertidas (D5) y edad sin unidad (D6, control age_sin_unidad)
+            "age_hr_convertidas": sum(f["age_cod"] == "HR" and f["age_years"] is not None for f in demo),
+            "age_con_edad_sin_unidad": sum(f["age"] is not None and f["age_cod"] is None for f in demo),
             "age_years": distribucion(demo, "age_years"),
             "reporter_country": distribucion(demo, "reporter_country"),
             "occr_country": distribucion(demo, "occr_country"),
@@ -465,6 +526,30 @@ def resumen_plata(plata):
     }
 
 
+def resumen_eliminados(lineas, descartadas, bronce_demo, plata_demo):
+    """Cifras de las listas de eliminados: lo que sale de bronce y de demo_curado (1.0)."""
+    validas = [f for f in lineas if f["valido"]]
+    ids = {f["caseid"] for f in validas}
+    primera = {}
+    for f in validas:
+        primera[f["caseid"]] = min(primera.get(f["caseid"], f["trimestre_lista"]), f["trimestre_lista"])
+    con_demo = {f["caseid"] for f in bronce_demo} & ids
+    # Reaparecido: su DEMO más reciente es de un trimestre posterior al de su primera lista.
+    reaparecidos = {i for i in con_demo
+                    if max(f["trimestre"] for f in bronce_demo if f["caseid"] == i) > primera[i]}
+    return {
+        "lineas_descartadas_vacias": descartadas,
+        "filas_deleted": len(lineas), "validas": len(validas), "invalidas": len(lineas) - len(validas),
+        "caseid_distintos": len(ids), "caseid_con_demo": len(con_demo), "caseid_sin_demo": len(ids - con_demo),
+        "reaparecidos": len(reaparecidos),
+        "filas_demo_excluidas": sum(f["caseid"] in ids for f in bronce_demo),
+        "casos_excluidos": len(con_demo),
+        "casos_antes_de_excluir": len({f["caseid"] for f in bronce_demo}),
+        "casos_despues_de_excluir": len({f["caseid"] for f in plata_demo}),
+        "por_trimestre_lista": distribucion(validas, "trimestre_lista"),
+    }
+
+
 def fallos_fijados(plata, n, filas, d_corregida):
     """Los fallos de FALLOS con lo que dejan en la muestra."""
     drug, demo, geo = plata["drug_curado"], plata["demo_curado"], plata["demo_geo"]
@@ -481,9 +566,9 @@ def fallos_fijados(plata, n, filas, d_corregida):
                                "nivel_geografico": sorted({f["nivel_geografico"] for f in geo
                                                            if f["reporter_country"] == ""})},
         "age_cod_sin_normalizar": {
-            "age_cod": sorted({f["age_cod"] for f in demo if f["age_cod"] in ("yr", " YR", "HR")}),
-            "filas": sum(f["age_cod"] in ("yr", " YR", "HR") for f in demo),
-            "age_years_nulos": sum(f["age_cod"] in ("yr", " YR", "HR") and f["age_years"] is None for f in demo)},
+            "age_cod": sorted({f["age_cod"] for f in demo if f["age_cod"] in ("yr", " YR")}),
+            "filas": sum(f["age_cod"] in ("yr", " YR") for f in demo),
+            "age_years_nulos": sum(f["age_cod"] in ("yr", " YR") and f["age_years"] is None for f in demo)},
     }
     return [{**f, "en_la_muestra": en_muestra[f["id"]]} for f in FALLOS]
 
@@ -492,7 +577,9 @@ def calcular(muestra=MUESTRA, d_corregida=False):
     """Devuelve el esperado como dict listo para JSON."""
     u = umbrales()
     bronce = leer_bronce(muestra)
-    plata = curar(bronce, u["trimestres_recodificados"])
+    lineas, descartadas = leer_eliminados(muestra)
+    ids_eliminados = {f["caseid"] for f in lineas if f["valido"]}
+    plata = curar(bronce, u["trimestres_recodificados"], ids_eliminados)
     n, casillas, filas = oro(plata, u, d_corregida)
     casos = contrastar(n, casillas, filas, u) if not d_corregida else {}
     senales = sum(f["es_senal"] for f in filas)
@@ -508,8 +595,11 @@ def calcular(muestra=MUESTRA, d_corregida=False):
                       "chi2_min": float(u["chi2_min"]), "ror_ic_inf_umbral": float(u["ror_ic_inf_umbral"])},
             "geografia": {"trimestres_recodificados": u["trimestres_recodificados"]},
         },
-        "bronce": {t.lower(): {"filas": len(bronce[t]), "por_trimestre": distribucion(bronce[t], "trimestre")}
-                   for t in TABLAS},
+        "bronce": {**{t.lower(): {"filas": len(bronce[t]), "por_trimestre": distribucion(bronce[t], "trimestre")}
+                      for t in TABLAS},
+                   # 1.0: tabla `deleted` de bronce, una fila por línea con un id (las vacías no cuentan)
+                   "deleted": {"filas": len(lineas), "por_trimestre_lista": distribucion(lineas, "trimestre_lista")}},
+        "eliminados": resumen_eliminados(lineas, descartadas, bronce["DEMO"], plata["demo_curado"]),
         "plata": resumen_plata(plata),
         "oro": {
             "senales_prr_ror": {
