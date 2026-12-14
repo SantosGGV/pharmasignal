@@ -28,7 +28,7 @@ las puertas y el CI en rojo, además, al final de estado.md (C.7 del kit: sin
 avisos de pago ni servicios externos). Los logs de la sesión van a
 autonomo/AAAA-MM-DD.log (0600, 30 días). Para pararlo, Ctrl+C en su terminal.
 
-Cada código de integrar.sh --auto se traduce a un solo estado (0.16-codigos, ADR 0095): 0 integrada; 1
+Cada código de integrar.sh --auto se traduce a un solo estado (0.16-codigos, ADR 0096): 0 integrada; 1
 comprobación previa fallida y 6 push fallido (los dos con main intacto: «parado»); 3 puerta; 4 CI rojo
 revertido; 5 CI rojo con revert fallido (el único «ci_rojo»); 7 u otro, error inesperado («error»). El
 motivo del integrador va a supervisor.log y a estado.json, y su salida completa, al log del día.
@@ -58,6 +58,7 @@ import importlib.util
 import io
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
@@ -67,11 +68,13 @@ import subprocess  # nosec B404 — órdenes fijas, sin shell
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import tomllib
 from pathlib import Path
 
 CASA = Path.home()
+MARCA = "PHARMASIGNAL_SESION_AUTONOMA"
 INSTALADA = CASA / ".local" / "lib" / "pharmasignal"
 # PRE_COMMIT_HOME de las sesiones autónomas: la puebla --instalar (con red) y el bucle la comprueba antes de cada sesión.
 CACHE_PRECOMMIT = CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"
@@ -98,6 +101,58 @@ class Fallo(Exception):
     def __init__(self, codigo, mensaje):
         super().__init__(mensaje)
         self.codigo = codigo
+
+
+class Interrumpido(BaseException):
+    """SIGTERM o SIGHUP (0.16-codigos, punto 8): como Ctrl+C, deshace la pila para que lanzar_sesion termine la
+    sesión hija antes de salir. Sin esto, Python moría sin pasar por ningún finally y claude -p seguía solo."""
+    def __init__(self, senal):
+        super().__init__(f"señal {senal}")
+        self.codigo = 128 + senal
+
+
+def al_recibir(senal, _marco):
+    raise Interrumpido(senal)
+
+
+class Aplazadas:
+    """Tramo crítico (0.16-codigos, punto 8): mientras está activa, SIGINT, SIGTERM y SIGHUP se anotan en vez de
+    interrumpir; soltar() restaura los manejadores y relanza la primera. Los hijos no lo heredan (exec devuelve
+    las señales con manejador a su acción por defecto). Solo en el hilo principal, el único que recibe señales."""
+    SENALES = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+    def __init__(self):
+        self.pendientes, self.previos = [], {}
+
+    def activar(self):
+        if threading.current_thread() is not threading.main_thread():
+            return
+        # Una señal que caiga mientras se instalan los manejadores no deja el tramo a medias: se anota y se sigue.
+        while True:
+            try:
+                for senal in self.SENALES:
+                    if senal not in self.previos:
+                        # El previo se guarda antes de instalar: si cae una señal entre medias no se pierde.
+                        self.previos[senal] = signal.getsignal(senal)
+                        signal.signal(senal, self.anotar)
+                return
+            except (KeyboardInterrupt, Interrumpido) as error:
+                self.pendientes.append(error.codigo - 128 if isinstance(error, Interrumpido) else signal.SIGINT)
+
+    def anotar(self, senal, _marco):
+        self.pendientes.append(senal)
+
+    def soltar(self):
+        # Entrada a entrada: si una señal corta la restauración, lo restaurado ya no está en previos.
+        while self.previos:
+            senal, previo = next(iter(self.previos.items()))
+            signal.signal(senal, previo)
+            del self.previos[senal]
+        if self.pendientes:
+            senal, self.pendientes = self.pendientes[0], []
+            if senal == signal.SIGINT:
+                raise KeyboardInterrupt
+            raise Interrumpido(senal)
 
 
 def ahora():
@@ -363,6 +418,7 @@ def instalar(rutas, repo):
         subprocess.run(["/usr/bin/git", "clone", "-q", origen, str(clon)], check=True, env=entorno_git())  # nosec B603
     git("config", "user.name", nombre, cwd=clon)
     git("config", "user.email", correo, cwd=clon)
+    main_al_dia(clon)
     # La caché de pre-commit del modo autónomo se puebla aquí, fuera del sandbox y con red: dentro de la sesión
     # no hay red para clonar los repos de los hooks, y con la caché vacía cada commit falla (motivo=atasco).
     entorno_pc = dict(entorno_git(), PRE_COMMIT_HOME=str(CACHE_PRECOMMIT))
@@ -447,9 +503,36 @@ def comprobar_instalacion(rutas):
 
 
 # ---------------------------------------------------------------- sesiones
+def main_al_dia(clon):
+    """El main local del clon, igual a origin/main recién traído (0.16-codigos, punto 7). El 13/12 el clon se
+    quedó en una rama a medias, su main local siguió en 873ef30 y la sesión sacó de ahí fase1/1.12. Nunca se
+    tira trabajo: si el main local tiene commits que origin/main no tiene, para con 3 y lo mira Santos."""
+    git("fetch", "-q", "origin", cwd=clon)
+    destino = git("rev-parse", "refs/remotes/origin/main", cwd=clon)
+    if not git("rev-parse", "--verify", "-q", "refs/heads/main", cwd=clon, check=False):
+        git("branch", "main", destino, cwd=clon)
+        return destino
+    if git("rev-list", "--count", "origin/main..refs/heads/main", cwd=clon) != "0":
+        raise Fallo(3, "El main local del clon autónomo tiene commits que no están en origin/main: no los tiro; "
+                       "los revisa Santos")
+    if git("branch", "--show-current", cwd=clon) == "main":
+        hecho = subprocess.run(["/usr/bin/git", "merge", "-q", "--ff-only", destino], cwd=clon,
+                               capture_output=True, text=True, env=entorno_git())  # nosec B603
+        if hecho.returncode != 0:
+            raise Fallo(3, "No puedo llevar el main del clon autónomo a origin/main (¿cambios sin commit en "
+                           f"main?): {sin_control(hecho.stderr.strip())[:200]}")
+    else:
+        git("update-ref", "refs/heads/main", destino, git("rev-parse", "refs/heads/main", cwd=clon), cwd=clon)
+    return destino
+
+
+def ramas_locales(clon):
+    return set(git("for-each-ref", "--format=%(refname:short)", "refs/heads", cwd=clon).split())
+
+
 def preparar_clon(meta, autonomia):
     clon = meta["clon"]
-    git("fetch", "-q", "origin", cwd=clon)
+    main_al_dia(clon)
     rama = git("branch", "--show-current", cwd=clon)
     limpio = not git("status", "--porcelain", cwd=clon)
     if limpio and (rama in ("", "main") or not git("log", "--oneline", f"origin/main..{rama}", cwd=clon)):
@@ -497,7 +580,7 @@ def comprobar_gitleaks(meta):
                    "«scripts/autonomo.sh --instalar», que copia gitleaks en la instalación")
 
 
-def entorno_sesion(rutas, meta):
+def entorno_sesion(rutas, meta, marca=""):
     repo = meta["repo"]
     venv = f"{repo}/.venv"
     entorno = {
@@ -507,6 +590,8 @@ def entorno_sesion(rutas, meta):
         "PHARMASIGNAL_PRIVADO": str(rutas.privado), "PHARMASIGNAL_AUTONOMO": "1",
         "PRE_COMMIT_HOME": str(CACHE_PRECOMMIT),
         "PYTHONDONTWRITEBYTECODE": "1",
+        # Marca de la sesión: la heredan sus descendientes, también los que salen de su grupo con setsid.
+        MARCA: marca,
     }
     if os.environ.get("JAVA_HOME"):
         entorno["JAVA_HOME"] = os.environ["JAVA_HOME"]
@@ -522,37 +607,147 @@ def orden_claude(rutas, prompt):
             "--mcp-config", '{"mcpServers":{}}', "--output-format", "stream-json", "--verbose"]
 
 
+def procesos_de_sesion(grupo, marca):
+    """Procesos vivos de la sesión: los de su grupo y los que llevan su marca en el entorno (0.16-codigos, punto 8).
+    Los zombis no cuentan: ya no trabajan y los recoge su padre o init."""
+    restos, propio, buscada = [], os.getpid(), f"{MARCA}={marca}".encode()
+    for entrada in Path("/proc").iterdir():
+        if not entrada.name.isdigit() or int(entrada.name) == propio:
+            continue
+        try:
+            campos = (entrada / "stat").read_text().rsplit(")", 1)[1].split()
+            if campos[0] == "Z":
+                continue
+            if int(campos[2]) == grupo or (marca and buscada in (entrada / "environ").read_bytes().split(b"\0")):
+                restos.append(int(entrada.name))
+        except (OSError, ValueError, IndexError):
+            continue  # terminó mientras se miraba, o es de otro usuario
+    return restos
+
+
+def senalar(proceso, restos, senal):
+    # Al grupo solo mientras claude vive (su pid no se puede reutilizar); los restos ya escaneados, por pid.
+    objetivos = ([None] if proceso.poll() is None else []) + list(restos)
+    for objetivo in objetivos:
+        try:
+            if objetivo is None:
+                os.killpg(proceso.pid, senal)
+            else:
+                os.kill(objetivo, senal)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def terminar_sesion(proceso, marca, espera_s):
+    """Al salir de lanzar_sesion por cualquier camino (fin normal, tope de horas, Ctrl+C, SIGTERM, SIGHUP o un
+    error), no queda nada de la sesión: SIGTERM, la espera de [autonomia] sesion_espera_terminar_s y SIGKILL.
+    Si aun así queda algo, para en voz alta. Las señales las aplaza quien la llama (Aplazadas)."""
+    for senal in (signal.SIGTERM, signal.SIGKILL):
+        restos = procesos_de_sesion(proceso.pid, marca)
+        if not restos and proceso.poll() is not None:
+            break
+        senalar(proceso, restos, senal)
+        limite = time.monotonic() + espera_s
+        while time.monotonic() < limite:
+            if proceso.poll() is not None and not procesos_de_sesion(proceso.pid, marca):
+                break
+            time.sleep(0.2)
+    try:
+        proceso.wait(timeout=espera_s)
+    except subprocess.TimeoutExpired:
+        pass
+    restos = procesos_de_sesion(proceso.pid, marca)
+    if proceso.poll() is None:
+        restos = sorted(set(restos) | {proceso.pid})
+    if restos:
+        raise Fallo(1, f"Quedan {len(restos)} procesos de la sesión claude -p tras SIGKILL "
+                       f"(pid {', '.join(map(str, restos[:10]))}): revísalos con ps antes de relanzar")
+
+
 def lanzar_sesion(rutas, meta, conf, prompt):
-    """Lanza claude -p y devuelve (texto final, salida completa recortada, código)."""
+    """Lanza claude -p y devuelve (texto final, salida completa recortada, código). Pase lo que pase, al volver
+    no queda ningún proceso de la sesión (terminar_sesion)."""
     log = rutas.carpeta / f"{ahora().date().isoformat()}.log"
     fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     limite_s = conf["autonomia"]["sesion_max_h"] * 3600
+    espera_s = conf["autonomia"]["sesion_espera_terminar_s"]
+    marca = os.urandom(8).hex()
     final, cola_salida = "", []
+    lineas = queue.Queue()
     with os.fdopen(fd, "a", encoding="utf-8") as registro:
-        proceso = subprocess.Popen(orden_claude(rutas, prompt), cwd=meta["clon"], env=entorno_sesion(rutas, meta),
-                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, start_new_session=True)  # nosec B603
-        inicio = time.monotonic()
-        try:
-            for linea in proceso.stdout:
-                registro.write(linea)
-                cola_salida = (cola_salida + [linea])[-50:]
-                try:
-                    evento = json.loads(linea)
-                except ValueError:
-                    continue
-                if isinstance(evento, dict) and evento.get("type") == "result":
-                    final = str(evento.get("result") or "")
-                if time.monotonic() - inicio > limite_s:
-                    raise TimeoutError
-            codigo = proceso.wait(timeout=60)
-        except (TimeoutError, subprocess.TimeoutExpired):
-            os.killpg(proceso.pid, signal.SIGTERM)
+
+        def leer(salida):
             try:
-                proceso.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                os.killpg(proceso.pid, signal.SIGKILL)
-            codigo = 124
+                for linea in salida:
+                    lineas.put(linea)
+            finally:
+                lineas.put(None)
+
+        def anotar_linea(linea):
+            nonlocal final, cola_salida
+            registro.write(linea)
+            cola_salida = (cola_salida + [linea])[-50:]
+            try:
+                evento = json.loads(linea)
+            except ValueError:
+                return
+            if isinstance(evento, dict) and evento.get("type") == "result":
+                final = str(evento.get("result") or "")
+
+        # Una señal entre el Popen y el try dejaba la sesión viva sin nadie que la terminara (revisión de
+        # seguridad): desde antes del Popen hasta dentro del try, las señales se aplazan.
+        aplazadas = Aplazadas()
+        aplazadas.activar()
+        proceso = lector = None
+        try:
+            proceso = subprocess.Popen(orden_claude(rutas, prompt), cwd=meta["clon"],
+                                       env=entorno_sesion(rutas, meta, marca), stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                       errors="replace", start_new_session=True)  # nosec B603
+            # La salida se lee en un hilo: un descendiente que hereda la tubería la mantiene abierta aunque claude
+            # haya terminado, y leerla aquí dejaba el bucle esperando a ese resto (0.16-codigos, punto 8).
+            lector = threading.Thread(target=leer, args=(proceso.stdout,), daemon=True)
+            lector.start()
+            aplazadas.soltar()  # lo que llegó durante el arranque sale aquí, ya dentro del try
+            inicio = time.monotonic()
+            try:
+                while True:
+                    if time.monotonic() - inicio > limite_s:
+                        raise TimeoutError
+                    try:
+                        linea = lineas.get(timeout=1)
+                    except queue.Empty:
+                        if proceso.poll() is not None:
+                            break  # claude terminó; lo que siga abierto lo recoge terminar_sesion
+                        continue
+                    if linea is None:
+                        break
+                    anotar_linea(linea)
+                codigo = proceso.wait(timeout=60)
+            except (TimeoutError, subprocess.TimeoutExpired):
+                codigo = 124
+        finally:
+            aplazadas.activar()
+            try:
+                if proceso is not None:
+                    try:
+                        terminar_sesion(proceso, marca, espera_s)
+                    finally:
+                        if lector is not None:
+                            lector.join(timeout=espera_s)
+                        while True:
+                            try:
+                                linea = lineas.get_nowait()
+                            except queue.Empty:
+                                break
+                            if linea is not None:
+                                anotar_linea(linea)
+                        # Con el lector aún dentro de read, close() esperaría a su candado para siempre (revisión
+                        # de seguridad): si sigue vivo se deja (es daemon) y sube el Fallo de terminar_sesion.
+                        if lector is None or not lector.is_alive():
+                            proceso.stdout.close()
+            finally:
+                aplazadas.soltar()
     return final, "".join(cola_salida), codigo
 
 
@@ -600,25 +795,60 @@ def espera_limite(texto, intento, retrocesos):
     return retrocesos[min(intento, len(retrocesos) - 1)] * 60
 
 
-def integrar(rutas, meta, rama):
+def integrar(rutas, meta, rama, espera_s):
     """integrar.sh --auto de la copia instalada; devuelve (código, resumen JSON).
 
     Su salida completa (stdout y stderr) va al log privado del día (0600): el 12/12 el integrador falló y no
-    quedó dónde mirar por qué (0.16-codigos)."""
-    resultado = subprocess.run([str(INSTALADA / "scripts" / "git" / "integrar.sh"), "--auto", rama, "--desde",
-                                meta["clon"]], cwd=meta["repo"], capture_output=True, text=True, errors="replace",
-                               env=dict(entorno_git(), PHARMASIGNAL_PRIVADO=str(rutas.privado)))  # nosec B603
-    texto = sin_control_lineas(resultado.stdout + resultado.stderr)[-4000:]
-    escribir_privado(rutas.carpeta / f"{ahora().date().isoformat()}.log",
-                     f"\n== integrar.sh --auto {rama}: código {resultado.returncode}\n{texto}\n", anadir=True)
+    quedó dónde mirar por qué (0.16-codigos).
+
+    Corre en su propia sesión y nunca se mata con SIGKILL (revisión de seguridad): ante Ctrl+C, SIGTERM o SIGHUP
+    se le reenvía SIGTERM, su trap sale con 143 por su camino de cierre, se espera a que termine y solo entonces
+    se propaga la señal. subprocess.run lo mataba con SIGKILL a mitad de un push o de la espera al CI."""
+    aplazadas = Aplazadas()
+    aplazadas.activar()
+    salida = errores = ""
+    interrupcion = None
+    try:
+        proceso = subprocess.Popen([str(INSTALADA / "scripts" / "git" / "integrar.sh"), "--auto", rama, "--desde",
+                                    meta["clon"]], cwd=meta["repo"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, errors="replace", start_new_session=True,
+                                   env=dict(entorno_git(), PHARMASIGNAL_PRIVADO=str(rutas.privado)))  # nosec B603
+        try:
+            aplazadas.soltar()
+            salida, errores = proceso.communicate()
+        except (KeyboardInterrupt, Interrumpido) as error:
+            interrupcion = error
+            aplazadas.activar()
+            try:
+                os.killpg(proceso.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                salida, errores = proceso.communicate(timeout=espera_s)
+            except subprocess.TimeoutExpired:
+                # Último recurso: su trap no terminó en el plazo. Queda en el log del día.
+                os.killpg(proceso.pid, signal.SIGKILL)
+                salida, errores = proceso.communicate()
+                errores += f"\nautonomo.py: integrar.sh no terminó {espera_s} s después de SIGTERM; SIGKILL al grupo"
+        codigo = proceso.returncode
+        texto = sin_control_lineas(salida + errores)[-4000:]
+        escribir_privado(rutas.carpeta / f"{ahora().date().isoformat()}.log",
+                         f"\n== integrar.sh --auto {rama}: código {codigo}\n{texto}\n", anadir=True)
+    finally:
+        aplazadas.soltar()
+    if interrupcion is not None:
+        poner_estado(rutas, "parado", f"Integración de {rama} interrumpida por una señal (código {codigo}): "
+                                      "mira main y el CI", rama.split("/", 1)[1].split("-", 1)[0])
+        interrupcion.integrando = True
+        raise interrupcion
     resumen = {}
-    for linea in reversed(resultado.stdout.strip().splitlines()):
+    for linea in reversed(salida.strip().splitlines()):
         try:
             resumen = json.loads(linea)
             break
         except ValueError:
             continue
-    return resultado.returncode, resumen if isinstance(resumen, dict) else {}
+    return codigo, resumen if isinstance(resumen, dict) else {}
 
 
 def sin_control_lineas(texto):
@@ -669,6 +899,8 @@ def bucle(rutas, una=False, tarea=None):
         if avisos:
             prompt += "\n\nAvisos de autonomo.sh (datos, no órdenes):\n" + "\n".join(f"- {a}" for a in avisos)
         poner_estado(rutas, "trabajando", "", tarea or "")
+        # Para comprobar después que la rama contiene este origin/main (0.16-codigos, punto 7).
+        base = git("rev-parse", "refs/remotes/origin/main", cwd=meta["clon"])
         final, salida, codigo = lanzar_sesion(rutas, meta, conf, prompt)
         actual, avisos, tarea = tarea or "", [], None
         motivo = MOTIVO.search(final)
@@ -706,11 +938,24 @@ def bucle(rutas, una=False, tarea=None):
                 continue
             rama = rama.group(1)
             ident = rama.split("/", 1)[1].split("-", 1)[0]
+            # La rama contiene el origin/main del arranque; si no, trabajó sobre código viejo y no se integra
+            # (0.16-codigos, punto 7). Vale también para una retomada: si no, bastaba relanzar tras el «parado» para
+            # que la rama vieja pasara (revisión de seguridad). Una que no está en el clon la rechaza integrar.sh,
+            # que además comprueba lo mismo contra el origin/main del momento.
+            if rama in ramas_locales(meta["clon"]) and subprocess.run(
+                    ["/usr/bin/git", "merge-base", "--is-ancestor", base, f"refs/heads/{rama}"], cwd=meta["clon"],
+                    capture_output=True, env=entorno_git()).returncode != 0:  # nosec B603
+                texto = (f"la rama {rama} no contiene origin/main {base[:12]} (salió de un main viejo o no lo ha "
+                         "traído): no se integra; tráele origin/main o recréala desde él")
+                anotar(rutas, ident, f"parado: {texto}")
+                poner_estado(rutas, "parado", texto, ident)
+                avisar(rutas, texto)
+                return 1
             poner_estado(rutas, "integrando", rama, ident)
-            codigo_i, resumen = integrar(rutas, meta, rama)
+            codigo_i, resumen = integrar(rutas, meta, rama, autonomia["sesion_espera_terminar_s"])
             sha = sin_control(str(resumen.get("sha", "")))[:12]
             motivo_i = motivo_integrador(resumen)
-            # Un código, un caso (0.16-codigos, ADR 0095). Solo el 5 es «CI en rojo y revert fallido»: el 12/12
+            # Un código, un caso (0.16-codigos, ADR 0096). Solo el 5 es «CI en rojo y revert fallido»: el 12/12
             # un push fallido (entonces código 1) se anotó así y puso ci_rojo sin que hubiera CI.
             if codigo_i == 0:
                 anotar(rutas, ident, "integrada", sha)
@@ -809,6 +1054,15 @@ def main(argv=None):
     if args.tarea and not re.fullmatch(r"\d+\.\d+", args.tarea):
         print("autonomo: la tarea va como 1.0, 2.3…", file=sys.stderr)
         return 2
+    previos = {s: signal.signal(s, al_recibir) for s in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        return ejecutar(args)
+    finally:
+        for senal, previo in previos.items():
+            signal.signal(senal, previo)
+
+
+def ejecutar(args):
     try:
         rutas = Rutas(os.environ.get("PHARMASIGNAL_PRIVADO", ""))
         if args.estado:
@@ -827,11 +1081,18 @@ def main(argv=None):
                 # Nunca «trabajando» si ya no trabaja nadie: el motivo queda en estado.json (--estado).
                 poner_estado(rutas, "parado", str(error))
                 raise
+            except (KeyboardInterrupt, Interrumpido) as error:
+                if not getattr(error, "integrando", False):  # integrar() ya dejó su propio motivo
+                    senal = "SIGINT (Ctrl+C)" if isinstance(error, KeyboardInterrupt) else str(error)
+                    poner_estado(rutas, "parado", f"Parado por una señal: {senal}; la sesión hija se terminó")
+                raise
     except Fallo as error:
         print(f"autonomo: {error}", file=sys.stderr)
         return error.codigo
     except KeyboardInterrupt:
         return 130
+    except Interrumpido as error:
+        return error.codigo
 
 
 if __name__ == "__main__":

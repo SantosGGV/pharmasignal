@@ -1,7 +1,7 @@
-# 0095 · Un código por caso en `integrar.sh --auto` y puerta de nivel A con marcas estructuradas
+# 0096 · Un código por caso en `integrar.sh --auto` y puerta de nivel A con marcas estructuradas
 
 - Fecha: 2026-12-13 · Tarea: 0.16 (0.16-codigos) · Estado: aceptada (decidida por el equipo) · Agente: sesión principal; revisión de seguridad
-- Numeración: la 0095 es el siguiente número libre. La rama de la 1.0 renumera sus ADR propios a 0088–0094.
+- Numeración: escrito como 0095 el 13/12 y renumerado a 0096 el 14/12, porque la 1.0 integró antes en main su propio 0095 (`0095-exclusion-total-tras-h7.md`). Los ADR de la 1.0 son 0088–0095.
 
 ## Contexto
 El 12/12 el modo autónomo dejó `estado.json` en «ci_rojo: CI en rojo y el revert falló», y `supervisor.log` decía «CI en rojo sin poder revertir (código 1) | 97a3c1a789c8». Pero no hubo push ni CI: main estaba limpio y el commit 97a3c1a ya no existía.
@@ -76,4 +76,29 @@ Segunda ronda, sobre el diff real de `integrar.sh` (escrito con la herramienta d
 - Una señal sale con 130 o 143 y resultado «interrumpido». Ya no sale con 7, y `autonomo.py` lo anota como interrupción.
 - Si falla el bloque Python, el motivo ya no queda vacío.
 
-Pendiente, porque tocar `config.toml` lanza Spark en el pre-commit (hook `referencia`): añadir `tests/test_referencia` y `src/lanzador.py` a `rutas_nivel_a`.
+Pendiente, porque tocar `config.toml` lanza Spark en el pre-commit (hook `referencia`): añadir `tests/test_referencia` y `src/lanzador.py` a `rutas_nivel_a`. Hecho el 14/12 (anexo).
+
+## Anexo del 14/12: tras traer la 1.0 a la rama
+- Estado: aceptada (decidida por el equipo) · Agente: sesión principal; revisión de seguridad.
+- **Renumeración.** Este ADR se escribió como 0095; la 1.0 llegó antes a main con su propio 0095, así que este pasa a 0096.
+- **Secciones nuevas de la 1.0.** `[ingesta]` (`eliminados_max_cifras`) y `[curacion]` (`horas_por_anio`) cambian los datos de entrada, y `[controles]` decide qué fallos de los datos se aceptan. Las tres entran en `secciones_nivel_a`. Alternativa descartada: dejar `[controles]` fuera porque no calcula nada. Se descarta porque una aceptación nueva puede tapar un fallo de datos sin que lo vea el científico. Una prueba (`test_cada_seccion_de_config_esta_clasificada_para_el_nivel_a`) obliga a clasificar cada sección nueva como de nivel A o con su motivo para no serlo.
+- **`rutas_nivel_a`.** Entran `tests/test_referencia` y `src/lanzador.py` (el pendiente de arriba).
+- **Ramas nuevas desde origin/main (punto 7).** El 13/12 se creó `fase1/1.12-sesgo-espana` desde 873ef30. El clon se había quedado en una rama a medias, y `preparar_clon` solo ponía main al día si el clon estaba en main o en una rama sin commits propios. Ahora `main_al_dia` deja el main local del clon igual a origin/main recién traído, antes de cada sesión y en `--instalar`. Si está en main, avanza con `--ff-only`; si no, con `update-ref`. Si el main local tiene commits que origin/main no tiene, para con 3 y no tira nada. Además, tras la sesión, una rama nueva que no contiene el origin/main del arranque no se integra: estado «parado» con el motivo. Alternativas descartadas:
+  - Solo la instrucción en `/avanza`: depende de que el modelo la siga. Va además, en el parche `docs/parches/0.16-avanza-marcas.patch`.
+  - Rebasar la rama: reescribe el trabajo de la sesión sin revisión.
+- **Ninguna sesión huérfana (punto 8).** `claude -p` se lanza en su propia sesión de procesos (`start_new_session`), así que Ctrl+C no le llegaba, y `autonomo.py` no tenía ningún `finally`. Con SIGTERM o SIGHUP, Python moría sin limpiar. Ahora:
+  - SIGTERM y SIGHUP se convierten en una excepción (`Interrumpido`, código 128 + señal) y Ctrl+C sigue siendo `KeyboardInterrupt` (130).
+  - `lanzar_sesion` termina siempre en `terminar_sesion`, con SIGTERM, la espera de `[autonomia] sesion_espera_terminar_s` (30 s) y SIGKILL, al grupo y a todo proceso que lleve la marca de la sesión en el entorno (`PHARMASIGNAL_SESION_AUTONOMA`, para los que salen del grupo con setsid). Después comprueba en `/proc` que no queda ninguno; si queda alguno, para con 1 y lista los pid.
+  - Las señales que llegan durante la limpieza se aplazan hasta el final.
+  - La salida se lee en un hilo, porque un descendiente que hereda la tubería la mantenía abierta y el bucle esperaba hasta el tope de 8 h aunque `claude` hubiera terminado.
+  - Alternativa descartada: un cgroup o `systemd-run --scope`. Es más robusto, pero depende de systemd en WSL2 y de permisos que no siempre hay.
+- **Revisión de seguridad del 14/12, dos vueltas.**
+  - Primera vuelta, tres «hay que arreglar», corregidos:
+    - Una rama retomada se saltaba la comprobación de origin/main (bastaba relanzar tras el «parado»). Ahora se mira toda rama, y `integrar.sh --auto` comprueba lo mismo, con salida 1, contra el origin/main del momento.
+    - `subprocess.run` mataba `integrar.sh` con SIGKILL ante una señal, a mitad de un push o del CI. Ahora va en su propia sesión: recibe SIGTERM, su trap sale con 143, y solo tras `sesion_espera_terminar_s` llega el SIGKILL de último recurso. El estado avisa: «mira main y el CI».
+    - Había ventanas entre el `Popen` y el `try`. Ahora la clase `Aplazadas` anota las señales en los tramos críticos y las relanza dentro del `try`.
+  - Segunda vuelta, un «hay que arreglar», corregido: `stdout.close()` se bloqueaba si el lector seguía vivo.
+  - Opcionales aplicados: lector con `errors="replace"`, `killpg` solo con `claude` vivo, `update-ref` con el valor viejo, `refs/remotes/origin/main`, y `Aplazadas` guarda el manejador previo antes de instalar y restaura entrada a entrada.
+  - Queda anotado, sin hacer:
+    - Comprobar en una sesión real si algún proceso compartido de Claude hereda la marca, porque terminarlo cortaría otras sesiones.
+    - Si origin/main avanza durante una sesión larga, `integrar.sh` para con 1 y hay que traer main a la rama.

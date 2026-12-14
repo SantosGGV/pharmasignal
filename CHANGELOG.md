@@ -5,10 +5,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
-- `integrar.sh --auto`: un código por caso (6 push fallido con main intacto, 7 error inesperado y 130/143 señal, con JSON), stderr del push en el log del día y puerta de nivel A: sin medición sobre datos reales ni dictamen final del científico en el Cierre, sale con 3 (ADR 0095) (0.16).
-- `autonomo.py`: cada código del integrador se traduce a un solo estado con el motivo real; `ci_rojo` solo con el 5; `--instalar` avisa si la maquinaria de la rama del clon difiere de origin/main y da la orden con `merge=union` (ADR 0095) (0.16).
-- `[autonomia].rutas_nivel_a` y `secciones_nivel_a` en `config.toml`; marcas del Cierre en la plantilla de la bitácora (0.16).
+- `integrar.sh --auto`: un código por caso (6 push fallido con main intacto, 7 error inesperado y 130/143 señal, con JSON), stderr del push en el log del día y puerta de nivel A: sin medición sobre datos reales ni dictamen final del científico en el Cierre, sale con 3 (ADR 0096) (0.16).
+- `autonomo.py`: cada código del integrador se traduce a un solo estado con el motivo real; `ci_rojo` solo con el 5; `--instalar` avisa si la maquinaria de la rama del clon difiere de origin/main y da la orden con `merge=union` (ADR 0096) (0.16).
+- `[autonomia].rutas_nivel_a` y `secciones_nivel_a` en `config.toml` (con `[ingesta]`, `[curacion]` y `[controles]` de la 1.0, y `tests/test_referencia` y `src/lanzador.py`); marcas del Cierre en la plantilla de la bitácora (0.16).
 - `data/_base_*/` en el `.gitignore` (0.16).
+- `autonomo.py`: el main local del clon queda igual a origin/main recién traído antes de cada sesión y en `--instalar`. Una rama nueva que no sale de ese origin/main no se integra (ADR 0096, 0.16).
+- `autonomo.py`: al pararlo (Ctrl+C, SIGTERM o SIGHUP) o al terminar la sesión, se termina la sesión `claude -p` con todos sus descendientes y se comprueba que no queda ninguno; `[autonomia] sesion_espera_terminar_s` (ADR 0096, 0.16).
+- `docs/parches/0.16-avanza-marcas.patch`: las marcas del Cierre y la rama desde origin/main en `/avanza`, para aplicar a mano (0.16).
 - Casos eliminados por la FDA (1.0): tabla de bronce `deleted` con la lista de los 24 trimestres, normalización de ids y `valido` (ADR 0090 y 0091) (1.0).
 - Exclusión de los casos eliminados en todas sus versiones y trimestres, antes de deduplicar DEMO y en las tablas hijas curadas (ADR 0088 y 0089) (1.0).
 - Controles `deleted_id_invalido` (fallo), `deleted_fichero_por_trimestre` (fallo), `eliminado_reaparecido` y `age_sin_unidad` (solo vigilados) (1.0).

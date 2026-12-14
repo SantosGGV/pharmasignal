@@ -534,6 +534,20 @@ def test_auto_sin_commits_nuevos(auto):
     assert resultado.returncode == 1
 
 
+def test_auto_rama_sin_origin_main_no_se_integra(auto):
+    """0.16-codigos, punto 7: la rama salió de un main que origin/main ya ha dejado atrás."""
+    auto.trabajo({"nuevo.txt": "hola"})
+    otro = auto.clonar("otro")
+    auto.escribir(otro, {"de_main.txt": "main avanza\n"})
+    git(otro, auto.base, "add", "de_main.txt")
+    git(otro, auto.base, "commit", "-q", "-m", "main avanza")
+    git(otro, auto.base, "push", "-q", "origin", "main")
+    antes = auto.main_origen()
+    resultado, salida = auto.lanzar()
+    assert resultado.returncode == 1 and salida["resultado"] == "precondicion"
+    assert "origin/main" in salida["motivo"] and auto.main_origen() == antes
+
+
 @pytest.mark.parametrize("rama", ["experimento", "main", "fase0/sin-id"])
 def test_auto_rama_mal_formada(auto, rama):
     resultado, salida = auto.lanzar("--auto", rama, "--desde", str(auto.desde))
@@ -736,6 +750,9 @@ def test_auto_dictamen_que_ya_estaba_en_main_no_vale(auto):
     git(auto.repo, auto.base, "commit", "-q", "-m", "dictamen de una ronda anterior")
     git(auto.repo, auto.base, "push", "-q", "origin", "main")
     auto.antes = auto.main_origen()
+    # La rama trae main (desde la 0.16-codigos, una rama que no contiene origin/main no llega a esta comprobación).
+    git(auto.desde, auto.base, "fetch", "-q", "origin")
+    git(auto.desde, auto.base, "merge", "-q", "--no-edit", "origin/main")
     auto.trabajo({"docs/bitacora/2026-12-08_0.99-ensayo.md": cierre_a()})
     resultado, salida = auto.lanzar()
     assert resultado.returncode == 3 and "no lo añade ni lo cambia" in salida["motivo"], \
@@ -812,3 +829,24 @@ def test_auto_sigterm_sale_con_143_y_no_con_7(auto):
     salida, _ = proceso.communicate(timeout=60)
     assert proceso.returncode == 143
     assert json.loads(salida.strip().splitlines()[-1])["resultado"] == "interrumpido"
+
+
+# Secciones de config.toml que no son de nivel A, cada una con su motivo (0.16-codigos). Una sección nueva tiene
+# que ir a [autonomia] secciones_nivel_a o aquí: el 13/12 la 1.0 creó [ingesta] y [curacion] y no estaban.
+SECCIONES_NO_A = {
+    "rutas": "dónde están los datos, no cómo se calculan",
+    "proyecto": "enlaces del pie de la interfaz",
+    "comparador": "tolerancias de una herramienta de comprobación",
+    "ciencia": "topes de memoria de las consultas del científico",
+    "autonomia": "protegida: si cambia, integrar.sh --auto para con 3",
+    "lanzador": "orquestación; src/lanzador.py y la sección son protegidos o se comprueban con la referencia",
+}
+
+
+def test_cada_seccion_de_config_esta_clasificada_para_el_nivel_a():
+    import tomllib
+    config = tomllib.loads((RAIZ / "config.toml").read_text(encoding="utf-8"))
+    nivel_a = set(config["autonomia"]["secciones_nivel_a"])
+    assert {"ingesta", "curacion", "controles"} <= nivel_a
+    assert not nivel_a & set(SECCIONES_NO_A)
+    assert set(config) == nivel_a | set(SECCIONES_NO_A), "clasifica la sección nueva"

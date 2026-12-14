@@ -5,7 +5,7 @@
 # instalada de solo lectura (~/.local/lib/pharmasignal/):
 #   integrar.sh --auto <rama> --desde <ruta del clon autónomo>
 # No usa el .venv ni ejecuta código de la rama: pruebas y pre-commit los pasó la sesión y manda
-# el CI. Última línea de la salida: JSON de una línea. Códigos, uno por caso (0.16-codigos, ADR 0095):
+# el CI. Última línea de la salida: JSON de una línea. Códigos, uno por caso (0.16-codigos, ADR 0096):
 #   0 integrada (CI en verde)
 #   1 comprobación previa fallida (rama, clon, Cierre, conflicto…); main intacto
 #   3 puerta para Santos (protegidos, secretos, nivel A sin medición o sin dictamen…); main intacto
@@ -112,6 +112,9 @@ modo_auto() {
 
   # a) commits nuevos y Cierre de la tarea en la bitácora de la rama
   [ "$(git rev-list --count "origin/main..$tarea")" -gt 0 ] || sale 1 precondicion "la rama no tiene commits nuevos respecto a origin/main"
+  # a2) la rama contiene origin/main (0.16-codigos, ADR 0096): una rama sacada de un main viejo, o que no lo ha
+  # traído, trabajó sobre código que ya no es el de main. No se integra sola, sea nueva o retomada.
+  git merge-base --is-ancestor origin/main "$tarea" || sale 1 precondicion "la rama no contiene origin/main (salió de un main viejo o no lo ha traído): tráele origin/main"
   local f cierre=0
   : > "$tmp/cierre.md"
   while IFS= read -r -d '' f; do
@@ -163,7 +166,7 @@ if motivo:
 ' "$inst/config.toml" "$tmp/raw" "$tmp/config_antes.toml" "$tmp/config_despues.toml" > "$tmp/motivo" || r=$?
   [ "$r" = 0 ] || sale 3 puerta "$(head -n 1 "$tmp/motivo")"
 
-  # c2) nivel A (0.16-codigos, ADR 0095): cuenta como A si la rama toca rutas o secciones del método de
+  # c2) nivel A (0.16-codigos, ADR 0096): cuenta como A si la rama toca rutas o secciones del método de
   # [autonomia] (copia instalada), si su Cierre dice «- Nivel: A» o si no trae la marca exacta. Una tarea de
   # nivel A solo se integra sola si su Cierre da la medición sobre datos reales (id de ejecución del lanzador)
   # y el dictamen final del científico (fichero de docs/ciencia que añade o cambia la rama, con veredicto
