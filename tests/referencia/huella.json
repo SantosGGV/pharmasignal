@@ -1,111 +1,183 @@
 {
  "ficheros": {},
  "tablas": {
+  "data/bronce/deleted": {
+   "columnas": {
+    "caseid": {
+     "hash": "ea487d6b75c98280",
+     "nulos": 0
+    },
+    "fichero": {
+     "hash": "fb8f95149df1ee20",
+     "nulos": 0
+    },
+    "formato": {
+     "hash": "a80812b78d9fefdc",
+     "nulos": 0
+    },
+    "id_original": {
+     "hash": "102df36f9558ea43",
+     "nulos": 0
+    },
+    "linea": {
+     "hash": "15d2aa1dfaf3f460",
+     "nulos": 0
+    },
+    "trimestre_lista": {
+     "hash": "63af796c2fe95998",
+     "nulos": 0
+    },
+    "valido": {
+     "hash": "076c84ae6042235e",
+     "nulos": 0
+    }
+   },
+   "esquema": [
+    [
+     "caseid",
+     "string",
+     true
+    ],
+    [
+     "id_original",
+     "string",
+     true
+    ],
+    [
+     "trimestre_lista",
+     "string",
+     true
+    ],
+    [
+     "fichero",
+     "string",
+     true
+    ],
+    [
+     "linea",
+     "int32",
+     true
+    ],
+    [
+     "formato",
+     "string",
+     true
+    ],
+    [
+     "valido",
+     "bool",
+     true
+    ]
+   ],
+   "filas": 6,
+   "hash_filas": "f2d81c846b48720b",
+   "hash_filas_sin_float": "f2d81c846b48720b"
+  },
   "data/bronce/demo": {
    "columnas": {
     "age": {
-     "hash": "29a1a0e8b1ea5011",
+     "hash": "ca27556cfae62cc5",
      "nulos": 58
     },
     "age_cod": {
-     "hash": "ac2d5593d5e4fba7",
-     "nulos": 116
+     "hash": "9101ae4bf0eb246d",
+     "nulos": 117
     },
     "age_grp": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "auth_num": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "caseid": {
-     "hash": "a122f9e9867dbd9e",
+     "hash": "10db623b63247400",
      "nulos": 0
     },
     "caseversion": {
-     "hash": "fcc7dea443b12a57",
+     "hash": "2065a8250aa512d1",
      "nulos": 0
     },
     "e_sub": {
-     "hash": "5a5f8130e6afc2b0",
+     "hash": "321c3f1c0dd98e40",
      "nulos": 0
     },
     "event_dt": {
-     "hash": "ba38d87a43e2fc4d",
-     "nulos": 208
+     "hash": "fc01304e94707186",
+     "nulos": 210
     },
     "fda_dt": {
-     "hash": "1594f9369901be93",
+     "hash": "411b753da3853764",
      "nulos": 0
     },
     "i_f_code": {
-     "hash": "4b3ae20b089b099a",
+     "hash": "0b9ff33727cff34b",
      "nulos": 0
     },
     "init_fda_dt": {
-     "hash": "1594f9369901be93",
+     "hash": "411b753da3853764",
      "nulos": 0
     },
     "lit_ref": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "mfr_dt": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "mfr_num": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "mfr_sndr": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "occp_cod": {
-     "hash": "2586ffcf85d5fc46",
+     "hash": "89a7e8bf385a73ec",
      "nulos": 0
     },
     "occr_country": {
-     "hash": "c6d2094314f1d658",
-     "nulos": 70
+     "hash": "1f65b3aa3e875984",
+     "nulos": 71
     },
     "primaryid": {
-     "hash": "df39f79888b819a7",
+     "hash": "1994f18e98a9b2cc",
      "nulos": 0
     },
     "reporter_country": {
-     "hash": "4ae4e1b180274077",
-     "nulos": 69
+     "hash": "8b49d60eebf21482",
+     "nulos": 70
     },
     "rept_cod": {
-     "hash": "0783cdbb1f890beb",
+     "hash": "2a412ceb956b8238",
      "nulos": 0
     },
     "rept_dt": {
-     "hash": "1594f9369901be93",
+     "hash": "411b753da3853764",
      "nulos": 0
     },
     "sex": {
-     "hash": "122924125979bfc4",
+     "hash": "14996d2c7c249aa1",
      "nulos": 104
     },
     "to_mfr": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "trimestre": {
-     "hash": "6de47f25a2cf3886",
+     "hash": "f5918f2e40d4c3dc",
      "nulos": 0
     },
     "wt": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     },
     "wt_cod": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "b31a4f6118ebf5f8",
+     "nulos": 1048
     }
    },
    "esquema": [
@@ -240,94 +312,94 @@
      true
     ]
    ],
-   "filas": 1042,
-   "hash_filas": "45b5c95e0b700c72",
-   "hash_filas_sin_float": "45b5c95e0b700c72"
+   "filas": 1048,
+   "hash_filas": "c938398759a0cd55",
+   "hash_filas_sin_float": "c938398759a0cd55"
   },
   "data/bronce/drug": {
    "columnas": {
     "caseid": {
-     "hash": "a84286718abe161f",
+     "hash": "8d2518ac6c5fb7b2",
      "nulos": 0
     },
     "cum_dose_chr": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "cum_dose_unit": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "dechal": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "dose_amt": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "dose_form": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "dose_freq": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "dose_unit": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "dose_vbm": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "drug_seq": {
-     "hash": "8de88f62d42c196f",
+     "hash": "86fc898684253193",
      "nulos": 0
     },
     "drugname": {
-     "hash": "d8b25ce4623a5ef3",
+     "hash": "1293e35dfa27821f",
      "nulos": 1
     },
     "exp_dt": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "lot_num": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "nda_num": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "primaryid": {
-     "hash": "704ee7fb75b1d37a",
+     "hash": "993026c47e1cbfbb",
      "nulos": 0
     },
     "prod_ai": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "rechal": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "role_cod": {
-     "hash": "1d87af5045febfea",
+     "hash": "ac6cfc00b0e33350",
      "nulos": 1
     },
     "route": {
-     "hash": "ef8942d41780ee22",
-     "nulos": 1050
+     "hash": "a4d61d2d133fd6a0",
+     "nulos": 1056
     },
     "trimestre": {
-     "hash": "4e2364cff50b0d9b",
+     "hash": "c3d1a98a5c028012",
      "nulos": 0
     },
     "val_vbm": {
-     "hash": "0eb17918d7e878ab",
+     "hash": "07c5733c87e190cf",
      "nulos": 1
     }
    },
@@ -438,30 +510,30 @@
      true
     ]
    ],
-   "filas": 1050,
-   "hash_filas": "f71c52477f73b619",
-   "hash_filas_sin_float": "f71c52477f73b619"
+   "filas": 1056,
+   "hash_filas": "997a5b6954ddc784",
+   "hash_filas_sin_float": "997a5b6954ddc784"
   },
   "data/bronce/indi": {
    "columnas": {
     "caseid": {
-     "hash": "a21d7973308a393f",
+     "hash": "346266c4b287ae29",
      "nulos": 0
     },
     "indi_drug_seq": {
-     "hash": "8a452ff2e70ad8fe",
+     "hash": "06cf2d04bf076510",
      "nulos": 0
     },
     "indi_pt": {
-     "hash": "fb8ed65abc81a9e1",
+     "hash": "fb5cdeec65f5002a",
      "nulos": 34
     },
     "primaryid": {
-     "hash": "e4768f33f6ea04e4",
+     "hash": "76aafd32a807ce59",
      "nulos": 0
     },
     "trimestre": {
-     "hash": "5aa9ed8062d76bf0",
+     "hash": "9e807584b1da319b",
      "nulos": 0
     }
    },
@@ -492,26 +564,26 @@
      true
     ]
    ],
-   "filas": 213,
-   "hash_filas": "a360ee559eced9aa",
-   "hash_filas_sin_float": "a360ee559eced9aa"
+   "filas": 216,
+   "hash_filas": "a1b033a30de81e87",
+   "hash_filas_sin_float": "a1b033a30de81e87"
   },
   "data/bronce/outc": {
    "columnas": {
     "caseid": {
-     "hash": "e9d41990de1c8b7d",
+     "hash": "0069a8c3b48f9486",
      "nulos": 0
     },
     "outc_cod": {
-     "hash": "d983ce9d59c64179",
-     "nulos": 26
+     "hash": "c1ea0f5001a3b55b",
+     "nulos": 27
     },
     "primaryid": {
-     "hash": "f744ff09b1092e2a",
+     "hash": "d89320a7478ae146",
      "nulos": 0
     },
     "trimestre": {
-     "hash": "39f3d009b287ac74",
+     "hash": "d39fab60879b50a9",
      "nulos": 0
     }
    },
@@ -537,30 +609,30 @@
      true
     ]
    ],
-   "filas": 264,
-   "hash_filas": "ca7deac59c4c8fc6",
-   "hash_filas_sin_float": "ca7deac59c4c8fc6"
+   "filas": 270,
+   "hash_filas": "dcb7d85063b9b92c",
+   "hash_filas_sin_float": "dcb7d85063b9b92c"
   },
   "data/bronce/reac": {
    "columnas": {
     "caseid": {
-     "hash": "1d73734799d30493",
+     "hash": "cb79d4af12f340c2",
      "nulos": 0
     },
     "drug_rec_act": {
-     "hash": "ae79d5ccdb9edada",
-     "nulos": 5106
+     "hash": "01fe29df56a83f6d",
+     "nulos": 5113
     },
     "primaryid": {
-     "hash": "c7b2635526a2f6eb",
+     "hash": "e29391803e377f16",
      "nulos": 0
     },
     "pt": {
-     "hash": "a9acb6c4ad6c4186",
+     "hash": "63fa6eb8deded4a6",
      "nulos": 1
     },
     "trimestre": {
-     "hash": "ea534a6b6c591e19",
+     "hash": "5d450cd6a52b255b",
      "nulos": 0
     }
    },
@@ -591,26 +663,26 @@
      true
     ]
    ],
-   "filas": 5106,
-   "hash_filas": "940584d16098f799",
-   "hash_filas_sin_float": "940584d16098f799"
+   "filas": 5113,
+   "hash_filas": "41649861b0571838",
+   "hash_filas_sin_float": "41649861b0571838"
   },
   "data/bronce/rpsr": {
    "columnas": {
     "caseid": {
-     "hash": "d34ba63eb61f364d",
+     "hash": "4b081280bcdff5ed",
      "nulos": 0
     },
     "primaryid": {
-     "hash": "2a9038048668cf9a",
+     "hash": "fe8276294767ef78",
      "nulos": 0
     },
     "rpsr_cod": {
-     "hash": "6408bd833cd39821",
+     "hash": "b7453bcd582fc54b",
      "nulos": 30
     },
     "trimestre": {
-     "hash": "ed521a3fa312b4a1",
+     "hash": "e670f2bbe7b7ab9b",
      "nulos": 0
     }
    },
@@ -636,42 +708,42 @@
      true
     ]
    ],
-   "filas": 351,
-   "hash_filas": "4e36bdafa266249d",
-   "hash_filas_sin_float": "4e36bdafa266249d"
+   "filas": 355,
+   "hash_filas": "54cdbdd73de8f8ab",
+   "hash_filas_sin_float": "54cdbdd73de8f8ab"
   },
   "data/bronce/ther": {
    "columnas": {
     "caseid": {
-     "hash": "d20cb5828fd02844",
+     "hash": "bdae97e7410a4b8b",
      "nulos": 0
     },
     "dsg_drug_seq": {
-     "hash": "b3cd531cc7344826",
+     "hash": "ace14d40772d604a",
      "nulos": 0
     },
     "dur": {
-     "hash": "645b2941027fca85",
-     "nulos": 177
+     "hash": "19a80399fe3eb303",
+     "nulos": 183
     },
     "dur_cod": {
-     "hash": "645b2941027fca85",
-     "nulos": 177
+     "hash": "19a80399fe3eb303",
+     "nulos": 183
     },
     "end_dt": {
-     "hash": "65a5b845d7acd939",
-     "nulos": 36
+     "hash": "82056be44dd9a1d2",
+     "nulos": 38
     },
     "primaryid": {
-     "hash": "0d657c07e87c9d53",
+     "hash": "62904757f4495717",
      "nulos": 0
     },
     "start_dt": {
-     "hash": "26fbae8c0bdc9777",
-     "nulos": 18
+     "hash": "26ecd5724f02a15e",
+     "nulos": 20
     },
     "trimestre": {
-     "hash": "98945121f90abd26",
+     "hash": "2041612a9710487c",
      "nulos": 0
     }
    },
@@ -717,98 +789,98 @@
      true
     ]
    ],
-   "filas": 177,
-   "hash_filas": "a0dade3d34c78ff7",
-   "hash_filas_sin_float": "a0dade3d34c78ff7"
+   "filas": 183,
+   "hash_filas": "2dbc18f6879630ae",
+   "hash_filas_sin_float": "2dbc18f6879630ae"
   },
   "data/oro/senales_prr_ror": {
    "columnas": {
     "a": {
-     "hash": "f465e85090159605",
+     "hash": "a66f6622107324fc",
      "max": 24.5,
      "min": 3.5,
      "nan": 0,
      "nulos": 0,
-     "suma": 116.0
+     "suma": 119.5
     },
     "b": {
-     "hash": "04bd6eebfc576502",
+     "hash": "ebe8b0c053c5996a",
      "max": 6.5,
      "min": 0.5,
      "nan": 0,
      "nulos": 0,
-     "suma": 37.0
+     "suma": 38.5
     },
     "c": {
-     "hash": "80cd7c0c06c07fb3",
+     "hash": "67f8bde05e2eb41b",
      "max": 550.5,
      "min": 0.5,
      "nan": 0,
      "nulos": 0,
-     "suma": 4070.0
+     "suma": 4071.5
     },
     "chi2": {
-     "hash": "ec7bdf56154942b3",
+     "hash": "1c0af118a9c64b70",
      "max": 519.0085291896493,
      "min": 0.6824415627165941,
      "nan": 0,
      "nulos": 0,
-     "suma": 2095.583420680791
+     "suma": 2598.176409343134
     },
     "d": {
-     "hash": "67b119fd13da4269",
+     "hash": "8158f100f0862dfc",
      "max": 1024.0,
      "min": 449.0,
      "nan": 0,
      "nulos": 0,
-     "suma": 10204.0
+     "suma": 11228.0
     },
     "drugname_norm": {
-     "hash": "767463798a597d64",
+     "hash": "db0baa8aa5fedd4d",
      "nulos": 0
     },
     "es_senal": {
-     "hash": "5dfe9acb704d2943",
+     "hash": "b490b0e880582f28",
      "nulos": 0
     },
     "prr": {
-     "hash": "8108913f853eeefe",
+     "hash": "c97e046f88b326d3",
      "max": 1150.3125,
      "min": 1.3879140825896235,
      "nan": 0,
      "nulos": 0,
-     "suma": 2070.0019905866616
+     "suma": 2548.568657253328
     },
     "pt_norm": {
-     "hash": "e8d956dae7b15621",
+     "hash": "31af53e788867c74",
      "nulos": 0
     },
     "ror": {
-     "hash": "23b4ede75f915274",
+     "hash": "b89efbf40f46bca0",
      "max": 2628.0,
      "min": 1.6564699859209011,
      "nan": 0,
      "nulos": 0,
-     "suma": 7430.338170719333
+     "suma": 9023.227059608222
     },
     "ror_ic_inf": {
-     "hash": "e1a27b78b582462b",
+     "hash": "31d6f659da56a595",
      "max": 131.4482469818953,
      "min": 0.4942139309974987,
      "nan": 0,
      "nulos": 0,
-     "suma": 502.3582944841188
+     "suma": 633.8065414660141
     },
     "ror_ic_sup": {
-     "hash": "8992d30715b102c1",
+     "hash": "d87f67ad80beb3d2",
      "max": 58602.411822302885,
      "min": 5.552034538400492,
      "nan": 0,
      "nulos": 0,
-     "suma": 139039.93233495168
+     "suma": 158342.5481598333
     },
     "ror_significativo": {
-     "hash": "b490b0e880582f28",
+     "hash": "0b22c7059063350d",
      "nulos": 0
     }
    },
@@ -879,31 +951,31 @@
      true
     ]
    ],
-   "filas": 14,
-   "hash_filas": "32443920ec0e3e98",
-   "hash_filas_sin_float": "735c1e353362a6aa"
+   "filas": 15,
+   "hash_filas": "e22ece6681d9235d",
+   "hash_filas_sin_float": "1f49f756632b99e8"
   },
   "data/plata/demo_curado": {
    "columnas": {
     "age": {
-     "hash": "0e5c54e7e626339b",
+     "hash": "d5f74ca4a6f4d8a6",
      "nulos": 58
     },
     "age_cod": {
-     "hash": "cb0b024b1a3674f7",
-     "nulos": 116
+     "hash": "09c93debbf5cae39",
+     "nulos": 117
     },
     "age_grp": {
      "hash": "232707db9f4d993b",
      "nulos": 1039
     },
     "age_years": {
-     "hash": "c6b379df3c244900",
+     "hash": "cc2618833dbb6b0d",
      "max": 120.0,
      "min": 0.0,
      "nan": 0,
-     "nulos": 519,
-     "suma": 17546.6
+     "nulos": 461,
+     "suma": 17547.13721461187
     },
     "auth_num": {
      "hash": "232707db9f4d993b",
@@ -914,7 +986,7 @@
      "nulos": 0
     },
     "caseversion": {
-     "hash": "153ab3d42b2f5db4",
+     "hash": "267ff0f2ca912497",
      "nulos": 0
     },
     "e_sub": {
@@ -922,27 +994,27 @@
      "nulos": 0
     },
     "event_dt": {
-     "hash": "223fc192453ffdf1",
-     "nulos": 207
+     "hash": "986c7ed0fa509a92",
+     "nulos": 208
     },
     "event_dt_parsed": {
-     "hash": "188f41875686805c",
-     "nulos": 414
+     "hash": "9435fee78701cc2d",
+     "nulos": 416
     },
     "fda_dt": {
-     "hash": "4624086ea6dc7927",
+     "hash": "af160ad4e82449b9",
      "nulos": 0
     },
     "fda_dt_parsed": {
-     "hash": "46c018d2cb2b8130",
+     "hash": "ec6aad974c2783d9",
      "nulos": 0
     },
     "i_f_code": {
-     "hash": "5a1660fddba804b4",
+     "hash": "3832700fa0f6e499",
      "nulos": 0
     },
     "init_fda_dt": {
-     "hash": "4624086ea6dc7927",
+     "hash": "af160ad4e82449b9",
      "nulos": 0
     },
     "lit_ref": {
@@ -962,32 +1034,32 @@
      "nulos": 1039
     },
     "occp_cod": {
-     "hash": "c2c5a3d9e6d5fc64",
+     "hash": "602ebbef5003b28e",
      "nulos": 0
     },
     "occr_country": {
-     "hash": "d775f494c8127e99",
-     "nulos": 70
+     "hash": "4b036f1110e74b5d",
+     "nulos": 69
     },
     "primaryid": {
-     "hash": "8f8068dd19e256dd",
+     "hash": "f1bed440a35cfdeb",
      "nulos": 0
     },
     "reporter_country": {
-     "hash": "04f25919f67cb1b5",
-     "nulos": 69
+     "hash": "c1f7a360b6bc13a6",
+     "nulos": 70
     },
     "rept_cod": {
-     "hash": "fbf58cfec43befc9",
+     "hash": "fb020697c480be1f",
      "nulos": 0
     },
     "rept_dt": {
-     "hash": "4624086ea6dc7927",
+     "hash": "af160ad4e82449b9",
      "nulos": 0
     },
     "sex": {
-     "hash": "ac49f067a325f49b",
-     "nulos": 207
+     "hash": "0e36e7900e6350b1",
+     "nulos": 208
     },
     "to_mfr": {
      "hash": "232707db9f4d993b",
@@ -1154,30 +1226,30 @@
     ]
    ],
    "filas": 1039,
-   "hash_filas": "1a120149320b9b48",
-   "hash_filas_sin_float": "4c14ec1cd262a92a"
+   "hash_filas": "1c8fab742b0e02aa",
+   "hash_filas_sin_float": "ed97ba650e622f95"
   },
   "data/plata/demo_geo": {
    "columnas": {
     "age": {
-     "hash": "0e5c54e7e626339b",
+     "hash": "d5f74ca4a6f4d8a6",
      "nulos": 58
     },
     "age_cod": {
-     "hash": "cb0b024b1a3674f7",
-     "nulos": 116
+     "hash": "09c93debbf5cae39",
+     "nulos": 117
     },
     "age_grp": {
      "hash": "232707db9f4d993b",
      "nulos": 1039
     },
     "age_years": {
-     "hash": "c6b379df3c244900",
+     "hash": "cc2618833dbb6b0d",
      "max": 120.0,
      "min": 0.0,
      "nan": 0,
-     "nulos": 519,
-     "suma": 17546.6
+     "nulos": 461,
+     "suma": 17547.13721461187
     },
     "auth_num": {
      "hash": "232707db9f4d993b",
@@ -1188,7 +1260,7 @@
      "nulos": 0
     },
     "caseversion": {
-     "hash": "153ab3d42b2f5db4",
+     "hash": "267ff0f2ca912497",
      "nulos": 0
     },
     "e_sub": {
@@ -1196,19 +1268,19 @@
      "nulos": 0
     },
     "event_dt": {
-     "hash": "223fc192453ffdf1",
-     "nulos": 207
+     "hash": "986c7ed0fa509a92",
+     "nulos": 208
     },
     "event_dt_parsed": {
-     "hash": "188f41875686805c",
-     "nulos": 414
+     "hash": "9435fee78701cc2d",
+     "nulos": 416
     },
     "fda_dt": {
-     "hash": "4624086ea6dc7927",
+     "hash": "af160ad4e82449b9",
      "nulos": 0
     },
     "fda_dt_parsed": {
-     "hash": "46c018d2cb2b8130",
+     "hash": "ec6aad974c2783d9",
      "nulos": 0
     },
     "geo_analizable": {
@@ -1216,11 +1288,11 @@
      "nulos": 0
     },
     "i_f_code": {
-     "hash": "5a1660fddba804b4",
+     "hash": "3832700fa0f6e499",
      "nulos": 0
     },
     "init_fda_dt": {
-     "hash": "4624086ea6dc7927",
+     "hash": "af160ad4e82449b9",
      "nulos": 0
     },
     "lit_ref": {
@@ -1240,36 +1312,36 @@
      "nulos": 1039
     },
     "nivel_geografico": {
-     "hash": "57b3003f90f1b362",
+     "hash": "1e71803015cbf21c",
      "nulos": 0
     },
     "occp_cod": {
-     "hash": "c2c5a3d9e6d5fc64",
+     "hash": "602ebbef5003b28e",
      "nulos": 0
     },
     "occr_country": {
-     "hash": "d775f494c8127e99",
-     "nulos": 70
+     "hash": "4b036f1110e74b5d",
+     "nulos": 69
     },
     "primaryid": {
-     "hash": "8f8068dd19e256dd",
+     "hash": "f1bed440a35cfdeb",
      "nulos": 0
     },
     "reporter_country": {
-     "hash": "04f25919f67cb1b5",
-     "nulos": 69
+     "hash": "c1f7a360b6bc13a6",
+     "nulos": 70
     },
     "rept_cod": {
-     "hash": "fbf58cfec43befc9",
+     "hash": "fb020697c480be1f",
      "nulos": 0
     },
     "rept_dt": {
-     "hash": "4624086ea6dc7927",
+     "hash": "af160ad4e82449b9",
      "nulos": 0
     },
     "sex": {
-     "hash": "ac49f067a325f49b",
-     "nulos": 207
+     "hash": "0e36e7900e6350b1",
+     "nulos": 208
     },
     "to_mfr": {
      "hash": "232707db9f4d993b",
@@ -1446,101 +1518,101 @@
     ]
    ],
    "filas": 1039,
-   "hash_filas": "49d9999f300e8641",
-   "hash_filas_sin_float": "bdb0ecf3b1ebce9d"
+   "hash_filas": "caa8aceb017e7b83",
+   "hash_filas_sin_float": "1d65a7e9a1f4faa8"
   },
   "data/plata/drug_curado": {
    "columnas": {
     "caseid": {
-     "hash": "ab024df018fd0329",
+     "hash": "310b866f92f06498",
      "nulos": 0
     },
     "cum_dose_chr": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "cum_dose_unit": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "dechal": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "dose_amt": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "dose_form": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "dose_freq": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "dose_unit": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "dose_vbm": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "drug_seq": {
-     "hash": "184a982d4c367539",
+     "hash": "ec7897333edff93f",
      "nulos": 0
     },
     "drugname": {
-     "hash": "600e147f99775ecf",
+     "hash": "1306b4fb029523ba",
      "nulos": 0
     },
     "drugname_norm": {
-     "hash": "a76a791bb1aabcc6",
+     "hash": "a31f078efcc1f7dc",
      "nulos": 0
     },
     "exp_dt": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "lot_num": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "nda_num": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "primaryid": {
-     "hash": "a3f32a09900dc833",
+     "hash": "f63c74fd3a1819f3",
      "nulos": 0
     },
     "prod_ai": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "rechal": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "rol": {
-     "hash": "7250943c37bf7f3c",
+     "hash": "df76cbaef43ae7cd",
      "nulos": 0
     },
     "role_cod": {
-     "hash": "472fbc47a5a812d1",
+     "hash": "b455f3ba62237b62",
      "nulos": 1
     },
     "route": {
-     "hash": "5f95fb4e9de29165",
-     "nulos": 1041
+     "hash": "fdcd75081d2d0d7a",
+     "nulos": 1042
     },
     "trimestre": {
-     "hash": "829fccc30802bc9a",
+     "hash": "37e81d3afda4ede9",
      "nulos": 0
     },
     "val_vbm": {
-     "hash": "cf0a072fc351dc66",
+     "hash": "a3380635b5fb606c",
      "nulos": 0
     }
    },
@@ -1661,34 +1733,34 @@
      true
     ]
    ],
-   "filas": 1041,
-   "hash_filas": "2d0c9f8a4a2cc1ad",
-   "hash_filas_sin_float": "2d0c9f8a4a2cc1ad"
+   "filas": 1042,
+   "hash_filas": "3c1913730f2b8858",
+   "hash_filas_sin_float": "3c1913730f2b8858"
   },
   "data/plata/indi_curado": {
    "columnas": {
     "caseid": {
-     "hash": "28f58cae641664a0",
+     "hash": "d8a95dd201848ced",
      "nulos": 0
     },
     "indi_drug_seq": {
-     "hash": "dd557646a75db74e",
+     "hash": "b183754c9a073b54",
      "nulos": 0
     },
     "indi_pt": {
-     "hash": "a4265f26610c1352",
+     "hash": "25fc85492e1a3cf1",
      "nulos": 0
     },
     "indi_pt_norm": {
-     "hash": "5c3be24144937158",
+     "hash": "074e4d8e349a2b5b",
      "nulos": 0
     },
     "primaryid": {
-     "hash": "b0c39a479d94118c",
+     "hash": "cbb365f38744de6f",
      "nulos": 0
     },
     "trimestre": {
-     "hash": "c47fe975582ff57d",
+     "hash": "79c839ed4dd226cc",
      "nulos": 0
     }
    },
@@ -1724,30 +1796,30 @@
      true
     ]
    ],
-   "filas": 141,
-   "hash_filas": "6f754b1789d53b8d",
-   "hash_filas_sin_float": "6f754b1789d53b8d"
+   "filas": 142,
+   "hash_filas": "09e9ba2e60c81790",
+   "hash_filas_sin_float": "09e9ba2e60c81790"
   },
   "data/plata/outc_curado": {
    "columnas": {
     "caseid": {
-     "hash": "d24b3660f0bf90ac",
+     "hash": "faff09b473faf88d",
      "nulos": 0
     },
     "outc_cod": {
-     "hash": "03207e444035a18c",
+     "hash": "895ca1496bfacede",
      "nulos": 0
     },
     "outc_cod_norm": {
-     "hash": "08707c86094f71f7",
+     "hash": "ee7e64df29dcde50",
      "nulos": 0
     },
     "primaryid": {
-     "hash": "b5c3fc0215b0d700",
+     "hash": "f0182e06b4913296",
      "nulos": 0
     },
     "trimestre": {
-     "hash": "db8dad1778a45742",
+     "hash": "31630069feb535cc",
      "nulos": 0
     }
    },
@@ -1778,34 +1850,34 @@
      true
     ]
    ],
-   "filas": 234,
-   "hash_filas": "af12d9926bec8059",
-   "hash_filas_sin_float": "af12d9926bec8059"
+   "filas": 237,
+   "hash_filas": "133de424e5ebd32f",
+   "hash_filas_sin_float": "133de424e5ebd32f"
   },
   "data/plata/reac_curado": {
    "columnas": {
     "caseid": {
-     "hash": "32a841aac868eb20",
+     "hash": "29e62c594cf99f76",
      "nulos": 0
     },
     "drug_rec_act": {
-     "hash": "f92cfb73dfdff25c",
-     "nulos": 5100
+     "hash": "359beee6de74ea86",
+     "nulos": 5102
     },
     "primaryid": {
-     "hash": "16381f061e6eaca7",
+     "hash": "b52b084f00fd1a62",
      "nulos": 0
     },
     "pt": {
-     "hash": "a76bb4929a48874a",
+     "hash": "98705cc1526beb49",
      "nulos": 0
     },
     "pt_norm": {
-     "hash": "9a18da2e1abab4b4",
+     "hash": "72c557a07e742fb9",
      "nulos": 0
     },
     "trimestre": {
-     "hash": "74a505b10561aba2",
+     "hash": "2730d3d9ccde71bc",
      "nulos": 0
     }
    },
@@ -1841,30 +1913,30 @@
      true
     ]
    ],
-   "filas": 5100,
-   "hash_filas": "0cd956a7e389681d",
-   "hash_filas_sin_float": "0cd956a7e389681d"
+   "filas": 5102,
+   "hash_filas": "cb3e11098ac5bd00",
+   "hash_filas_sin_float": "cb3e11098ac5bd00"
   },
   "data/plata/rpsr_curado": {
    "columnas": {
     "caseid": {
-     "hash": "e8d805b5a5b41e2c",
+     "hash": "a0f602205a776804",
      "nulos": 0
     },
     "primaryid": {
-     "hash": "8c9aaedb4c3c4688",
+     "hash": "955edb7dd5d814de",
      "nulos": 0
     },
     "rpsr_cod": {
-     "hash": "4e03c97d1ad7e43d",
+     "hash": "8ab0b21cd69ecb58",
      "nulos": 0
     },
     "rpsr_cod_norm": {
-     "hash": "76dd5705c9c6dbb9",
+     "hash": "b38a3fa5858dc2d4",
      "nulos": 0
     },
     "trimestre": {
-     "hash": "95cd1ed1248a6875",
+     "hash": "4b156f491a2c99c4",
      "nulos": 0
     }
    },
@@ -1895,54 +1967,54 @@
      true
     ]
    ],
-   "filas": 317,
-   "hash_filas": "e7c5cba3d734d0c9",
-   "hash_filas_sin_float": "e7c5cba3d734d0c9"
+   "filas": 318,
+   "hash_filas": "71f06ecc726cae3e",
+   "hash_filas_sin_float": "71f06ecc726cae3e"
   },
   "data/plata/ther_curado": {
    "columnas": {
     "caseid": {
-     "hash": "162b6df25020cb4f",
+     "hash": "396655af352de272",
      "nulos": 0
     },
     "dsg_drug_seq": {
-     "hash": "63155704fc8e380e",
+     "hash": "df9f5416d48ac420",
      "nulos": 0
     },
     "dur": {
-     "hash": "eb7d425b0555da31",
-     "nulos": 173
+     "hash": "c623af8783354e70",
+     "nulos": 176
     },
     "dur_cod": {
-     "hash": "eb7d425b0555da31",
-     "nulos": 173
+     "hash": "c623af8783354e70",
+     "nulos": 176
     },
     "duracion_dias": {
-     "hash": "7db965b9b1e17f5f",
-     "nulos": 115
+     "hash": "fe4c6796d252b71a",
+     "nulos": 116
     },
     "end_dt": {
-     "hash": "5973ce716cf7bf1d",
+     "hash": "c17a72f30f392d62",
      "nulos": 36
     },
     "end_dt_parsed": {
-     "hash": "80a2791e4d5a5b61",
+     "hash": "3723e1fb34487298",
      "nulos": 36
     },
     "primaryid": {
-     "hash": "4b769787bf014e07",
+     "hash": "1831e8f9ebfebe1f",
      "nulos": 0
     },
     "start_dt": {
-     "hash": "460d48bfbe91f900",
+     "hash": "92da023c1a452b20",
      "nulos": 18
     },
     "start_dt_parsed": {
-     "hash": "59cacd225b49649c",
+     "hash": "ae7ff9d3d7e6a4d2",
      "nulos": 38
     },
     "trimestre": {
-     "hash": "8d76ad577d57ad4d",
+     "hash": "d14d355bcc5a72f8",
      "nulos": 0
     }
    },
@@ -2003,9 +2075,9 @@
      true
     ]
    ],
-   "filas": 173,
-   "hash_filas": "1630e9873c94a1dc",
-   "hash_filas_sin_float": "1630e9873c94a1dc"
+   "filas": 176,
+   "hash_filas": "3617e39bdda050f9",
+   "hash_filas_sin_float": "3617e39bdda050f9"
   }
  },
  "version": 1

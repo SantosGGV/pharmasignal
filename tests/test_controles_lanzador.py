@@ -60,12 +60,20 @@ def _crear_mundo(raiz):
             campos = CABECERAS[tabla].split("$")
             lineas = [CABECERAS[tabla]] + ["$".join(f[c] for c in campos) for f in filas]
             (ascii_dir / f"{tabla.upper()}{yy}.txt").write_text("\n".join(lineas) + "\n", encoding="utf-8")
+        # La lista de eliminados del trimestre (1.0): un id sin DEMO.
+        borrados = ascii_dir.parent / "Deleted"
+        borrados.mkdir()
+        (borrados / f"DELETE{yy}.txt").write_text("1234567\n", encoding="utf-8")
     for tabla in TABLAS:
         todas = [dict(f, trimestre=t) for t in TRIMESTRES
                  for f in _filas(tabla, t, PAISES_RECODIFICADOS if t == ULTIMO else PAISES_BASE)]
         write_deltalake(str(raiz / "data" / "bronce" / tabla), pa.Table.from_pylist(todas))
         if tabla == "demo":
             write_deltalake(str(raiz / "data" / "plata" / "demo_curado"), pa.Table.from_pylist(todas))
+    eliminados = [{"caseid": "1234567", "id_original": "1234567", "trimestre_lista": t,
+                   "fichero": f"faers_ascii_{t}/Deleted/DELETE{t[2:4]}Q{t[5]}.txt", "linea": 1,
+                   "formato": "delete", "valido": True} for t in TRIMESTRES]
+    write_deltalake(str(raiz / "data" / "bronce" / "deleted"), pa.Table.from_pylist(eliminados))
     sumas = []
     raw = raiz / "data" / "raw"
     for f in sorted(raw.rglob("*.txt")):
@@ -120,7 +128,7 @@ def copia(plantilla, tmp_path):
         texto = texto.replace(antes, despues)
     # Sin las aceptaciones reales de la 0.6: cada prueba añade las suyas con _aceptar().
     entradas = list(re.finditer(r"^\[\[controles\.aceptados\]\]$", texto, re.MULTILINE))
-    assert len(entradas) == 28
+    assert len(entradas) == 27
     texto = texto[:entradas[0].start()]
     (raiz / "config.toml").write_text(texto, encoding="utf-8")
     return raiz
@@ -235,7 +243,7 @@ def test_el_json_tiene_todas_las_evaluaciones_las_versiones_y_ninguna_ruta_absol
     assert len(datos["controles"]["aceptados"]) == 2
 
     # Versiones Delta: las mismas antes y después (solo lectura).
-    assert set(datos["versiones_delta"]) == {f"bronce/{t}" for t in TABLAS} | {"plata/demo_curado"}
+    assert set(datos["versiones_delta"]) == {f"bronce/{t}" for t in TABLAS} | {"bronce/deleted", "plata/demo_curado"}
     assert all(v["antes"] == v["despues"] for v in datos["versiones_delta"].values())
 
     # Todas las evaluaciones, no solo los hallazgos.
@@ -413,7 +421,7 @@ def test_en_todos_los_controles_evaluados_es_pasan_mas_bajo_suelo_mas_hallazgos(
 def test_suma_sin_fichero_cuenta_lo_que_pasa(copia):
     r = ct.ejecutar_controles(_rutas(copia), [], True)
     d = r["contadores"]["suma_sin_fichero"]
-    assert d["evaluados"] == len(TABLAS) * len(TRIMESTRES)  # una entrada por .txt
+    assert d["evaluados"] == (len(TABLAS) + 1) * len(TRIMESTRES)  # una entrada por .txt (las 7 tablas y la lista de eliminados)
     assert (d["pasan"], d["hallazgos"]) == (d["evaluados"], 0)
 
 

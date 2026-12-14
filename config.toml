@@ -38,6 +38,17 @@ chi2_min = 4.0
 # estrictamente mayor que este valor.
 ror_ic_inf_umbral = 1.0
 
+[ingesta]
+# Casos eliminados (1.0). Un id de las listas de la FDA con más cifras que estas
+# no se compara: se guarda con valido = false y es un fallo de control
+# (deleted_id_invalido). Los caseid reales miden 7 u 8 cifras.
+eliminados_max_cifras = 9
+
+[curacion]
+# Horas por año con las que curar_demo.py pasa la edad en horas (age_cod HR) a
+# años: 365 días de 24 horas, como DY / 365 (1.0).
+horas_por_anio = 8760
+
 [interfaz]
 # Respaldo mínimo, en casos, para que una señal según criterio PRR se muestre
 # como «señal con respaldo» en la interfaz. validar_senales.py aplica el mismo
@@ -305,10 +316,9 @@ codigo_factor_aviso = 2.0
 # única columna de país que entra en cifras; occr_country queda fuera porque no
 # entra en cifras y se revisa en la 1.12 (R11). role_cod define la exposición (PS).
 columnas_codigo = ["demo.reporter_country", "drug.role_cod"]
-# Códigos de age_cod que curar_demo.py convierte a años. HR (hora) es un código
-# válido de FAERS (ASC_NTS) pero curar_demo.py no lo convierte (R1): no es
-# desconocido, es no normalizado, y el control lo vigila sin corregirlo (la 1.0).
-age_cod_normalizados = ["YR", "DEC", "MON", "WK", "DY"]
+# Códigos de age_cod que curar_demo.py convierte a años. Desde la 1.0 incluye HR
+# (hora, un código válido de FAERS), que se divide por [curacion] horas_por_anio.
+age_cod_normalizados = ["YR", "DEC", "MON", "WK", "DY", "HR"]
 # Memoria máxima y filas por lote de la lectura de raw, bronce y plata sin Spark.
 memoria_gb = 6
 filas_lote = 1000000
@@ -347,7 +357,8 @@ rpsr = "primaryid$caseid$rpsr_cod"
 # tupla exacta (control, tabla, columna, codigo, trimestres, sentido), sin
 # comodines y con los trimestres explícitos, más clase (A a D), motivo, evidencia y
 # referencia. Solo cubren fallos. 2026q1 se añade en la 3.1, no antes.
-# A1 (el EEE pasa a EU desde 2025q3) son 23 entradas; A2, B1 a B3 y K1 (HR), una cada una.
+# A1 (el EEE pasa a EU desde 2025q3) son 23 entradas; A2 y B1 a B3, una cada una. La K1 (HR sin
+# convertir, 24 trimestres) se retiró en la 1.0: curar_demo.py ya convierte HR.
 
 
 [[controles.aceptados]]
@@ -673,17 +684,3 @@ clase = "B"
 motivo = "Aumento del número de notificaciones con código coherente (142 de 152 ocurren en IS, todas expeditas, repartidas entre 31 remitentes); causa del aumento no identificada"
 evidencia = "n=152 frente a m=23.0 en 2023q1. JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae; consulta.py en 5d2d6a8 sobre bronce/demo v5"
 referencia = "docs/ciencia/2026-12-07_0.6-hallazgos.md, B3; docs/decisiones/0043-aceptaciones-controles-0-6.md"
-
-[[controles.aceptados]]
-control = "age_cod_sin_normalizar"
-tabla = "demo"
-columna = "age_cod"
-codigo = "HR"
-trimestres = ["2020q1", "2020q2", "2020q3", "2020q4", "2021q1", "2021q2", "2021q3", "2021q4",
-              "2022q1", "2022q2", "2022q3", "2022q4", "2023q1", "2023q2", "2023q3", "2023q4",
-              "2024q1", "2024q2", "2024q3", "2024q4", "2025q1", "2025q2", "2025q3", "2025q4"]
-sentido = "ninguno"
-clase = "A"
-motivo = "Fallo conocido: HR (hora) es un código válido de FAERS que curar_demo.py no convierte a años; edad nula. Corrección en la 1.0"
-evidencia = "208 casos en plata/demo_curado v9, en los 24 trimestres (de 2 a 22 por trimestre); coincide con la medida del 05/12 (H4). JSON 952ece282d5f57f3f47f3de02f20bc04aeb47ba31dee7278509c7df8b8be7eae"
-referencia = "docs/criterio.md, Fallos conocidos (age_cod); docs/ciencia/2026-12-07_0.6-hallazgos.md, K1; docs/criterio.md (Fallos conocidos); docs/decisiones/0043-aceptaciones-controles-0-6.md"

@@ -23,6 +23,7 @@ Los datos son sintéticos: una señal de la muestra es un artefacto de su diseñ
 no significa nada clínico. Una señal no es causalidad.
 """
 
+import hashlib
 import json
 import math
 import re
@@ -36,8 +37,9 @@ MUESTRA = Path(__file__).resolve().parent / "muestra"
 CRITERIO = RAIZ / "docs" / "criterio.md"
 
 TABLAS = ["DEMO", "DRUG", "REAC", "OUTC", "INDI", "THER", "RPSR"]
+# HR: 8760 horas por año (dictamen de la 1.0, D5), a mano y sin leer config.toml.
 FACTOR_EDAD = {"YR": ("*", 1.0), "DEC": ("*", 10.0), "MON": ("/", 12.0), "WK": ("/", 52.0),
-               "DY": ("/", 365.0)}
+               "DY": ("/", 365.0), "HR": ("/", 8760.0)}
 ROLES = {"PS", "SS", "C", "I"}
 RELLENO_FARMACO = r"farmaco relleno \d{4}"
 RELLENO_REACCION = r"reaccion (?:relleno|unica) \d{4}"
@@ -56,7 +58,11 @@ REGLAS = {
     "n_base": "pares",                # "demo": N = todos los reportes de demo_curado
     "contar": "reportes",             # "filas": a, a + b y a + c cuentan filas de pares
     "roles": ("PS",),                 # roles que entran en los pares
+    "excluir_eliminados": True,       # 1.0: sacar los caseid de las listas de la FDA antes de deduplicar
     "deduplicar": True,
+    "desempate_trimestre": "desc",    # 1.0: con caseversion igual gana el trimestre más reciente; "asc", el más antiguo
+    "hr_a_anos": True,                # 1.0: HR se convierte a años
+    "horas_por_anio": 8760.0,
     "caseversion_texto": False,       # ordenar caseversion como texto
     "alinear": True,                  # DRUG y REAC solo con primaryid de demo_curado
     "quitar_parentesis": True,
@@ -74,6 +80,25 @@ def leer_umbrales(ruta=CRITERIO):
         if m:
             valores[m.group(1).split(".", 1)[1]] = json.loads(m.group(2))
     return valores
+
+
+def _leer_eliminados(muestra):
+    """Listas de eliminados (1.0): (caseid de cada línea válida con su trimestre, líneas vacías).
+
+    Con `str.splitlines` y `strip`, aparte de la lectura de calcular_esperado.py.
+    """
+    filas, vacias = [], 0
+    for carpeta in sorted(Path(muestra).glob("faers_ascii_*")):
+        ficheros = [f for f in carpeta.glob("*/*.txt") if f.parent.name.lower() == "deleted"]
+        assert len(ficheros) == 1, (carpeta, ficheros)
+        for linea in ficheros[0].read_text(encoding="ascii").splitlines():
+            id_ = linea.strip()
+            if not id_:
+                vacias += 1
+            else:
+                filas.append((id_ if re.fullmatch(r"[0-9]{1,9}", id_) else None,
+                              carpeta.name.replace("faers_ascii_", "")))
+    return filas, vacias
 
 
 def _leer(muestra, tabla):
@@ -102,17 +127,35 @@ def _fecha(serie):
     return pd.to_datetime(serie.where(valida), format="%Y%m%d", errors="coerce")
 
 
-def _plata(bronce, r):
+def _hash(fila):
+    # sha256 de las columnas de DEMO en orden, con "" en los nulos y unidas con "$", más el trimestre.
+    valores = ["" if v is None else v for v in fila]
+    return hashlib.sha256("$".join(valores).encode("ascii")).hexdigest()
+
+
+def _plata(bronce, r, eliminados=frozenset()):
     demo = bronce["DEMO"].copy()
+    if r["excluir_eliminados"]:
+        demo = demo[~demo["caseid"].isin(eliminados)]
     if r["deduplicar"]:
-        clave = demo["caseversion"] if r["caseversion_texto"] else demo["caseversion"].astype(int)
-        demo = (demo.assign(_orden=clave).sort_values(["caseid", "_orden"], ascending=[True, False])
-                .drop_duplicates("caseid").drop(columns="_orden"))
+        columnas = [c for c in demo.columns if c != "trimestre"] + ["trimestre"]
+        trimestre = demo["trimestre"] if r["desempate_trimestre"] == "desc" else \
+            demo["trimestre"].map(lambda q: "".join(chr(255 - ord(c)) for c in q))
+        orden = demo.assign(
+            _v=demo["caseversion"] if r["caseversion_texto"] else demo["caseversion"].astype(int),
+            _q=trimestre, _p=demo["primaryid"].astype(int),
+            _h=[_hash(f) for f in demo[columnas].itertuples(index=False, name=None)])
+        demo = (orden.sort_values(["caseid", "_v", "_q", "_p", "_h"], ascending=[True] + [False] * 4)
+                .drop_duplicates("caseid").drop(columns=["_v", "_q", "_p", "_h"]))
     demo = demo.sort_values("primaryid").reset_index(drop=True)
     edad = demo["age"].astype(float)
     anos = pd.Series(np.nan, index=demo.index)
     for codigo, (op, k) in FACTOR_EDAD.items():
+        if codigo == "HR" and not r["hr_a_anos"]:
+            continue
         es = demo["age_cod"] == codigo
+        if codigo == "HR":
+            k = r["horas_por_anio"]
         anos[es] = edad[es] * k if op == "*" else edad[es] / k
     demo["age_years"] = anos.where((anos >= 0) & (anos <= 120))
     demo["reporter_country"] = _upper_trim(demo["reporter_country"])
@@ -253,6 +296,25 @@ def _relleno(serie, patron):
     return {"filas": len(s), "distintos": int(s.nunique())}
 
 
+def _resumen_eliminados(lineas, vacias, bronce_demo, demo):
+    validas = [(i, q) for i, q in lineas if i is not None]
+    ids = {i for i, _ in validas}
+    primera = pd.Series({i: min(q for j, q in validas if j == i) for i in ids}, dtype=object)
+    con_demo = ids & set(bronce_demo["caseid"])
+    ultimo_demo = bronce_demo.groupby("caseid")["trimestre"].max()
+    return {
+        "lineas_descartadas_vacias": vacias,
+        "filas_deleted": len(lineas), "validas": len(validas), "invalidas": len(lineas) - len(validas),
+        "caseid_distintos": len(ids), "caseid_con_demo": len(con_demo), "caseid_sin_demo": len(ids - con_demo),
+        "reaparecidos": int(sum(ultimo_demo[i] > primera[i] for i in con_demo)),
+        "filas_demo_excluidas": int(bronce_demo["caseid"].isin(ids).sum()),
+        "casos_excluidos": len(con_demo),
+        "casos_antes_de_excluir": int(bronce_demo["caseid"].nunique()),
+        "casos_despues_de_excluir": int(demo["caseid"].nunique()),
+        "por_trimestre_lista": _dist(pd.Series([q for _, q in validas], dtype=object)),
+    }
+
+
 def _resumen_plata(p):
     demo, drug, reac, ther, geo = (p[k] for k in ("demo_curado", "drug_curado", "reac_curado",
                                                    "ther_curado", "demo_geo"))
@@ -260,6 +322,8 @@ def _resumen_plata(p):
         "demo_curado": {**_base(demo), "caseid_distintos": int(demo["caseid"].nunique()),
                         "caseversion": _dist(demo["caseversion"]), "sex": _dist(demo["sex"]),
                         "age_years_nulos": int(demo["age_years"].isna().sum()),
+                        "age_hr_convertidas": int(((demo["age_cod"] == "HR") & demo["age_years"].notna()).sum()),
+                        "age_con_edad_sin_unidad": int((demo["age"].notna() & demo["age_cod"].isna()).sum()),
                         "age_years": _dist(demo["age_years"]),
                         "reporter_country": _dist(demo["reporter_country"]),
                         "occr_country": _dist(demo["occr_country"]),
@@ -321,7 +385,9 @@ def calcular(muestra=MUESTRA, **reglas):
         if r[clave] is None:
             r[clave] = umbrales[clave]
     bronce = {t: _leer(muestra, t) for t in TABLAS}
-    plata = _plata(bronce, r)
+    lineas, vacias = _leer_eliminados(muestra)
+    eliminados = {i for i, _ in lineas if i is not None}
+    plata = _plata(bronce, r, eliminados)
     n, filas = _oro(plata, r)
     return {
         "d_corregida": r["d_corregida"],
@@ -329,8 +395,11 @@ def calcular(muestra=MUESTRA, **reglas):
                                "chi2_min": float(r["chi2_min"]),
                                "ror_ic_inf_umbral": float(r["ror_ic_inf_umbral"])},
                      "geografia": {"trimestres_recodificados": list(r["trimestres_recodificados"])}},
-        "bronce": {t.lower(): {"filas": len(df), "por_trimestre": _dist(df["trimestre"])}
-                   for t, df in bronce.items()},
+        "bronce": {**{t.lower(): {"filas": len(df), "por_trimestre": _dist(df["trimestre"])}
+                      for t, df in bronce.items()},
+                   "deleted": {"filas": len(lineas),
+                               "por_trimestre_lista": _dist(pd.Series([q for _, q in lineas], dtype=object))}},
+        "eliminados": _resumen_eliminados(lineas, vacias, bronce["DEMO"], plata["demo_curado"]),
         "plata": _resumen_plata(plata),
         "oro": {"senales_prr_ror": {
             "n": int(n), "combinaciones": len(filas),
