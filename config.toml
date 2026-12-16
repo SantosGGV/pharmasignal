@@ -134,9 +134,11 @@ rutas_nivel_a = [
 ]
 # La 1.0 añadió [ingesta] y [curacion], que cambian los datos de entrada, y
 # [controles] decide qué fallos de los datos se aceptan: también son nivel A.
+# La 1.1 añade [rxnorm]: decide cómo se normalizan los nombres de fármaco y,
+# con ello, qué combinaciones fármaco-reacción se agrupan.
 secciones_nivel_a = [
   "senal", "interfaz", "listados", "geografia", "explorador", "referencia",
-  "ingesta", "curacion", "controles",
+  "ingesta", "curacion", "controles", "rxnorm",
 ]
 # Los de esta lista, además, no se editan en modo autónomo: los ejecutan los
 # hooks, autonomo.sh o el integrador fuera del sandbox.
@@ -301,6 +303,46 @@ motivo = "no escribe tablas: lee raw, bronce y plata y solo decide si el pipelin
 [[referencia.fuera]]
 script = "src/analisis/validar_senales.py"
 motivo = "sus controles son pares fármaco-reacción reales, que la muestra sintética no contiene"
+
+[rxnorm]
+# Normalización de nombres de fármacos con RxNorm (1.1). Lo lee el módulo de
+# RxNav; las equivalencias resultantes son datos versionados y no tocan raw.
+# API de RxNav (NLM): solo esta URL base. El dominio está en [autonomia].dominios.
+url_base = "https://rxnav.nlm.nih.gov/REST"
+# Peticiones por segundo como máximo (el límite de RxNav es de 20 por IP y
+# segundo; se deja la mitad de margen).
+peticiones_por_segundo = 10
+# Reintentos tras un fallo de red o un 5xx, y espera máxima de cada petición.
+reintentos = 3
+timeout_s = 30
+# Tope de bytes de una respuesta: una más grande se rechaza (entrada externa).
+max_bytes_respuesta = 5000000
+# Caché local de las respuestas de RxNav; fuera del repo y de la base de datos.
+# El «~» se expande al leerla.
+cache = "~/.cache/pharmasignal/rxnav"
+# Carpeta de las equivalencias versionadas, relativa a la raíz del repositorio.
+# La variable PHARMASIGNAL_EQUIVALENCIAS la sobreescribe, solo para la prueba
+# de referencia.
+equivalencias = "data/diccionarios/rxnorm"
+# Largo, en caracteres hexadecimales, de la huella de las equivalencias.
+huella_hex = 16
+# Tamaño máximo, en KB, de cada fichero de equivalencias versionado.
+fichero_max_kb = 1000
+# Lista cerrada de palabras de forma farmacéutica (en minúsculas): se quitan del
+# nombre de un fármaco antes de buscarlo en RxNorm. Ampliarla es una decisión
+# con ADR, porque cambia qué nombres se emparejan.
+palabras_forma = [
+  "tablet", "tablets", "capsule", "capsules", "injection", "injectable",
+  "solution", "suspension", "syrup", "elixir", "cream", "ointment", "gel",
+  "lotion", "patch", "spray", "powder", "granules", "drops", "inhaler",
+  "suppository", "film", "lozenge", "implant", "emulsion", "foam",
+]
+# Cobertura mínima (proporción de notificaciones con el fármaco principal
+# emparejado) para dar por buena una versión de las equivalencias.
+cobertura_min = 0.95
+# Memoria máxima, en GB, y filas por lote de la lectura sin Spark.
+memoria_gb = 6
+filas_lote = 1000000
 
 [controles]
 # Controles por trimestre (0.6). Valores preregistrados en

@@ -242,3 +242,72 @@ CONTROLES_FILAS_LOTE = _cfg["controles"]["filas_lote"]
 CONTROLES_SUMAS_RAW = str(RAIZ_REPO / _cfg["controles"]["sumas_raw"])
 CONTROLES_CABECERAS = dict(_cfg["controles"]["cabeceras"])
 CONTROLES_ACEPTADOS = [dict(a) for a in _cfg["controles"].get("aceptados", [])]
+
+
+def _validar_rxnorm(sec):
+    """Comprueba tipos y rangos de [rxnorm]; falla con un mensaje claro si no encajan."""
+    esperados = {
+        "url_base": str,
+        "peticiones_por_segundo": (int, float),
+        "reintentos": int,
+        "timeout_s": (int, float),
+        "max_bytes_respuesta": int,
+        "cache": str,
+        "equivalencias": str,
+        "huella_hex": int,
+        "fichero_max_kb": int,
+        "cobertura_min": float,
+        "memoria_gb": (int, float),
+        "filas_lote": int,
+    }
+    for clave, tipo in esperados.items():
+        if clave not in sec:
+            raise KeyError(f"config.toml: falta «{clave}» en [rxnorm]")
+        if isinstance(sec[clave], bool) or not isinstance(sec[clave], tipo):
+            raise TypeError(f"config.toml: «{clave}» de [rxnorm] tiene un tipo no válido")
+    for clave in ("peticiones_por_segundo", "timeout_s", "max_bytes_respuesta", "huella_hex",
+                  "fichero_max_kb", "memoria_gb", "filas_lote"):
+        if not sec[clave] > 0:
+            raise ValueError(f"config.toml: «{clave}» de [rxnorm] tiene que ser mayor que 0")
+    if sec["reintentos"] < 0:
+        raise ValueError("config.toml: «reintentos» de [rxnorm] no puede ser negativo")
+    if not 0 < sec["cobertura_min"] <= 1:
+        raise ValueError("config.toml: «cobertura_min» de [rxnorm] tiene que estar entre 0 (excluido) y 1")
+    # La huella es un trozo de un sha256 (64 caracteres hexadecimales).
+    if not 8 <= sec["huella_hex"] <= 64:
+        raise ValueError("config.toml: «huella_hex» de [rxnorm] tiene que estar entre 8 y 64")
+    # Solo HTTPS y sin barra final, para componer las rutas con f-strings.
+    if not sec["url_base"].startswith("https://") or sec["url_base"].endswith("/"):
+        raise ValueError("config.toml: «url_base» de [rxnorm] tiene que ser https y sin «/» final")
+    for clave in ("cache", "equivalencias"):
+        if not sec[clave].strip():
+            raise ValueError(f"config.toml: «{clave}» de [rxnorm] no puede estar vacío")
+    palabras = sec.get("palabras_forma")
+    if not isinstance(palabras, list) or not palabras or not all(isinstance(p, str) and p for p in palabras):
+        raise TypeError("config.toml: «palabras_forma» de [rxnorm] tiene que ser una lista de textos no vacía")
+    if any(p != p.strip().lower() or " " in p for p in palabras):
+        raise ValueError("config.toml: cada palabra de «palabras_forma» tiene que ir en minúsculas, sin espacios")
+    if len(set(palabras)) != len(palabras):
+        raise ValueError("config.toml: «palabras_forma» de [rxnorm] tiene palabras repetidas")
+
+
+_validar_rxnorm(_cfg["rxnorm"])
+
+# Normalización con RxNorm (1.1). Las equivalencias son datos versionados: van
+# resueltas contra la raíz del repo, no contra BASE. PHARMASIGNAL_EQUIVALENCIAS
+# las sobreescribe, solo para la prueba de referencia.
+RXNORM_URL_BASE = _cfg["rxnorm"]["url_base"]
+RXNORM_PETICIONES_POR_SEGUNDO = _cfg["rxnorm"]["peticiones_por_segundo"]
+RXNORM_REINTENTOS = _cfg["rxnorm"]["reintentos"]
+RXNORM_TIMEOUT_S = _cfg["rxnorm"]["timeout_s"]
+RXNORM_MAX_BYTES_RESPUESTA = _cfg["rxnorm"]["max_bytes_respuesta"]
+RXNORM_CACHE = str(Path(_cfg["rxnorm"]["cache"]).expanduser())
+RXNORM_EQUIVALENCIAS = str(
+    Path(os.environ.get("PHARMASIGNAL_EQUIVALENCIAS") or RAIZ_REPO / _cfg["rxnorm"]["equivalencias"]).expanduser()
+)
+RXNORM_HUELLA_HEX = _cfg["rxnorm"]["huella_hex"]
+RXNORM_FICHERO_MAX_KB = _cfg["rxnorm"]["fichero_max_kb"]
+RXNORM_PALABRAS_FORMA = list(_cfg["rxnorm"]["palabras_forma"])
+RXNORM_COBERTURA_MIN = _cfg["rxnorm"]["cobertura_min"]
+RXNORM_MEMORIA_GB = _cfg["rxnorm"]["memoria_gb"]
+RXNORM_FILAS_LOTE = _cfg["rxnorm"]["filas_lote"]
