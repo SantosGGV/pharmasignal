@@ -122,6 +122,22 @@ ficheros_protegidos = [
   ".gitattributes", ".dockerignore", ".bandit", "pyproject.toml", "setup.cfg",
   "tests/test_repo_limpio.py", "tests/test_autorizar.py", "docs/img/",
 ]
+# Nivel A para integrar.sh --auto (0.16-codigos, ADR 0096): una rama que toca
+# estas rutas (mismo criterio de carpeta y prefijo que arriba) o cambia estas
+# secciones de config.toml cuenta como de nivel A aunque su Cierre diga otra
+# cosa, y solo se integra sola si el Cierre trae la medición sobre datos reales
+# y el dictamen final del científico. Sin la marca «- Nivel:» también es A.
+rutas_nivel_a = [
+  "src/analisis/", "src/curacion/", "src/ingesta/", "tests/referencia/",
+  "docs/criterio.md", "data/diccionarios/", "src/config.py", "src/sello.py",
+  "tests/test_criterio.py", "tests/test_prr_ror.py", "tests/test_referencia", "src/lanzador.py",
+]
+# La 1.0 añadió [ingesta] y [curacion], que cambian los datos de entrada, y
+# [controles] decide qué fallos de los datos se aceptan: también son nivel A.
+secciones_nivel_a = [
+  "senal", "interfaz", "listados", "geografia", "explorador", "referencia",
+  "ingesta", "curacion", "controles",
+]
 # Los de esta lista, además, no se editan en modo autónomo: los ejecutan los
 # hooks, autonomo.sh o el integrador fuera del sandbox.
 ficheros_maquinaria = [
@@ -153,6 +169,9 @@ retrocesos_min = [15, 30, 60, 120]
 sesiones_dia_max = 12
 # Horas como mucho de una sesión de claude -p (después se corta el grupo de procesos).
 sesion_max_h = 8
+# Segundos que autonomo.py espera a que la sesión y sus descendientes terminen
+# tras SIGTERM antes del SIGKILL, al acabar la sesión o al pararlo (0.16-codigos).
+sesion_espera_terminar_s = 30
 # Días que se guardan los logs de autonomo.sh y el registro de autorizaciones.
 retencion_dias = 30
 

@@ -9,8 +9,10 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -30,6 +32,11 @@ if "--agent" in argv:
     if "project" not in fuentes or not os.path.isfile(os.path.join(".claude", "agents", agente + ".md")):
         print(f"--agent '{agente}' not found. Available agents: claude, Explore, general-purpose, Plan")
         sys.exit(1)
+# Lo que haría la sesión dentro del clon (crear una rama, colgarse…): un script aparte, si lo hay.
+accion = os.path.join(aqui, "accion.py")
+if os.path.exists(accion):
+    import subprocess
+    subprocess.run([sys.executable, accion], check=True)
 codigo = os.path.join(aqui, "codigo_salida.txt")
 if os.path.exists(codigo):
     extra = os.path.join(aqui, "salida_extra.txt")
@@ -44,7 +51,8 @@ print(json.dumps({"type": "result", "subtype": "success", "result": final}))
 
 INTEGRAR_FALSO = """#!/usr/bin/env bash
 codigo="$(cat "$(dirname "$0")/../../../codigo_integrar" 2>/dev/null || echo 0)"
-echo "{\\"rama\\": \\"$2\\", \\"codigo\\": $codigo, \\"sha\\": \\"abc123def456\\", \\"motivo\\": \\"prueba\\"}"
+echo "detalle del integrador falso | con barra" >&2
+echo "{\\"rama\\": \\"$2\\", \\"codigo\\": $codigo, \\"sha\\": \\"abc123def456\\", \\"motivo\\": \\"motivo real | de prueba\\"}"
 exit "$codigo"
 """
 
@@ -239,21 +247,88 @@ def test_sesion_lista_e_integrada(entorno):
     assert oct(log.stat().st_mode & 0o777) == "0o600"
 
 
-@pytest.mark.parametrize("codigo, texto, estado_final", [
-    (3, "puerta: no se integra sola", "puerta"),
-    (4, "CI en rojo: revertida", "integrando"),
-    (5, "CI en rojo sin poder revertir", "ci_rojo"),
+@pytest.mark.parametrize("codigo, texto, estado_final, salida", [
+    (3, "puerta: no se integra sola", "puerta", 0),
+    (4, "CI en rojo: revertida", "integrando", 0),
+    (5, "CI en rojo sin poder revertir", "ci_rojo", 1),
+    (1, "no integrada: comprobación previa fallida", "parado", 1),
+    (6, "no integrada: el push a main falló (main intacto)", "parado", 1),
+    (7, "error inesperado del integrador (código 7)", "error", 1),
+    (2, "error inesperado del integrador (código 2)", "error", 1),
+    (127, "error inesperado del integrador (código 127)", "error", 1),
+    (143, "integrador interrumpido por una señal (código 143)", "parado", 1),
 ])
-def test_resultados_del_integrador(entorno, codigo, texto, estado_final):
+def test_resultados_del_integrador(entorno, codigo, texto, estado_final, salida):
+    """0.16-codigos: cada código de integrar.sh --auto se traduce a un solo estado y a su texto; solo el 5
+    marca ci_rojo. El incidente del 12/12 (código 1 leído como «CI en rojo y revert fallido») no se repite."""
     e = entorno
     instalar(e)
     copia = e["home"] / ".local" / "lib" / "pharmasignal"
     (copia.parent / "codigo_integrar").write_text(str(codigo))  # lo lee el integrar.sh falso
-    assert e["m"].main(["--una"]) == (1 if codigo == 5 else 0)
+    assert e["m"].main(["--una"]) == salida
     assert texto in supervisor(e)
     assert estado(e)["estado"] == estado_final
-    if codigo == 5:
-        assert estado(e)["ci_rojo"] is True
+    assert estado(e)["ci_rojo"] is (codigo == 5)
+    if codigo not in (0, 4, 5):
+        assert "CI en rojo" not in supervisor(e) and "CI en rojo" not in estado(e)["motivo"]
+    if codigo in (1, 3, 6, 7):
+        # el motivo real del integrador, en una línea de la tabla (sin «|») y en estado.json
+        assert "motivo real / de prueba" in supervisor(e).splitlines()[-1]
+        assert "motivo real" in estado(e)["motivo"]
+
+
+def test_salida_del_integrador_en_el_log_del_dia(entorno):
+    """Para que el próximo fallo deje evidencia: stdout y stderr de integrar.sh van al log privado del día."""
+    e = entorno
+    instalar(e)
+    (e["home"] / ".local" / "lib" / "codigo_integrar").write_text("6")
+    e["m"].main(["--una"])
+    log = next((e["privado"] / "autonomo").glob("20*.log")).read_text()
+    assert "integrar.sh --auto fase1/1.0-eliminados: código 6" in log
+    assert "detalle del integrador falso" in log
+
+
+def test_instalar_avisa_si_la_maquinaria_de_la_rama_del_clon_no_es_la_de_main(entorno, capsys):
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    subprocess.run(GIT + ["checkout", "-q", "-b", "fase1/1.0-prueba"], cwd=clon, check=True)
+    (clon / "trabajo.txt").write_text("de la tarea\n")
+    subprocess.run(GIT + ["add", "trabajo.txt"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qm", "[1.0] trabajo"], cwd=clon, check=True)
+    # main gana maquinaria nueva después de que la rama saliera
+    (e["repo"] / "scripts" / "git" / "nuevo.sh").write_text("echo\n")
+    subprocess.run(GIT + ["add", "-A"], cwd=e["repo"], check=True)
+    subprocess.run(GIT + ["commit", "-qm", "maquinaria"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    capsys.readouterr()
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    salida = capsys.readouterr()
+    texto = salida.out + salida.err
+    assert "fase1/1.0-prueba" in texto and "scripts/git/nuevo.sh" in texto
+    assert "CHANGELOG.md merge=union" in texto and "docs/bitacora/README.md merge=union" in texto
+    assert "git merge --no-edit" in texto and "origin/main" in texto and "[1.0]" in texto
+    # revisión de seguridad: una sola cadena de «&&»; si falla el cd no se escribe ni se fusiona nada
+    orden = [l.strip() for l in texto.splitlines() if l.strip().startswith("cd ")][0]
+    assert "; grep" not in orden and "|| echo" in orden and orden.count(" && ") >= 4
+    # solo avisa: la rama del clon sigue como estaba
+    assert subprocess.run(["git", "branch", "--show-current"], cwd=clon, capture_output=True,
+                          text=True).stdout.strip() == "fase1/1.0-prueba"
+    assert not (clon / "scripts" / "git" / "nuevo.sh").exists()
+
+
+def test_instalar_no_avisa_si_la_rama_del_clon_tiene_la_maquinaria_de_main(entorno, capsys):
+    e = entorno
+    instalar(e)
+    clon = e["repo"].parent / "pharmasignal-autonomo"
+    subprocess.run(GIT + ["checkout", "-q", "-b", "fase1/1.0-prueba"], cwd=clon, check=True)
+    (clon / "trabajo.txt").write_text("de la tarea\n")
+    subprocess.run(GIT + ["add", "trabajo.txt"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qm", "[1.0] trabajo"], cwd=clon, check=True)
+    capsys.readouterr()
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    salida = capsys.readouterr()
+    assert "merge=union" not in salida.out + salida.err
 
 
 def test_limite_de_uso(entorno):
@@ -665,3 +740,228 @@ def test_sin_gitleaks_no_lanza(entorno, capsys, orden):
 
 def test_mensajes_sin_caracteres_de_control(entorno):
     assert entorno["m"].sin_control("repo\x1b[2Jmalo\x07") == "repo[2Jmalo"
+
+
+# ---------------------------------------------------------------- 0.16-codigos, puntos 7 y 8
+def rev(cwd, ref):
+    return subprocess.run(["git", "rev-parse", ref], cwd=cwd, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def clon_de(e):
+    return e["repo"].parent / "pharmasignal-autonomo"
+
+
+def rama_a_medias(e, rama="fase1/1.11-readus"):
+    """El clon se queda en una rama con commits propios: preparar_clon no la cambia por main."""
+    clon = clon_de(e)
+    subprocess.run(GIT + ["checkout", "-q", "-b", rama], cwd=clon, check=True)
+    (clon / "a_medias.txt").write_text("trabajo sin integrar\n")
+    subprocess.run(GIT + ["add", "a_medias.txt"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qm", "[1.11] a medias"], cwd=clon, check=True)
+
+
+def main_avanza(e):
+    """origin/main gana un commit (sin maquinaria) después de instalar."""
+    (e["repo"] / "otro.txt").write_text("main avanza\n")
+    subprocess.run(GIT + ["add", "otro.txt"], cwd=e["repo"], check=True)
+    subprocess.run(GIT + ["commit", "-qm", "main avanza"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    return rev(e["repo"], "main")
+
+
+CREAR_RAMA = """import subprocess
+g = ["git", "-c", "user.name=prueba", "-c", "user.email=prueba@example.invalid"]
+subprocess.run(g + ["checkout", "-q", "-b", "fase1/1.12-sesgo", {desde!r}], check=True)
+open("sesgo.txt", "w").write("nuevo")
+subprocess.run(g + ["add", "sesgo.txt"], check=True)
+subprocess.run(g + ["commit", "-qm", "[1.12] sesgo"], check=True)
+"""
+
+
+@pytest.mark.parametrize("en_rama", [False, True])
+def test_instalar_deja_el_main_del_clon_igual_a_origin_main(entorno, en_rama):
+    e = entorno
+    instalar(e)
+    clon = clon_de(e)
+    if en_rama:
+        rama_a_medias(e)
+    nuevo = main_avanza(e)
+    assert e["m"].main(["--instalar", "--repo", str(e["repo"])]) == 0
+    assert rev(clon, "refs/heads/main") == rev(clon, "origin/main") == nuevo
+
+
+def test_rama_nueva_del_autonomo_sale_de_origin_main_recien_traido(entorno):
+    """Lo del 13/12: el clon en una rama a medias, main avanza y la sesión crea la rama siguiente desde
+    «main». Con el main local viejo la rama salía de 873ef30; ahora main es origin/main antes de lanzar."""
+    e = entorno
+    instalar(e)
+    clon = clon_de(e)
+    rama_a_medias(e)
+    nuevo = main_avanza(e)
+    (e["falso"] / "accion.py").write_text(CREAR_RAMA.format(desde="main"))
+    (e["falso"] / "respuesta.txt").write_text("Hecho. motivo=lista rama=fase1/1.12-sesgo")
+    assert e["m"].main(["--una"]) == 0
+    assert subprocess.run(["git", "merge-base", "--is-ancestor", nuevo, "fase1/1.12-sesgo"], cwd=clon).returncode == 0
+    assert "| 1.12 | integrada |" in supervisor(e)
+
+
+def test_rama_nueva_desde_un_main_viejo_no_se_integra(entorno):
+    e = entorno
+    instalar(e)
+    clon = clon_de(e)
+    viejo = rev(clon, "origin/main")
+    rama_a_medias(e)
+    main_avanza(e)
+    (e["falso"] / "accion.py").write_text(CREAR_RAMA.format(desde=viejo))
+    (e["falso"] / "respuesta.txt").write_text("Hecho. motivo=lista rama=fase1/1.12-sesgo")
+    assert e["m"].main(["--una"]) == 1
+    assert "integrada" not in supervisor(e)
+    final = estado(e)
+    assert final["estado"] == "parado" and "origin/main" in final["motivo"] and "fase1/1.12-sesgo" in final["motivo"]
+    # Relanzar no la cuela: la rama ya existe, pero sigue sin contener origin/main (revisión de seguridad).
+    (e["falso"] / "accion.py").unlink()
+    assert e["m"].main(["--una"]) == 1
+    assert "integrada" not in supervisor(e)
+
+
+def test_rama_retomada_sin_origin_main_no_se_integra(entorno):
+    e = entorno
+    instalar(e)
+    rama_a_medias(e)
+    main_avanza(e)
+    (e["falso"] / "respuesta.txt").write_text("Hecho. motivo=lista rama=fase1/1.11-readus")
+    assert e["m"].main(["--una"]) == 1
+    assert "integrada" not in supervisor(e)
+    assert "fase1/1.11-readus" in estado(e)["motivo"]
+
+
+def test_main_local_del_clon_con_commits_propios_para(entorno):
+    e = entorno
+    instalar(e)
+    clon = clon_de(e)
+    (clon / "local.txt").write_text("solo en el clon\n")
+    subprocess.run(GIT + ["add", "local.txt"], cwd=clon, check=True)
+    subprocess.run(GIT + ["commit", "-qm", "commit en main"], cwd=clon, check=True)
+    assert e["m"].main(["--una"]) == 3
+    assert llamadas(e) == []
+    assert rev(clon, "refs/heads/main") != rev(clon, "origin/main")  # no se tira nada
+
+
+# La sesión se cuelga y deja un nieto que sale de su grupo de procesos (setsid), como un Bash en segundo plano.
+COLGAR = """import os, subprocess, time
+aqui = os.path.dirname(os.path.abspath(__file__))
+nieto = subprocess.Popen(["sleep", "300"], start_new_session=True)
+temporal = os.path.join(aqui, "pids.tmp")
+open(temporal, "w").write(f"{os.getppid()} {os.getpid()} {nieto.pid}")
+os.replace(temporal, os.path.join(aqui, "pids.txt"))
+time.sleep(300)
+"""
+
+# autonomo.py en un proceso aparte (para mandarle la señal de verdad), con el mismo arreglo de which que el fixture.
+LANZAR = """import importlib.util, sys
+spec = importlib.util.spec_from_file_location("autonomo_hijo", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+m.shutil.which = lambda p, path=None: f"/usr/bin/{p}"
+sys.exit(m.main(["--una"]))
+"""
+
+
+def vivo(pid):
+    try:
+        datos = pathlib.Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return False
+    return datos.rsplit(")", 1)[1].split()[0] != "Z"
+
+
+@pytest.mark.parametrize("senal, codigo", [(signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)])
+def test_parar_autonomo_termina_la_sesion_hija_y_sus_restos(entorno, senal, codigo):
+    """Lo del 13/12: Ctrl+C paró autonomo.sh y la sesión claude -p siguió trabajando sin supervisor."""
+    e = entorno
+    instalar(e)
+    (e["falso"] / "accion.py").write_text(COLGAR)
+    hijo = subprocess.Popen([sys.executable, "-I", "-c", LANZAR, str(RAIZ / "scripts" / "autonomo.py")],
+                            env=dict(os.environ), cwd=e["tmp"])
+    pids = []
+    try:
+        fichero = e["falso"] / "pids.txt"
+        limite = time.monotonic() + 60
+        while not fichero.exists():
+            assert hijo.poll() is None, "autonomo.py terminó antes de lanzar la sesión"
+            assert time.monotonic() < limite, "la sesión falsa no arrancó"
+            time.sleep(0.05)
+        pids = [int(x) for x in fichero.read_text().split()]
+        assert all(vivo(p) for p in pids)
+        hijo.send_signal(senal)
+        assert hijo.wait(timeout=90) == codigo
+        assert [p for p in pids if vivo(p)] == []
+        final = estado(e)
+        assert final["estado"] == "parado" and "señal" in final["motivo"]
+    finally:
+        for p in pids:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if hijo.poll() is None:
+            hijo.kill()
+            hijo.wait()
+
+
+def test_al_terminar_la_sesion_no_quedan_restos(entorno):
+    """También sin señal: si claude -p termina y deja un proceso suyo vivo, autonomo.py lo termina."""
+    e = entorno
+    instalar(e)
+    (e["falso"] / "accion.py").write_text("""import os, subprocess
+aqui = os.path.dirname(os.path.abspath(__file__))
+nieto = subprocess.Popen(["sleep", "300"], start_new_session=True)
+open(os.path.join(aqui, "pids.txt"), "w").write(str(nieto.pid))
+""")
+    pid = None
+    try:
+        assert e["m"].main(["--una"]) == 0
+        pid = int((e["falso"] / "pids.txt").read_text())
+        assert not vivo(pid)
+    finally:
+        if pid:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+INTEGRAR_LENTO = """#!/usr/bin/env bash
+trap 'kill "$espera" 2>/dev/null; echo TERM > "$PHARMASIGNAL_PRIVADO/integrar_trap"; exit 143' TERM
+echo empieza > "$PHARMASIGNAL_PRIVADO/integrar_empieza"
+sleep 60 & espera=$!
+wait "$espera"
+"""
+
+
+def test_senal_durante_la_integracion_llega_al_trap_del_integrador(entorno):
+    """Revisión de seguridad: subprocess.run mataba integrar.sh con SIGKILL a mitad de un push o del CI."""
+    e = entorno
+    (e["repo"] / "scripts" / "git" / "integrar.sh").write_text(INTEGRAR_LENTO)
+    subprocess.run(GIT + ["commit", "-qam", "integrador lento"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    instalar(e)
+    hijo = subprocess.Popen([sys.executable, "-I", "-c", LANZAR, str(RAIZ / "scripts" / "autonomo.py")],
+                            env=dict(os.environ), cwd=e["tmp"])
+    try:
+        limite = time.monotonic() + 60
+        while not (e["privado"] / "integrar_empieza").exists():
+            assert hijo.poll() is None, "autonomo.py terminó antes de integrar"
+            assert time.monotonic() < limite, "el integrador no arrancó"
+            time.sleep(0.05)
+        hijo.send_signal(signal.SIGTERM)
+        assert hijo.wait(timeout=60) == 143
+        assert (e["privado"] / "integrar_trap").read_text().strip() == "TERM"
+        assert "interrumpida" in estado(e)["motivo"] and "main y el CI" in estado(e)["motivo"]
+        assert "integrar.sh --auto fase1/1.0-eliminados: código 143" in next(
+            (e["privado"] / "autonomo").glob("20*.log")).read_text()
+    finally:
+        if hijo.poll() is None:
+            hijo.kill()
+            hijo.wait()
