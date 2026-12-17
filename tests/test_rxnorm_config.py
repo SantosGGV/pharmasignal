@@ -42,6 +42,26 @@ def test_constantes_expuestas():
     assert "capsule" in config.RXNORM_PALABRAS_FORMA
 
 
+def test_palabras_forma_son_exactamente_las_del_dictamen():
+    # Dictamen previo de la 1.1, sección 7: ampliar o recortar la lista exige un ADR.
+    aprobadas = {
+        "tablet", "tablets", "capsule", "capsules", "injection", "injectable",
+        "solution", "suspension", "syrup", "elixir", "cream", "ointment", "gel",
+        "lotion", "patch", "spray", "powder", "granules", "drops", "inhaler",
+        "suppository", "film", "lozenge", "implant", "emulsion", "foam",
+    }
+    assert len(aprobadas) == 26
+    assert len(config.RXNORM_PALABRAS_FORMA) == 26
+    assert set(config.RXNORM_PALABRAS_FORMA) == aprobadas
+
+
+def test_no_hay_clave_de_busqueda_aproximada():
+    # El dictamen prohíbe la coincidencia aproximada (D3): ni clave ni constante.
+    for clave in config._cfg["rxnorm"]:
+        assert "aproxim" not in clave and "fuzzy" not in clave and "search" not in clave
+    assert not [n for n in dir(config) if n.startswith("RXNORM_") and "APROX" in n]
+
+
 def test_la_cache_expande_la_virgulilla():
     assert not config.RXNORM_CACHE.startswith("~")
     assert config.RXNORM_CACHE.endswith("/.cache/pharmasignal/rxnav")
