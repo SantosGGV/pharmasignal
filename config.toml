@@ -315,6 +315,8 @@ peticiones_por_segundo = 10
 # Reintentos tras un fallo de red o un 5xx, y espera máxima de cada petición.
 reintentos = 3
 timeout_s = 30
+# Espera base, en segundos, entre reintentos (se dobla en cada intento).
+espera_reintento_s = 2
 # Tope de bytes de una respuesta: una más grande se rechaza (entrada externa).
 max_bytes_respuesta = 5000000
 # Caché local de las respuestas de RxNav; fuera del repo y de la base de datos.
@@ -337,6 +339,9 @@ palabras_forma = [
   "lotion", "patch", "spray", "powder", "granules", "drops", "inhaler",
   "suppository", "film", "lozenge", "implant", "emulsion", "foam",
 ]
+# Largo máximo, en caracteres, de un nombre que se busca en RxNav: uno más largo
+# no es un nombre de fármaco y se descarta antes de preguntar.
+clave_max_caracteres = 200
 # Cobertura mínima (proporción de notificaciones con el fármaco principal
 # emparejado) para dar por buena una versión de las equivalencias.
 cobertura_min = 0.95

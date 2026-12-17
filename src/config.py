@@ -250,6 +250,8 @@ def _validar_rxnorm(sec):
         "url_base": str,
         "peticiones_por_segundo": (int, float),
         "reintentos": int,
+        "espera_reintento_s": (int, float),
+        "clave_max_caracteres": int,
         "timeout_s": (int, float),
         "max_bytes_respuesta": int,
         "cache": str,
@@ -266,7 +268,8 @@ def _validar_rxnorm(sec):
         if isinstance(sec[clave], bool) or not isinstance(sec[clave], tipo):
             raise TypeError(f"config.toml: «{clave}» de [rxnorm] tiene un tipo no válido")
     for clave in ("peticiones_por_segundo", "timeout_s", "max_bytes_respuesta", "huella_hex",
-                  "fichero_max_kb", "memoria_gb", "filas_lote"):
+                  "fichero_max_kb", "memoria_gb", "filas_lote",
+                  "espera_reintento_s", "clave_max_caracteres"):
         if not sec[clave] > 0:
             raise ValueError(f"config.toml: «{clave}» de [rxnorm] tiene que ser mayor que 0")
     if sec["reintentos"] < 0:
@@ -299,6 +302,8 @@ _validar_rxnorm(_cfg["rxnorm"])
 RXNORM_URL_BASE = _cfg["rxnorm"]["url_base"]
 RXNORM_PETICIONES_POR_SEGUNDO = _cfg["rxnorm"]["peticiones_por_segundo"]
 RXNORM_REINTENTOS = _cfg["rxnorm"]["reintentos"]
+RXNORM_ESPERA_REINTENTO_S = _cfg["rxnorm"]["espera_reintento_s"]
+RXNORM_CLAVE_MAX_CARACTERES = _cfg["rxnorm"]["clave_max_caracteres"]
 RXNORM_TIMEOUT_S = _cfg["rxnorm"]["timeout_s"]
 RXNORM_MAX_BYTES_RESPUESTA = _cfg["rxnorm"]["max_bytes_respuesta"]
 RXNORM_CACHE = str(Path(_cfg["rxnorm"]["cache"]).expanduser())

@@ -32,6 +32,8 @@ def test_constantes_expuestas():
     assert config.RXNORM_PETICIONES_POR_SEGUNDO == 10
     assert config.RXNORM_REINTENTOS == 3
     assert config.RXNORM_TIMEOUT_S == 30
+    assert config.RXNORM_ESPERA_REINTENTO_S == 2
+    assert config.RXNORM_CLAVE_MAX_CARACTERES == 200
     assert config.RXNORM_MAX_BYTES_RESPUESTA == 5000000
     assert config.RXNORM_HUELLA_HEX == 16
     assert config.RXNORM_FICHERO_MAX_KB == 1000
