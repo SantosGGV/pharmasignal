@@ -1,0 +1,408 @@
+"""Pruebas de src/analisis/medir_normalizacion.py (1.1, paso 1).
+
+Tablas Delta de juguete en una carpeta temporal y cifras calculadas a mano.
+Los nombres de fármaco son inventados y llevan el prefijo «qq», para comprobar
+que ninguna grafía llega en claro al JSON de salida.
+
+Casos límite: tabla vacía, casillas a cero (b = 0 y c = 0), una sola clave,
+volúmenes muy desequilibrados y el borde exacto de un nivel de volumen.
+"""
+import json
+import pathlib
+
+import pyarrow as pa
+import pytest
+from deltalake import write_deltalake
+
+from src import config, lanzador
+from src.analisis import medir_normalizacion as mn
+
+
+# ── Datos de juguete ──────────────────────────────────────────────────────────
+
+# (rol, drugname_norm, prod_ai, trimestre). Cuentas a mano en cada prueba.
+FILAS_DRUG = [
+    ("PS", "qqalfa", "QQALFA", "2020q1"),
+    ("PS", "qqalfa", "QQALFA", "2020q1"),
+    ("PS", "qqalfa", None, "2020q1"),
+    ("PS", "qqalfa", "QQALFA", "2020q2"),
+    ("PS", "qqalfa", "QQALFA", "2020q2"),
+    ("PS", "qqalfa", "  ", "2020q2"),           # prod_ai en blanco: no cuenta
+    ("PS", "qqalfa ", "QQALFA", "2020q1"),      # espacio final; se fusiona con «qqalfa»
+    ("PS", "qqalfa ", "QQALFA", "2020q1"),
+    ("PS", "qqbeta-", None, "2020q2"),          # guion final; «qqbeta» no existe
+    ("PS", "qqgamma (x", "QQGAMMA\\QQDELTA", "2020q2"),  # paréntesis sin cerrar; combinación
+    ("PS", "qqdelta. ", "qqdelta", "2020q1"),   # espacio y punto final; «qqdelta» existe
+    ("PS", "qqdelta", " qqdelta ", "2020q2"),
+    ("SS", "qqepsilon ", None, "2020q1"),       # no es PS: solo cuenta en todos los roles
+    ("SS", "qqepsilon ", None, "2020q1"),
+    ("C", "qqzeta", None, "2020q2"),
+]
+
+
+def tabla_drug(filas, con_pa=None):
+    columnas = {
+        "primaryid": [str(i) for i in range(len(filas))],
+        "rol": [f[0] for f in filas],
+        "drugname_norm": [f[1] for f in filas],
+        "prod_ai": [f[2] for f in filas],
+        "trimestre": [f[3] for f in filas],
+    }
+    if con_pa is not None:
+        columnas["principio_activo"] = [p for p, _ in con_pa]
+        columnas["pa_origen"] = [o for _, o in con_pa]
+    esquema = pa.schema([(n, pa.string()) for n in columnas])
+    return pa.table(columnas, schema=esquema)
+
+
+def fila_senal(farmaco, pt, a_real, n_f, n_r, n, es_senal, ror_sig=True):
+    """Fila de la tabla de señales como la escribe prr_ror.py (+0,5 en a, b y c; d = N − a − b − c + 0,5)."""
+    a = a_real + 0.5
+    b = n_f - a_real + 0.5
+    c = n_r - a_real + 0.5
+    d = n - a - b - c + 0.5
+    return {"farmaco": farmaco, "pt_norm": pt, "a": a, "b": b, "c": c, "d": d,
+            "es_senal": es_senal, "ror_significativo": ror_sig}
+
+
+def tabla_senales(filas, clave="drugname_norm"):
+    t = pa.Table.from_pylist(filas)
+    return t.rename_columns([clave if n == "farmaco" else n for n in t.column_names])
+
+
+# Antes: «qqalfa» y «qqalfa » son dos claves. N = 20. R1 tiene 9 reportes.
+ANTES = [
+    fila_senal("qqalfa", "R1", 3, 5, 9, 20, False),
+    fila_senal("qqalfa ", "R1", 3, 4, 9, 20, True),
+    fila_senal("qqbeta", "R1", 3, 3, 9, 20, True),   # b real = 0
+    fila_senal("qqbeta", "R2", 3, 3, 3, 20, True),   # b real = 0 y c real = 0
+]
+# Después: las dos grafías se juntan (n_f = 9, a = 6). «qqbeta» no cambia.
+DESPUES = [
+    fila_senal("qqalfa", "R1", 6, 9, 9, 20, True),
+    fila_senal("qqbeta", "R1", 3, 3, 9, 20, True),
+    fila_senal("qqbeta", "R2", 3, 3, 3, 20, True),
+]
+
+
+@pytest.fixture
+def capas(tmp_path):
+    plata, oro = tmp_path / "plata", tmp_path / "oro"
+    write_deltalake(str(plata / "drug_curado"), tabla_drug(FILAS_DRUG))
+    write_deltalake(str(oro / "senales_prr_ror"), tabla_senales(ANTES))
+    write_deltalake(str(oro / "senales_prr_ror"), tabla_senales(DESPUES), mode="overwrite")
+    return {"plata": str(plata), "oro": str(oro), "comparaciones": str(tmp_path / "comparaciones")}
+
+
+@pytest.fixture
+def candado(tmp_path):
+    return str(tmp_path / "candado" / "pipeline.lock")
+
+
+# ── Claves que cubren un nivel de volumen ─────────────────────────────────────
+
+@pytest.mark.parametrize("volumenes, esperado", [
+    # 90 + 5 = 95 ≥ 95 → 2; 90 + 5 + 3 + 1 = 99 → 4; todas → 5.
+    ([90, 5, 3, 1, 1], {"0.95": 2, "0.99": 4, "1.0": 5}),
+    # Borde exacto: 95 de 100 ya cubre el 95 % (≥).
+    ([5, 95], {"0.95": 1, "0.99": 2, "1.0": 2}),
+    # Muy desequilibrada: una clave tiene 999.999 de 1.000.000.
+    ([1, 999_999], {"0.95": 1, "0.99": 1, "1.0": 2}),
+    # Una sola clave.
+    ([7], {"0.95": 1, "0.99": 1, "1.0": 1}),
+    # Sin volumen: ninguna clave.
+    ([], {"0.95": 0, "0.99": 0, "1.0": 0}),
+    # 12 filas: el 95 % son 11,4 → hacen falta las 12 (6 claves).
+    ([6, 2, 1, 1, 1, 1], {"0.95": 6, "0.99": 6, "1.0": 6}),
+])
+def test_claves_para_volumen(volumenes, esperado):
+    assert mn.claves_para_volumen(volumenes, [0.95, 0.99, 1.0]) == esperado
+
+
+def test_claves_para_volumen_sin_error_de_coma_flotante():
+    # 0,07 · 100 da 7,000000000000001 en coma flotante y su techo es 8; con
+    # fracciones exactas el umbral es 7 y basta la clave de 7 filas.
+    assert mn.claves_para_volumen([7] + [1] * 93, [0.07]) == {"0.07": 1}
+    # Lo mismo con 0,14 · 100 = 14,000000000000002: 7 + 7 = 14 → 2 claves.
+    assert mn.claves_para_volumen([7, 7] + [1] * 86, [0.14]) == {"0.14": 2}
+
+
+def test_niveles_salen_de_la_configuracion():
+    assert config.RXNORM_COBERTURA_MIN in mn.niveles()
+    assert mn.niveles() == sorted(set(mn.niveles()))
+
+
+# ── Línea base (M1–M4) ────────────────────────────────────────────────────────
+
+def test_linea_base_cifras_a_mano(capas):
+    ruta = pathlib.Path(capas["plata"]) / "drug_curado"
+    r = mn.linea_base(ruta, filas_lote=2, memoria_gb=100)
+
+    # PS: qqalfa 6, «qqalfa » 2, qqbeta- 1, «qqgamma (x» 1, «qqdelta. » 1, qqdelta 1.
+    assert r["filas_todos_roles"] == 15
+    assert r["filas_ps"] == 12
+
+    m1 = r["m1_espacio_final"]
+    assert m1["filas_todos_roles"] == 5        # 2 «qqalfa », 1 «qqdelta. » y 2 SS «qqepsilon »
+    assert (m1["claves"], m1["filas"]) == (2, 3)
+    assert m1["proporcion_filas"] == pytest.approx(3 / 12)
+    assert (m1["claves_fusionables"], m1["filas_fusionables"]) == (1, 2)   # solo «qqalfa »
+
+    m2 = r["m2_puntuacion_final"]
+    assert (m2["claves"], m2["filas"]) == (2, 2)   # «qqbeta-» y «qqdelta. »
+    assert m2["proporcion_filas"] == pytest.approx(2 / 12)
+    assert m2["filas_por_caracter"] == {"-": 1, ".": 1}
+    assert (m2["claves_fusionables"], m2["filas_fusionables"]) == (1, 1)  # «qqdelta. » → «qqdelta»
+    assert (m2["claves_parentesis_sin_cerrar"], m2["filas_parentesis_sin_cerrar"]) == (1, 1)
+
+    m3 = r["m3_prod_ai"]
+    assert m3["filas_con_prod_ai"] == 9            # 4 + 2 + 0 + 1 + 1 + 1
+    assert m3["proporcion_filas"] == pytest.approx(9 / 12)
+    assert m3["claves_con_prod_ai"] == 5           # todas menos «qqbeta-»
+    assert m3["claves_sin_prod_ai"] == 1
+    assert m3["claves_con_prod_ai_en_todas"] == 4  # qqalfa tiene filas sin prod_ai
+    assert m3["filas_combinacion"] == 1
+    assert m3["valores_distintos"] == 3            # qqalfa, qqgamma\qqdelta, qqdelta
+
+    m4 = r["m4_claves_volumen"]
+    assert (m4["claves"], m4["filas"]) == (6, 12)
+    assert m4["claves_para_nivel"] == mn.claves_para_volumen([6, 2, 1, 1, 1, 1], mn.niveles())
+    assert (m4["claves_una_fila"], m4["filas_claves_una_fila"]) == (4, 4)
+    assert m4["proporcion_clave_mayor"] == pytest.approx(6 / 12)
+
+    assert r["por_trimestre"] == [
+        {"trimestre": "2020q1", "filas_ps": 6, "filas_con_prod_ai": 5,
+         "filas_espacio_final": 3, "filas_puntuacion_final": 1},
+        {"trimestre": "2020q2", "filas_ps": 6, "filas_con_prod_ai": 4,
+         "filas_espacio_final": 0, "filas_puntuacion_final": 1},
+    ]
+
+
+@pytest.mark.parametrize("filas_lote", [1, 3, 1000])
+def test_linea_base_no_depende_del_lote(capas, filas_lote):
+    ruta = pathlib.Path(capas["plata"]) / "drug_curado"
+    base = mn.linea_base(ruta, filas_lote=2, memoria_gb=100)
+    otra = mn.linea_base(ruta, filas_lote=filas_lote, memoria_gb=100)
+    assert otra == base
+
+
+def test_linea_base_sin_filas_ps(tmp_path):
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), tabla_drug([("SS", "qqx", None, "2020q1")]))
+    r = mn.linea_base(ruta, filas_lote=10, memoria_gb=100)
+    assert r["filas_ps"] == 0
+    assert r["m1_espacio_final"]["proporcion_filas"] is None
+    assert r["m3_prod_ai"]["proporcion_filas"] is None
+    assert r["m4_claves_volumen"]["claves"] == 0
+    assert set(r["m4_claves_volumen"]["claves_para_nivel"].values()) == {0}
+    assert r["m4_claves_volumen"]["proporcion_clave_mayor"] is None
+    assert r["por_trimestre"] == []
+
+
+def test_linea_base_para_si_pasa_el_tope_de_memoria(capas):
+    ruta = pathlib.Path(capas["plata"]) / "drug_curado"
+    with pytest.raises(mn.TopeSuperado):
+        mn.linea_base(ruta, filas_lote=2, memoria_gb=1e-6)
+
+
+def test_linea_base_falla_si_faltan_columnas(tmp_path):
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), pa.table({"rol": ["PS"], "trimestre": ["2020q1"]}))
+    with pytest.raises(mn.ErrorDeUso):
+        mn.linea_base(ruta, filas_lote=10, memoria_gb=100)
+
+
+# ── N de una tabla de señales ─────────────────────────────────────────────────
+
+def test_n_de_una_fila_calculada_a_mano():
+    # a real 3, 5 del fármaco, 9 de la reacción, N 20:
+    # a = 3,5; b = 2,5; c = 6,5; d = 20 − 3,5 − 2,5 − 6,5 + 0,5 = 8,0; suma 20,5 → N = 20.
+    t = pa.table({"a": [3.5], "b": [2.5], "c": [6.5], "d": [8.0]})
+    assert mn.n_de_senales(t) == {"n": 20.0, "n_min": 20.0, "n_max": 20.0, "coherente": True}
+    assert fila_senal("x", "R", 3, 5, 9, 20, True)["d"] == 8.0
+
+
+def test_n_incoherente_y_tabla_vacia():
+    t = tabla_senales([fila_senal("x", "R1", 3, 5, 9, 20, True), fila_senal("y", "R1", 3, 5, 9, 21, True)])
+    r = mn.n_de_senales(t)
+    assert (r["n_min"], r["n_max"], r["coherente"], r["n"]) == (20.0, 21.0, False, None)
+    vacia = pa.table({c: pa.array([], pa.float64()) for c in "abcd"})
+    assert mn.n_de_senales(vacia) == {"n": None, "n_min": None, "n_max": None, "coherente": None}
+
+
+def test_resumen_de_senales():
+    filas = ANTES + [fila_senal("qqomega", "R3", 20, 30, 40, 20 + 100, True, ror_sig=False)]
+    r = mn.resumen_senales(tabla_senales(filas))
+    # es_senal: 3 de ANTES + qqomega; confirmadas: las de ANTES con ROR; respaldo: a real ≥ 20.
+    assert r == {"combinaciones": 5, "es_senal": 4, "confirmadas": 3,
+                 "con_respaldo": 1, "farmacos": 4, "reacciones": 3}
+
+
+# ── Localidad de los cambios ──────────────────────────────────────────────────
+
+def test_localidad_fusion_de_dos_grafias():
+    r = mn.localidad(tabla_senales(ANTES), tabla_senales(DESPUES), "drugname_norm", "drugname_norm")
+    assert r["combinaciones"] == {"antes": 4, "despues": 3, "solo_antes": 1, "solo_despues": 0,
+                                  "iguales": 2, "cambian": 1}
+    assert r["farmacos"] == {"antes": 3, "despues": 2, "afectados": 2, "solo_antes": 1, "solo_despues": 0}
+    assert r["reacciones_afectadas"] == 0
+    assert r["violaciones"] == 0
+    assert r["es_senal"] == {"pasan_a_senal": 1, "dejan_de_senal": 0, "senales_solo_antes": 1,
+                             "senales_solo_despues": 0, "cambian": 2, "union": 4,
+                             "proporcion_cambian": pytest.approx(2 / 4)}
+
+
+def test_localidad_detecta_un_cambio_fuera_de_lo_afectado():
+    # qqbeta/R2 pasa de a = 3 a a = 2 sin que cambien ni qqbeta (n_f = 3) ni R2 (n_r = 3).
+    despues = DESPUES[:2] + [fila_senal("qqbeta", "R2", 2, 3, 3, 20, True)]
+    r = mn.localidad(tabla_senales(ANTES), tabla_senales(despues), "drugname_norm", "drugname_norm")
+    assert r["violaciones"] == 1
+    assert r["combinaciones"]["cambian"] == 2
+
+
+def test_localidad_cambio_explicado_por_la_reaccion():
+    # R2 gana un reporte (n_r 3 → 4): el cambio de qqbeta/R2 queda explicado por la reacción.
+    despues = DESPUES[:2] + [fila_senal("qqbeta", "R2", 3, 3, 4, 20, True)]
+    r = mn.localidad(tabla_senales(ANTES), tabla_senales(despues), "drugname_norm", "drugname_norm")
+    assert r["reacciones_afectadas"] == 1
+    assert r["violaciones"] == 0
+
+
+def test_localidad_con_claves_de_nombre_distinto():
+    # La tabla por principio activo usa otra columna de clave: se compara igual.
+    r = mn.localidad(tabla_senales(ANTES), tabla_senales(DESPUES, clave="principio_activo"),
+                     "drugname_norm", "principio_activo")
+    assert r["violaciones"] == 0 and r["farmacos"]["afectados"] == 2
+
+
+def test_localidad_identica():
+    r = mn.localidad(tabla_senales(ANTES), tabla_senales(ANTES), "drugname_norm", "drugname_norm")
+    assert r["combinaciones"]["iguales"] == 4 and r["combinaciones"]["cambian"] == 0
+    assert r["farmacos"]["afectados"] == 0 and r["violaciones"] == 0
+    assert r["es_senal"]["cambian"] == 0
+
+
+# ── Cobertura por origen y trimestre ──────────────────────────────────────────
+
+def test_cobertura_sin_columnas_de_principio_activo(capas):
+    r = mn.cobertura_pa(pathlib.Path(capas["plata"]) / "drug_curado", filas_lote=2, memoria_gb=100)
+    assert r == {"estado": "sin_columnas", "faltan": ["pa_origen", "principio_activo"]}
+
+
+def test_cobertura_por_origen_y_trimestre(tmp_path):
+    filas = [("PS", "qqa", None, "2020q1"), ("PS", "qqb", None, "2020q1"), ("PS", "qqc", None, "2020q1"),
+             ("PS", "qqd", None, "2020q2"), ("PS", "qqe", None, "2020q2"), ("SS", "qqf", None, "2020q2")]
+    pa_cols = [("qqx", "prod_ai"), ("qqx", "drugname_norm"), (None, None),
+               ("qqy", "prod_ai"), ("", "prod_ai"), (None, None)]
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), tabla_drug(filas, con_pa=pa_cols))
+    r = mn.cobertura_pa(ruta, filas_lote=2, memoria_gb=100)
+    # PS: 5 filas; con principio activo no vacío: 3 (el «» no cuenta).
+    assert r["estado"] == "medida"
+    assert (r["filas_ps"], r["filas_con_pa"]) == (5, 3)
+    assert r["cobertura"] == pytest.approx(3 / 5)
+    assert r["cobertura_min"] == config.RXNORM_COBERTURA_MIN
+    assert r["cumple"] is False
+    assert r["por_origen"] == {"drugname_norm": {"filas": 1, "filas_con_pa": 1},
+                               "prod_ai": {"filas": 3, "filas_con_pa": 2},
+                               "sin_origen": {"filas": 1, "filas_con_pa": 0}}
+    assert r["por_trimestre"] == [
+        {"trimestre": "2020q1", "filas_ps": 3, "filas_con_pa": 2, "cobertura": pytest.approx(2 / 3)},
+        {"trimestre": "2020q2", "filas_ps": 2, "filas_con_pa": 1, "cobertura": pytest.approx(1 / 2)},
+    ]
+    assert r["cobertura_trimestre_min"] == pytest.approx(1 / 2)
+
+
+def test_cobertura_completa_cumple(tmp_path):
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), tabla_drug([("PS", "qqa", None, "2020q1")], con_pa=[("qqx", "prod_ai")]))
+    r = mn.cobertura_pa(ruta, filas_lote=2, memoria_gb=100)
+    assert r["cobertura"] == 1.0 and r["cumple"] is True
+
+
+# ── Efecto completo y orden de consola ────────────────────────────────────────
+
+def test_efecto_tolera_que_falte_la_tabla_por_principio_activo(capas):
+    r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
+    assert r["senales_principio_activo"] == {"estado": "ausente"}
+    assert r["n_igual"]["estado"] == "sin_tabla_pa"
+    assert r["localidad_versiones"]["versiones"] == {"antes": 0, "despues": 1}
+    assert r["localidad_versiones"]["violaciones"] == 0
+    assert r["localidad_versiones"]["n"] == {"antes": 20.0, "despues": 20.0, "igual": True}
+    assert r["senales_prr_ror"]["resumen"]["combinaciones"] == 3
+    assert r["cobertura"]["estado"] == "sin_columnas"
+
+
+def test_efecto_con_tabla_por_principio_activo(capas):
+    write_deltalake(str(pathlib.Path(capas["oro"]) / "senales_principio_activo"),
+                    tabla_senales(DESPUES, clave="principio_activo"))
+    r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
+    assert r["n_igual"] == {"estado": "medido", "n_prr_ror": 20.0, "n_principio_activo": 20.0, "igual": True}
+    assert r["localidad_pa"]["violaciones"] == 0
+    assert r["localidad_pa"]["combinaciones"]["iguales"] == 3
+
+
+def test_efecto_n_distinto_entre_tablas(capas):
+    otra = [fila_senal("qqalfa", "R1", 6, 9, 9, 21, True)]
+    write_deltalake(str(pathlib.Path(capas["oro"]) / "senales_principio_activo"),
+                    tabla_senales(otra, clave="principio_activo"))
+    r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
+    assert r["n_igual"]["igual"] is False
+
+
+def test_efecto_con_una_sola_version(tmp_path):
+    oro = tmp_path / "oro"
+    write_deltalake(str(oro / "senales_prr_ror"), tabla_senales(ANTES))
+    plata = tmp_path / "plata"
+    write_deltalake(str(plata / "drug_curado"), tabla_drug(FILAS_DRUG))
+    r = mn.efecto({"plata": str(plata), "oro": str(oro)}, filas_lote=2, memoria_gb=100)
+    assert r["localidad_versiones"] == {"estado": "sin_version_anterior"}
+
+
+def test_main_linea_base_escribe_json_sin_grafias(capas, candado):
+    salida = pathlib.Path(capas["comparaciones"]) / "lb.json"
+    assert mn.main(["linea_base", "--salida", str(salida)], candado=candado, rutas=capas) == 0
+    texto = salida.read_text(encoding="utf-8")
+    assert "qq" not in texto.lower()
+    datos = json.loads(texto)
+    assert datos["orden"] == "linea_base"
+    assert datos["tablas"]["plata/drug_curado"]["version_leida"] == 0
+    assert datos["m4_claves_volumen"]["claves"] == 6
+    assert "causalidad" in datos["aviso"]
+    assert str(pathlib.Path(capas["plata"]).parent) not in texto   # sin rutas absolutas
+
+
+def test_main_efecto_escribe_json_sin_grafias(capas, candado):
+    salida = pathlib.Path(capas["comparaciones"]) / "ef.json"
+    assert mn.main(["efecto", "--salida", str(salida)], candado=candado, rutas=capas) == 0
+    texto = salida.read_text(encoding="utf-8")
+    assert "qq" not in texto.lower()
+    assert json.loads(texto)["orden"] == "efecto"
+
+
+def test_main_salida_por_defecto_en_comparaciones(capas, candado):
+    assert mn.main(["linea_base"], candado=candado, rutas=capas) == 0
+    [fichero] = pathlib.Path(capas["comparaciones"]).glob("*_normalizacion_linea_base.json")
+    assert fichero.is_file()
+
+
+def test_main_candado_ocupado(capas, candado):
+    fd, _ = lanzador.coger_candado(candado)
+    try:
+        assert mn.main(["linea_base"], candado=candado, rutas=capas) == lanzador.SALIDA_OCUPADO
+    finally:
+        import os
+        os.close(fd)
+
+
+def test_main_tope_de_memoria_sale_con_3(capas, candado, monkeypatch):
+    monkeypatch.setattr(mn, "pico_memoria_gb", lambda: 1e9)
+    salida = pathlib.Path(capas["comparaciones"]) / "x.json"
+    assert mn.main(["linea_base", "--salida", str(salida)], candado=candado, rutas=capas) == mn.SALIDA_TOPE
+    assert not salida.exists()
+
+
+def test_main_tabla_que_no_existe(tmp_path, candado):
+    rutas = {"plata": str(tmp_path / "plata"), "oro": str(tmp_path / "oro"),
+             "comparaciones": str(tmp_path / "c")}
+    assert mn.main(["linea_base"], candado=candado, rutas=rutas) == lanzador.SALIDA_USO
