@@ -35,6 +35,9 @@ SUFIJO_NORMALIZADA = "_norm"
 OK = "ok"
 AMBIGUO = "ambiguo"
 SIN_PA = "sin_pa"
+# Un ambiguo se guarda en el diccionario con rxcui_pa 0 (RxNorm no lo usa) y método «ambiguo».
+RXCUI_AMBIGUO = "0"
+METODO_AMBIGUO = "ambiguo"
 
 _RE_ESPACIOS = re.compile(r"\s+")
 _COMILLAS = "\"'`“”‘’"
@@ -216,8 +219,9 @@ def descargar(cliente, lista_candidatos, version_esperada=None, progreso=None):
     """
     Resuelve todos los candidatos contra RxNav (con la versión fijada) y devuelve
     un dict con: version, equivalencias [(clave, campo, rxcui_pa, metodo)],
-    unidades {rxcui_pa: [nombres IN]} y cuentas por campo y estado. Los ambiguos y
-    los sin principio activo no entran en las equivalencias. La descarga real la
+    unidades {rxcui_pa: [nombres IN]} y cuentas por campo y estado. Los ambiguos
+    entran en las equivalencias como (clave, campo, "0", "ambiguo"); los sin
+    principio activo no entran. La descarga real la
     lanza una orden aparte, no esta función por sí sola.
     """
     version = cliente.fijar_version(version_esperada)
@@ -228,7 +232,9 @@ def descargar(cliente, lista_candidatos, version_esperada=None, progreso=None):
     for i, (clave, campo, _n) in enumerate(lista_candidatos, start=1):
         r = resolutor.resolver(clave, campo)
         cuentas[campo][r["estado"]] += 1
-        if r["estado"] == OK:
+        if r["estado"] == AMBIGUO:
+            filas.append((clave, campo, RXCUI_AMBIGUO, METODO_AMBIGUO))
+        elif r["estado"] == OK:
             filas.append((clave, campo, r["rxcui_pa"], r["metodo"]))
             nombres = sorted(r["ingredientes"].values())
             if unidades.setdefault(r["rxcui_pa"], nombres) != nombres:
@@ -251,13 +257,21 @@ def asignar(nombre, prod_ai, tabla):
     """
     Principio activo de una fila según la tabla de equivalencias de `leer`
     ({(huella, campo): (rxcui_pa, metodo)}). Devuelve (rxcui_pa, origen) con origen
-    en {prod_ai, nombre, nombre_sin_forma, conflicto}, o None si no hay.
-    «conflicto» es prod_ai y nombre en desacuerdo: gana prod_ai.
+    en {prod_ai, nombre, nombre_sin_forma, conflicto}, (None, "ambiguo") si no hay
+    principio activo pero alguna de las dos claves era ambigua, o None si no hay.
+    Un ambiguo no da principio activo y deja seguir la cascada. «conflicto» es
+    prod_ai y nombre en desacuerdo: gana prod_ai.
     """
     k_pa = clave_prod_ai(prod_ai)
     k_nombre = normalizar_clave(nombre)
     por_pa = tabla.get((equivalencias.huella(k_pa), CAMPO_PROD_AI)) if k_pa else None
     por_nombre = tabla.get((equivalencias.huella(k_nombre), CAMPO_NOMBRE)) if k_nombre else None
+    amb_pa = bool(por_pa) and por_pa[1] == METODO_AMBIGUO
+    amb_nombre = bool(por_nombre) and por_nombre[1] == METODO_AMBIGUO
+    if amb_pa:
+        por_pa = None
+    if amb_nombre:
+        por_nombre = None
     if por_pa:
         if por_nombre and por_nombre[0] != por_pa[0]:
             return por_pa[0], "conflicto"
@@ -265,6 +279,8 @@ def asignar(nombre, prod_ai, tabla):
     if por_nombre:
         origen = "nombre_sin_forma" if por_nombre[1].startswith("nombre_sin_forma") else "nombre"
         return por_nombre[0], origen
+    if amb_pa or amb_nombre:
+        return None, METODO_AMBIGUO
     return None
 
 
@@ -285,7 +301,7 @@ def cobertura(filas, tabla):
             raise ValueError("El volumen de una fila tiene que ser un entero no negativo")
         total += n
         asignado = asignar(nombre, prod_ai, tabla)
-        cubierta = asignado is not None
+        cubierta = asignado is not None and asignado[0] is not None
         par = (normalizar_clave(nombre), clave_prod_ai(prod_ai))
         if par not in vistas:
             vistas.add(par)
@@ -296,12 +312,9 @@ def cobertura(filas, tabla):
         cubiertas += n
         por_origen[asignado[1]] = por_origen.get(asignado[1], 0) + n
         k_pa, k_nombre = clave_prod_ai(prod_ai), normalizar_clave(nombre)
-        if (
-            k_pa
-            and k_nombre
-            and (equivalencias.huella(k_pa), CAMPO_PROD_AI) in tabla
-            and (equivalencias.huella(k_nombre), CAMPO_NOMBRE) in tabla
-        ):
+        e_pa = tabla.get((equivalencias.huella(k_pa), CAMPO_PROD_AI)) if k_pa else None
+        e_nombre = tabla.get((equivalencias.huella(k_nombre), CAMPO_NOMBRE)) if k_nombre else None
+        if e_pa and e_nombre and METODO_AMBIGUO not in (e_pa[1], e_nombre[1]):
             solapadas += n
             conflictos += n if asignado[1] == "conflicto" else 0
     proporcion = cubiertas / total if total else 0.0

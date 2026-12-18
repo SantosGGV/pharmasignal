@@ -319,87 +319,87 @@
   "data/bronce/drug": {
    "columnas": {
     "caseid": {
-     "hash": "8d2518ac6c5fb7b2",
+     "hash": "de28c3e1b70d5ce5",
      "nulos": 0
     },
     "cum_dose_chr": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "cum_dose_unit": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "dechal": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "dose_amt": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "dose_form": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "dose_freq": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "dose_unit": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "dose_vbm": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "drug_seq": {
-     "hash": "86fc898684253193",
+     "hash": "3f5731d219e6bebf",
      "nulos": 0
     },
     "drugname": {
-     "hash": "1293e35dfa27821f",
+     "hash": "a5df9b696f67daf2",
      "nulos": 1
     },
     "exp_dt": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "lot_num": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "nda_num": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "primaryid": {
-     "hash": "993026c47e1cbfbb",
+     "hash": "5d512c37ada3ceed",
      "nulos": 0
     },
     "prod_ai": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "545042a0e491f7d9",
+     "nulos": 1043
     },
     "rechal": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "role_cod": {
-     "hash": "ac6cfc00b0e33350",
+     "hash": "6233a8ee92bb9563",
      "nulos": 1
     },
     "route": {
-     "hash": "a4d61d2d133fd6a0",
-     "nulos": 1056
+     "hash": "e14510a011d4ceca",
+     "nulos": 1058
     },
     "trimestre": {
-     "hash": "c3d1a98a5c028012",
+     "hash": "525fe116b563146e",
      "nulos": 0
     },
     "val_vbm": {
-     "hash": "07c5733c87e190cf",
+     "hash": "b02171486d3498db",
      "nulos": 1
     }
    },
@@ -510,9 +510,9 @@
      true
     ]
    ],
-   "filas": 1056,
-   "hash_filas": "997a5b6954ddc784",
-   "hash_filas_sin_float": "997a5b6954ddc784"
+   "filas": 1058,
+   "hash_filas": "42818b05a2c2599a",
+   "hash_filas_sin_float": "42818b05a2c2599a"
   },
   "data/bronce/indi": {
    "columnas": {
@@ -616,7 +616,7 @@
   "data/bronce/reac": {
    "columnas": {
     "caseid": {
-     "hash": "cb79d4af12f340c2",
+     "hash": "6c4106dcca912c7b",
      "nulos": 0
     },
     "drug_rec_act": {
@@ -624,11 +624,11 @@
      "nulos": 5113
     },
     "primaryid": {
-     "hash": "e29391803e377f16",
+     "hash": "1a49f67785694cb0",
      "nulos": 0
     },
     "pt": {
-     "hash": "63fa6eb8deded4a6",
+     "hash": "64022fd314f0d2d2",
      "nulos": 1
     },
     "trimestre": {
@@ -664,8 +664,8 @@
     ]
    ],
    "filas": 5113,
-   "hash_filas": "41649861b0571838",
-   "hash_filas_sin_float": "41649861b0571838"
+   "hash_filas": "494847fc5ee16649",
+   "hash_filas_sin_float": "494847fc5ee16649"
   },
   "data/bronce/rpsr": {
    "columnas": {
@@ -796,12 +796,12 @@
   "data/oro/senales_prr_ror": {
    "columnas": {
     "a": {
-     "hash": "a66f6622107324fc",
+     "hash": "3c62ee0e7055e43b",
      "max": 24.5,
      "min": 3.5,
      "nan": 0,
      "nulos": 0,
-     "suma": 119.5
+     "suma": 122.5
     },
     "b": {
      "hash": "ebe8b0c053c5996a",
@@ -812,20 +812,20 @@
      "suma": 38.5
     },
     "c": {
-     "hash": "67f8bde05e2eb41b",
+     "hash": "d08db9c03e54cf4b",
      "max": 550.5,
      "min": 0.5,
      "nan": 0,
      "nulos": 0,
-     "suma": 4071.5
+     "suma": 4068.5
     },
     "chi2": {
-     "hash": "1c0af118a9c64b70",
-     "max": 519.0085291896493,
+     "hash": "c5c2a8ce9eab659e",
+     "max": 690.4602379780075,
      "min": 0.6824415627165941,
      "nan": 0,
      "nulos": 0,
-     "suma": 2598.176409343134
+     "suma": 2790.3063773622252
     },
     "d": {
      "hash": "8158f100f0862dfc",
@@ -844,40 +844,40 @@
      "nulos": 0
     },
     "prr": {
-     "hash": "c97e046f88b326d3",
+     "hash": "1b029263a976bc93",
      "max": 1150.3125,
      "min": 1.3879140825896235,
      "nan": 0,
      "nulos": 0,
-     "suma": 2548.568657253328
+     "suma": 2896.8519905866615
     },
     "pt_norm": {
      "hash": "31af53e788867c74",
      "nulos": 0
     },
     "ror": {
-     "hash": "b89efbf40f46bca0",
+     "hash": "b8bf914adacf1fe7",
      "max": 2628.0,
      "min": 1.6564699859209011,
      "nan": 0,
      "nulos": 0,
-     "suma": 9023.227059608222
+     "suma": 10521.004837385997
     },
     "ror_ic_inf": {
-     "hash": "31d6f659da56a595",
-     "max": 131.4482469818953,
+     "hash": "308ea9bf3188c198",
+     "max": 295.15292010220907,
      "min": 0.4942139309974987,
      "nan": 0,
      "nulos": 0,
-     "suma": 633.8065414660141
+     "suma": 804.9050515469394
     },
     "ror_ic_sup": {
-     "hash": "d87f67ad80beb3d2",
+     "hash": "9c5316ef9bfe6604",
      "max": 58602.411822302885,
      "min": 5.552034538400492,
      "nan": 0,
      "nulos": 0,
-     "suma": 158342.5481598333
+     "suma": 169979.40631164116
     },
     "ror_significativo": {
      "hash": "0b22c7059063350d",
@@ -952,7 +952,7 @@
     ]
    ],
    "filas": 15,
-   "hash_filas": "e22ece6681d9235d",
+   "hash_filas": "e1728627830c37ec",
    "hash_filas_sin_float": "1f49f756632b99e8"
   },
   "data/plata/demo_curado": {
@@ -1524,99 +1524,120 @@
   "data/plata/drug_curado": {
    "columnas": {
     "caseid": {
-     "hash": "310b866f92f06498",
+     "hash": "e01ae1079b5b415d",
      "nulos": 0
     },
     "cum_dose_chr": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "cum_dose_unit": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "dechal": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "dose_amt": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "dose_form": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "dose_freq": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "dose_unit": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "dose_vbm": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "drug_seq": {
-     "hash": "ec7897333edff93f",
+     "hash": "a4d33f7ed4a1866b",
      "nulos": 0
     },
     "drugname": {
-     "hash": "1306b4fb029523ba",
+     "hash": "a6526d0677d57c8d",
      "nulos": 0
     },
     "drugname_norm": {
-     "hash": "a31f078efcc1f7dc",
+     "hash": "57642bf68e7c4838",
      "nulos": 0
     },
     "exp_dt": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "lot_num": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "nda_num": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
-    "primaryid": {
-     "hash": "f63c74fd3a1819f3",
+    "pa_origen": {
+     "hash": "11e7fae2ae5b96a8",
      "nulos": 0
     },
+    "primaryid": {
+     "hash": "3f4aadcdd06c3adc",
+     "nulos": 0
+    },
+    "principio_activo": {
+     "hash": "7a111376491c793f",
+     "nulos": 1027
+    },
     "prod_ai": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "ad479a7bee7f2eb3",
+     "nulos": 1029
+    },
+    "prod_ai_norm": {
+     "hash": "f55a66bae77d2b01",
+     "nulos": 1031
     },
     "rechal": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
     },
     "rol": {
-     "hash": "df76cbaef43ae7cd",
+     "hash": "953d789cd61349e0",
      "nulos": 0
     },
     "role_cod": {
-     "hash": "b455f3ba62237b62",
+     "hash": "6a1ca0a843fbdd75",
      "nulos": 1
     },
     "route": {
-     "hash": "fdcd75081d2d0d7a",
-     "nulos": 1042
+     "hash": "3a3c687b1bc205a4",
+     "nulos": 1044
+    },
+    "rxcui_pa": {
+     "hash": "de6e5622ea3636c6",
+     "nulos": 1027
     },
     "trimestre": {
-     "hash": "37e81d3afda4ede9",
+     "hash": "c67654c757058245",
      "nulos": 0
     },
     "val_vbm": {
-     "hash": "a3380635b5fb606c",
+     "hash": "4b9404419b4e6878",
      "nulos": 0
     }
    },
    "esquema": [
+    [
+     "rxcui_pa",
+     "string",
+     true
+    ],
     [
      "primaryid",
      "string",
@@ -1731,11 +1752,26 @@
      "drugname_norm",
      "string",
      true
+    ],
+    [
+     "prod_ai_norm",
+     "string",
+     true
+    ],
+    [
+     "pa_origen",
+     "string",
+     true
+    ],
+    [
+     "principio_activo",
+     "string",
+     true
     ]
    ],
-   "filas": 1042,
-   "hash_filas": "3c1913730f2b8858",
-   "hash_filas_sin_float": "3c1913730f2b8858"
+   "filas": 1044,
+   "hash_filas": "4b10e4a0a930a328",
+   "hash_filas_sin_float": "4b10e4a0a930a328"
   },
   "data/plata/indi_curado": {
    "columnas": {
@@ -1857,7 +1893,7 @@
   "data/plata/reac_curado": {
    "columnas": {
     "caseid": {
-     "hash": "29e62c594cf99f76",
+     "hash": "55ffcb17742a1381",
      "nulos": 0
     },
     "drug_rec_act": {
@@ -1865,15 +1901,15 @@
      "nulos": 5102
     },
     "primaryid": {
-     "hash": "b52b084f00fd1a62",
+     "hash": "155778c41f053338",
      "nulos": 0
     },
     "pt": {
-     "hash": "98705cc1526beb49",
+     "hash": "98781ddb887de975",
      "nulos": 0
     },
     "pt_norm": {
-     "hash": "72c557a07e742fb9",
+     "hash": "e8bba51d097ede0e",
      "nulos": 0
     },
     "trimestre": {
@@ -1914,8 +1950,8 @@
     ]
    ],
    "filas": 5102,
-   "hash_filas": "cb3e11098ac5bd00",
-   "hash_filas_sin_float": "cb3e11098ac5bd00"
+   "hash_filas": "f2d3e9b2b13c0c10",
+   "hash_filas_sin_float": "f2d3e9b2b13c0c10"
   },
   "data/plata/rpsr_curado": {
    "columnas": {

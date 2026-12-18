@@ -253,7 +253,9 @@ def test_descargar_cuenta_y_separa(rx):
     assert d["version"] == "v1"
     assert d["cuentas"]["drugname_norm"] == {"ok": 2, "ambiguo": 1, "sin_pa": 1}
     assert d["cuentas"]["prod_ai"] == {"ok": 1, "ambiguo": 0, "sin_pa": 0}
-    assert sorted(f[0] for f in d["equivalencias"]) == ["aspirin", "aspirin\\caffeine", "bayer"]
+    assert sorted(f[0] for f in d["equivalencias"]) == ["aspirin", "aspirin\\caffeine", "bayer", "dos"]
+    assert ("dos", "drugname_norm", "0", "ambiguo") in d["equivalencias"]
+    assert "0" not in d["unidades"]
     assert d["unidades"] == {"1": ["aspirin"], "4": ["aspirin", "caffeine"]}
 
 
@@ -294,8 +296,31 @@ def test_asignar_origenes_y_conflicto(rx, tmp_path):
     assert rxnorm.asignar("nada", "caffeine\\aspirin", t) == ("4", "prod_ai")
     # prod_ai y nombre discrepan: gana prod_ai y se marca.
     assert rxnorm.asignar("aspirin", "caffeine\\aspirin", t) == ("4", "conflicto")
-    assert rxnorm.asignar("dos", None, t) is None  # ambiguo, no mapeado
+    assert rxnorm.asignar("dos", None, t) == (None, "ambiguo")  # ambiguo, sin principio activo
+    assert rxnorm.asignar("nada", None, t) is None  # sin_pa: no está en el diccionario
     assert rxnorm.asignar(None, None, t) is None
+
+
+def test_ambiguo_deja_seguir_la_cascada(rx, tmp_path):
+    t = tabla_de(rx, tmp_path)
+    # nombre ambiguo con prod_ai resuelto: gana prod_ai, sin conflicto.
+    assert rxnorm.asignar("dos", "caffeine\\aspirin", t) == ("4", "prod_ai")
+    # Nombre ambiguo y prod_ai sin entrada: ambiguo.
+    assert rxnorm.asignar("dos", "nada", t) == (None, "ambiguo")
+
+
+def test_ambiguo_en_el_diccionario_no_cuenta_como_cubierto(rx, tmp_path):
+    t = tabla_de(rx, tmp_path)
+    c = rxnorm.cobertura([("dos", None, 3), ("dos", "caffeine\\aspirin", 1), ("aspirin", "caffeine\\aspirin", 2)], t)
+    assert c["filas_con_pa"] == 3 and c["filas_total"] == 6
+    assert c["por_origen"] == {"conflicto": 2, "prod_ai": 1}
+    assert c["filas_solapadas"] == 2  # la fila con nombre ambiguo no cuenta como solape
+
+
+def test_ambiguo_cumple_el_formato_del_diccionario(tmp_path):
+    equivalencias.escribir(tmp_path, [("x", "prod_ai", "0", "ambiguo")], {}, "v1", "2026-12-17")
+    t, u, _ = equivalencias.leer(tmp_path)
+    assert t[(equivalencias.huella("x"), "prod_ai")] == ("0", "ambiguo") and u == {}
 
 
 def test_asignar_sin_forma(rx, tmp_path):

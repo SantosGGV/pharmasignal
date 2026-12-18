@@ -2,6 +2,7 @@
  "aviso": "Datos sintéticos: las señales de la muestra son artefactos de su diseño y no significan nada clínico. Una señal es una hipótesis de trabajo, no una prueba de causalidad.",
  "fuentes": {
   "muestra": "tests/referencia/muestra",
+  "diccionario": "tests/referencia/muestra/rxnorm",
   "plata": "tests/referencia/LEEME.md",
   "oro": "docs/criterio.md",
   "umbrales": "docs/criterio.md (criterio:valores)"
@@ -36,11 +37,11 @@
    ]
   },
   "drug": {
-   "filas": 1056,
+   "filas": 1058,
    "por_trimestre": [
     [
      "2025q2",
-     526
+     528
     ],
     [
      "2025q3",
@@ -367,12 +368,12 @@
    "event_dt_parsed_nulos": 416
   },
   "drug_curado": {
-   "filas": 1042,
+   "filas": 1044,
    "primaryid_distintos": 1033,
    "por_trimestre": [
     [
      "2025q2",
-     517
+     519
     ],
     [
      "2025q3",
@@ -390,38 +391,30 @@
     ],
     [
      "PS",
-     1034
+     1035
     ],
     [
      "SS",
-     3
+     4
     ],
     [
      "UNK",
      2
     ]
    ],
-   "drugname_norm_distintos": 906,
+   "drugname_norm_distintos": 899,
    "drugname_norm": [
     [
      "farmaco acompanante",
      1
     ],
     [
+     "farmaco acompanante pa",
+     1
+    ],
+    [
      "farmaco alfa",
-     15
-    ],
-    [
-     "farmaco alfa ",
-     1
-    ],
-    [
-     "farmaco alfa (50 mg",
-     1
-    ],
-    [
-     "farmaco alfa-",
-     1
+     18
     ],
     [
      "farmaco beta",
@@ -432,12 +425,48 @@
      1
     ],
     [
+     "farmaco colision",
+     2
+    ],
+    [
      "farmaco concomitante",
      1
     ],
     [
      "farmaco delta",
      4
+    ],
+    [
+     "farmaco desconocido cinco",
+     1
+    ],
+    [
+     "farmaco desconocido cuatro",
+     1
+    ],
+    [
+     "farmaco desconocido dos",
+     1
+    ],
+    [
+     "farmaco desconocido ocho",
+     1
+    ],
+    [
+     "farmaco desconocido seis",
+     1
+    ],
+    [
+     "farmaco desconocido siete",
+     1
+    ],
+    [
+     "farmaco desconocido tres",
+     1
+    ],
+    [
+     "farmaco desconocido uno",
+     1
     ],
     [
      "farmaco empate",
@@ -466,6 +495,30 @@
     [
      "farmaco lambda",
      14
+    ],
+    [
+     "farmaco marca ambigua",
+     2
+    ],
+    [
+     "farmaco marca combinada",
+     1
+    ],
+    [
+     "farmaco marca dos",
+     3
+    ],
+    [
+     "farmaco marca tres",
+     1
+    ],
+    [
+     "farmaco marca uno",
+     3
+    ],
+    [
+     "farmaco marca uno tablet",
+     1
     ],
     [
      "farmaco mu",
@@ -517,9 +570,343 @@
     ]
    ],
    "drugname_norm_relleno": {
-    "filas": 878,
-    "distintos": 878
-   }
+    "filas": 858,
+    "distintos": 858
+   },
+   "prod_ai_norm": [
+    [
+     null,
+     1031
+    ],
+    [
+     "principio cuatro",
+     2
+    ],
+    [
+     "principio desconocido\\principio uno",
+     1
+    ],
+    [
+     "principio dos",
+     2
+    ],
+    [
+     "principio dos\\principio uno",
+     1
+    ],
+    [
+     "principio mixto",
+     2
+    ],
+    [
+     "principio tres",
+     1
+    ],
+    [
+     "principio uno",
+     4
+    ]
+   ],
+   "rxcui_pa": [
+    [
+     null,
+     1027
+    ],
+    [
+     "990001",
+     8
+    ],
+    [
+     "990002",
+     3
+    ],
+    [
+     "990003",
+     2
+    ],
+    [
+     "990004",
+     2
+    ],
+    [
+     "990012",
+     2
+    ]
+   ],
+   "principio_activo": [
+    [
+     null,
+     1027
+    ],
+    [
+     "farmaco colision",
+     2
+    ],
+    [
+     "principio dos",
+     3
+    ],
+    [
+     "principio dos / principio uno",
+     2
+    ],
+    [
+     "principio tres",
+     2
+    ],
+    [
+     "principio uno",
+     8
+    ]
+   ],
+   "pa_origen": [
+    [
+     "ambiguo",
+     2
+    ],
+    [
+     "conflicto",
+     1
+    ],
+    [
+     "nombre",
+     6
+    ],
+    [
+     "nombre_sin_forma",
+     1
+    ],
+    [
+     "prod_ai",
+     9
+    ],
+    [
+     "sin_pa",
+     1025
+    ]
+   ],
+   "pa_casos": [
+    [
+     [
+      "PS",
+      "farmaco colision",
+      null,
+      "sin_pa",
+      null,
+      null
+     ],
+     2
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido cinco",
+      "principio mixto",
+      "ambiguo",
+      null,
+      null
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido cuatro",
+      "principio uno",
+      "prod_ai",
+      "990001",
+      "principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido dos",
+      "principio dos\\principio uno",
+      "prod_ai",
+      "990012",
+      "principio dos / principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido ocho",
+      "principio cuatro",
+      "prod_ai",
+      "990004",
+      "farmaco colision"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido seis",
+      "principio tres",
+      "prod_ai",
+      "990003",
+      "principio tres"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido siete",
+      "principio cuatro",
+      "prod_ai",
+      "990004",
+      "farmaco colision"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido tres",
+      "principio desconocido\\principio uno",
+      "sin_pa",
+      null,
+      null
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco desconocido uno",
+      "principio uno",
+      "prod_ai",
+      "990001",
+      "principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca ambigua",
+      "principio uno",
+      "prod_ai",
+      "990001",
+      "principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca ambigua",
+      null,
+      "ambiguo",
+      null,
+      null
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca combinada",
+      null,
+      "nombre",
+      "990012",
+      "principio dos / principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca dos",
+      "principio dos",
+      "prod_ai",
+      "990002",
+      "principio dos"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca dos",
+      "principio uno",
+      "conflicto",
+      "990001",
+      "principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca dos",
+      null,
+      "nombre",
+      "990002",
+      "principio dos"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca tres",
+      null,
+      "nombre",
+      "990003",
+      "principio tres"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca uno tablet",
+      null,
+      "nombre_sin_forma",
+      "990001",
+      "principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca uno",
+      "principio mixto",
+      "nombre",
+      "990001",
+      "principio uno"
+     ],
+     1
+    ],
+    [
+     [
+      "PS",
+      "farmaco marca uno",
+      null,
+      "nombre",
+      "990001",
+      "principio uno"
+     ],
+     2
+    ],
+    [
+     [
+      "SS",
+      "farmaco acompanante pa",
+      "principio dos",
+      "prod_ai",
+      "990002",
+      "principio dos"
+     ],
+     1
+    ]
+   ]
   },
   "reac_curado": {
    "filas": 5102,
@@ -534,7 +921,7 @@
      2552
     ]
    ],
-   "pt_norm_distintos": 930,
+   "pt_norm_distintos": 914,
    "pt_norm": [
     [
      "reaccion alfa",
@@ -593,6 +980,22 @@
      557
     ],
     [
+     "reaccion pa cuatro",
+     4
+    ],
+    [
+     "reaccion pa dos",
+     4
+    ],
+    [
+     "reaccion pa tres",
+     7
+    ],
+    [
+     "reaccion pa uno",
+     5
+    ],
+    [
      "reaccion pi",
      558
     ],
@@ -618,8 +1021,8 @@
     ]
    ],
    "pt_norm_relleno": {
-    "filas": 910,
-    "distintos": 910
+    "filas": 890,
+    "distintos": 890
    }
   },
   "outc_curado": {
@@ -867,15 +1270,15 @@
      "caso": "S1",
      "drugname_norm": "farmaco alfa",
      "pt_norm": "reaccion alfa",
-     "a": 10.5,
+     "a": 13.5,
      "b": 4.5,
-     "c": 4.5,
+     "c": 1.5,
      "d": 1011.0,
-     "prr": 157.96666666666667,
-     "ror": 524.2222222222222,
-     "ror_ic_inf": 124.05441002128396,
-     "ror_ic_sup": 2215.229093624774,
-     "chi2": 498.33026995891595,
+     "prr": 506.25,
+     "ror": 2022.0,
+     "ror_ic_inf": 295.152920102209,
+     "ror_ic_sup": 13852.08724543261,
+     "chi2": 690.4602379780075,
      "es_senal": true,
      "ror_significativo": true
     },
@@ -1117,29 +1520,6 @@
     "n": 1030,
     "suma_casillas_corregidas": [
      1030.5
-    ]
-   }
-  },
-  {
-   "id": "drugname_espacio_final",
-   "regla": "R6: tras quitar la puntuación final no se vuelve a recortar",
-   "inicio": "`drugname_norm` puede acabar en espacio: «FARMACO X .» da «farmaco x »",
-   "destino": "1.1",
-   "en_la_muestra": {
-    "drugname_norm": [
-     "farmaco alfa "
-    ]
-   }
-  },
-  {
-   "id": "puntuacion_final",
-   "regla": "R5 y R2: solo se quita `[.,;]+$` (el guion final se queda) y un paréntesis sin cerrar se queda",
-   "inicio": "La puntuación final que se quita es solo `[.,;]+$` (`curar_drug.py`:106)",
-   "destino": "1.1",
-   "en_la_muestra": {
-    "drugname_norm": [
-     "farmaco alfa (50 mg",
-     "farmaco alfa-"
     ]
    }
   },

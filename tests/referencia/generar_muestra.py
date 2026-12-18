@@ -27,11 +27,22 @@ FAERS ASCII: dos trimestres (2025q2 y 2025q3) con las siete tablas.
   en todas sus versiones y antes de deduplicar; la deduplicación desempata por
   caseversion, trimestre, primaryid y hash de la fila, todos descendentes.
 
+- Desde la 1.1 (dictamen previo, docs/ciencia/2026-12-17_1.1-dictamen-previo.md):
+  las variantes «FARMACO ALFA .», «FARMACO ALFA-» y «FARMACO ALFA (50 MG», que
+  antes eran tres fármacos distintos, pasan a la A de ALFA con R2, R5 y R6
+  corregidas; una variante con tabulador inicial prueba el recorte final de R6;
+  20 reportes nuevos (que sustituyen a 20 de relleno, así que N no cambia)
+  llevan `prod_ai` y los casos de la cascada por principio activo, y la muestra
+  trae un diccionario de equivalencias sintético en `muestra/rxnorm/`, con el
+  formato de data/diccionarios/rxnorm/ (huella sha256 de la clave, 16 hex). Los
+  principios activos y sus RxCUI (99000x) son inventados.
+
 Uso: python tests/referencia/generar_muestra.py [--tablas]
 """
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from decimal import Decimal, localcontext
@@ -89,7 +100,9 @@ Z_IC95 = Decimal("1.96")
 # Combinaciones diseñadas: código, letra del fármaco y la reacción, A, B, C reales,
 # casillas de C que no salen del relleno, umbral del par (o None) y qué aísla.
 COMBINACIONES = [
-    ("S1", "ALFA", 10, 4, 4, 3, None, "señal clara; lleva los casos de curación"),
+    # 1.1: las tres variantes de C que R2, R5 y R6 de la 1.0 dejaban aparte pasan a A
+    # (10 → 13 y C 4 → 1); el reporte de relleno con REACCION ALFA sigue igual.
+    ("S1", "ALFA", 13, 4, 1, 0, None, "señal clara; lleva los casos de curación"),
     ("S2", "BETA", 3, 1, 1, 0, None, "a = 3 justo, señal por PRR y chi2"),
     ("S3", "GAMMA", 4, 6, 300, 0, None, "PRR < 2 con a >= 3"),
     ("S4", "DELTA", 3, 1, 319, 0, None, "PRR >= 2 y chi2 < 4"),
@@ -153,6 +166,67 @@ TERAPIAS = [("20250101", "20250111"), ("20250301", "20250201"), ("20000101", "20
             ("20050101", "20241227"), ("20050101", "20241228"), ("2025", "20250110"),
             ("", ""), ("20250105", "20250105"), ("20250210", "")]
 
+# --- 1.1: principio activo (LEEME, «Casos de principio activo») ----------------
+# Un reporte por caso, con su reacción y sus filas de DRUG (rol, drugname, prod_ai).
+# Ningún par fármaco-reacción pasa de a = 2 por nombre; por principio activo, la
+# reacción «REACCION PA UNO» junta 5 casos de «principio uno» (para la 1.1, paso 7).
+PRINCIPIO_LARGO = "PRINCIPIO UNO " + "A" * 190  # 204 caracteres: más que el tope de 200
+CASOS_PA = [
+    ("U1", "REACCION PA UNO", [("PS", "FARMACO MARCA UNO", ""), ("SS", "FARMACO ACOMPANANTE PA", "PRINCIPIO DOS")]),
+    ("U2", "REACCION PA UNO", [("PS", "FARMACO MARCA UNO TABLET", "")]),
+    ("U3", "REACCION PA UNO", [("PS", "FARMACO DESCONOCIDO UNO", " Principio  Uno ")]),
+    ("U4", "REACCION PA UNO", [("PS", "FARMACO MARCA DOS", "PRINCIPIO UNO")]),
+    ("U5", "REACCION PA UNO", [("PS", "FARMACO MARCA UNO", ""), ("PS", "FARMACO DESCONOCIDO CUATRO", "PRINCIPIO UNO")]),
+    ("D1", "REACCION PA DOS", [("PS", "FARMACO MARCA DOS", "'PRINCIPIO DOS'")]),
+    ("D2", "REACCION PA DOS", [("PS", "FARMACO MARCA COMBINADA", "")]),
+    ("D3", "REACCION PA DOS", [("PS", "FARMACO DESCONOCIDO DOS", "principio dos\\PRINCIPIO UNO\\ \\Principio Uno")]),
+    ("D4", "REACCION PA DOS", [("PS", "FARMACO DESCONOCIDO TRES", "PRINCIPIO UNO\\PRINCIPIO DESCONOCIDO")]),
+    ("T1", "REACCION PA TRES", [("PS", "FARMACO MARCA AMBIGUA", "   ")]),
+    ("T2", "REACCION PA TRES", [("PS", "FARMACO DESCONOCIDO CINCO", "PRINCIPIO MIXTO")]),
+    ("T3", "REACCION PA TRES", [("PS", "FARMACO MARCA UNO", "PRINCIPIO MIXTO")]),
+    ("T4", "REACCION PA TRES", [("PS", "FARMACO MARCA AMBIGUA", "PRINCIPIO UNO")]),
+    ("T5", "REACCION PA TRES", [("PS", "FARMACO MARCA TRES", "")]),
+    ("T6", "REACCION PA TRES", [("PS", "FARMACO DESCONOCIDO SEIS", "PRINCIPIO TRES")]),
+    ("T7", "REACCION PA TRES", [("PS", "FARMACO MARCA DOS", PRINCIPIO_LARGO)]),
+    ("C1", "REACCION PA CUATRO", [("PS", "FARMACO COLISION", "")]),
+    ("C2", "REACCION PA CUATRO", [("PS", "FARMACO COLISION", "")]),
+    ("C3", "REACCION PA CUATRO", [("PS", "FARMACO DESCONOCIDO SIETE", "PRINCIPIO CUATRO")]),
+    ("C4", "REACCION PA CUATRO", [("PS", "FARMACO DESCONOCIDO OCHO", "PRINCIPIO CUATRO")]),
+]
+
+# Diccionario sintético de equivalencias: (clave, campo, rxcui_pa, metodo). La clave es
+# la ya normalizada (R8 para prod_ai, R2-R6 para drugname_norm); en disco solo va su
+# huella. `metodo` dice qué paso de la cascada de construcción la resolvió (D3):
+# «_norm», solo con la búsqueda normalizada de cadena; «nombre_sin_forma», tras quitar
+# una palabra de forma (`tablet`); «ambiguo» (con rxcui_pa = 0), más de un principio
+# activo. «principio dos\principio uno» es la combinación (MIN). La última fila es un
+# señuelo: una clave de prod_ai igual al drugname_norm de U3, que solo empareja si la
+# curación mezcla los dos campos.
+DICCIONARIO = [
+    ("principio uno", "prod_ai", "990001", "prod_ai"),
+    ("principio dos", "prod_ai", "990002", "prod_ai"),
+    ("principio dos\\principio uno", "prod_ai", "990012", "prod_ai"),
+    ("principio tres", "prod_ai", "990003", "prod_ai_norm"),
+    ("principio cuatro", "prod_ai", "990004", "prod_ai"),
+    ("principio mixto", "prod_ai", "0", "ambiguo"),
+    ("farmaco marca uno", "drugname_norm", "990001", "nombre"),
+    ("farmaco marca dos", "drugname_norm", "990002", "nombre"),
+    ("farmaco marca uno tablet", "drugname_norm", "990001", "nombre_sin_forma"),
+    ("farmaco marca tres", "drugname_norm", "990003", "nombre_norm"),
+    ("farmaco marca combinada", "drugname_norm", "990012", "nombre"),
+    ("farmaco marca ambigua", "drugname_norm", "0", "ambiguo"),
+    ("farmaco desconocido uno", "prod_ai", "990002", "prod_ai"),
+]
+# Nombres de los IN de cada principio activo. 990004 se llama como un drugname_norm
+# sin principio activo de la muestra («farmaco colision», C1 y C2): la clave de una
+# grafía sin emparejar no puede fundirse con un principio activo real (D2).
+UNIDADES = {"990001": ["principio uno"], "990002": ["principio dos"], "990003": ["principio tres"],
+            "990004": ["farmaco colision"], "990012": ["principio uno", "principio dos"]}
+VERSION_RXNORM = "sintetica"
+FECHA_DICCIONARIO = "2026-12-17"
+HUELLA_HEX = 16  # [rxnorm] huella_hex; tests/test_referencia.py lo compara con config.toml
+DICCIONARIO_CARPETA = "rxnorm"
+
 
 class Reporte:
     """Un reporte (una versión de un caso) con sus filas en cada tabla."""
@@ -162,7 +236,7 @@ class Reporte:
         self.caseid = caseid
         self.caseversion = caseversion
         self.trimestre = trimestre
-        self.farmacos = list(farmacos)      # [(role_cod, drugname)]
+        self.farmacos = list(farmacos)      # [(role_cod, drugname)] o [(role_cod, drugname, prod_ai)]
         self.reacciones = list(reacciones)  # [pt]
         self.pais = pais
         self.sexo = sexo
@@ -241,13 +315,16 @@ def construir():
     caso = k.caseid()
     k.nuevo(ps, ["REACCION ALFA"], "2025q2", caso, 1, pais="ES", todas=True)
     k.nuevo(ps, ["REACCION ALFA"], "2025q3", caso, 2, pais="EU")
-    k.nuevo([("PS", "Farmaco Alfa")], ["REACCION ALFA"], "2025q3")
-    # B = 4 y las 3 casillas de C que no salen del relleno.
+    # 1.1: tabulador inicial; el recorte (solo el espacio) no lo quita, el colapso lo
+    # pasa a un espacio y el recorte final de R6 lo quita.
+    k.nuevo([("PS", "\tFarmaco Alfa")], ["REACCION ALFA"], "2025q3")
+    # B = 4.
     for _ in range(4):
         k.nuevo(ps, [k.reaccion_unica()])
+    # Hasta la 1.0, tres fármacos aparte (C de ALFA); con R6, R5 y R2 de la 1.1, A de ALFA.
     for nombre in ("FARMACO ALFA .", "FARMACO ALFA-", "FARMACO ALFA (50 MG"):
         k.nuevo([("PS", nombre)], ["REACCION ALFA"])
-    en_n += 10 + 4 + 3  # A, B y C fijo de ALFA; comprobar() los contrasta con COMBINACIONES
+    en_n += 13 + 4  # A y B de ALFA; comprobar() los contrasta con COMBINACIONES
 
     # 1.0: empate de caseversion entre dos trimestres (mismo caseid, caseversion y
     # primaryid), con filas hijas en los dos. Gana el trimestre más reciente (2025q3).
@@ -263,6 +340,11 @@ def construir():
     for _ in range(a_testigo):
         k.nuevo([("PS", f"FARMACO {letra_testigo}")], [f"REACCION {letra_testigo}"])
     en_n += a_testigo
+
+    # 1.1: casos de principio activo, dentro de N (sustituyen a otros tantos de relleno).
+    for _, reaccion, farmacos in CASOS_PA:
+        k.nuevo(farmacos, [reaccion])
+    en_n += len(CASOS_PA)
 
     # Fuera de N.
     for nombre in ("(50 MG)", ".", "(10 MG).", "   ", ""):
@@ -350,8 +432,9 @@ def generar():
             FECHAS_EVENTO[j % len(FECHAS_EVENTO)], "", fda, fda,
             TIPOS_REPORTE[j % len(TIPOS_REPORTE)], "", "", "", "", edad, unidad, "", sexo,
             "Y", "", "", fda, "", OCUPACIONES[j % len(OCUPACIONES)], pais, ocurrencia]))
-        for s, (rol, nombre) in enumerate(r.farmacos, start=1):
-            filas[(q, "DRUG")].append(_fila("DRUG", [r.primaryid, r.caseid, str(s), rol, nombre, "", "1"]))
+        for s, (rol, nombre, *prod_ai) in enumerate(r.farmacos, start=1):
+            filas[(q, "DRUG")].append(_fila("DRUG", [r.primaryid, r.caseid, str(s), rol, nombre,
+                                                     prod_ai[0] if prod_ai else "", "1"]))
         for pt in r.reacciones:
             filas[(q, "REAC")].append(_fila("REAC", [r.primaryid, r.caseid, pt]))
         # Desenlace, fuente, indicación y terapia en una parte de los reportes y
@@ -378,7 +461,40 @@ def generar():
     for q, lineas in eliminados.items():
         carpeta, nombre, fin = ELIMINADOS[q]
         ficheros[f"faers_ascii_{q}/{carpeta}/{nombre}"] = (fin.join(lineas) + fin).encode("ascii")
+    for nombre, contenido in diccionario().items():
+        ficheros[f"{DICCIONARIO_CARPETA}/{nombre}"] = contenido
     return ficheros
+
+
+def huella(clave):
+    """sha256 del UTF-8 de la clave, primeros HUELLA_HEX hexadecimales."""
+    return hashlib.sha256(clave.encode("utf-8")).hexdigest()[:HUELLA_HEX]
+
+
+def diccionario():
+    """{nombre: bytes} del diccionario sintético, en el formato de data/diccionarios/rxnorm/.
+
+    16 equivalencias_<h>.tsv (huella, campo, rxcui_pa, metodo; ordenadas por huella y
+    campo; el fichero lo decide el primer carácter de la huella), unidades.tsv
+    (rxcui_pa, unidad: los IN ordenados y unidos por « / ») y meta.json (claves
+    ordenadas, sangría 2 y sha256 de cada fichero). tests/test_referencia.py comprueba
+    que es byte a byte lo que escribe src/ingesta/fuentes/equivalencias.py.
+    """
+    def tsv(cabecera, filas):
+        return ("\n".join(["\t".join(cabecera)] + ["\t".join(f) for f in filas]) + "\n").encode("utf-8")
+
+    filas = sorted((huella(clave), campo, rxcui, metodo) for clave, campo, rxcui, metodo in DICCIONARIO)
+    assert len({(h, c) for h, c, _, _ in filas}) == len(filas), "huella y campo repetidos"
+    assert len({huella(c) for c, *_ in DICCIONARIO}) == len({c for c, *_ in DICCIONARIO}), "colisión de huella"
+    contenidos = {f"equivalencias_{h}.tsv": tsv(("huella", "campo", "rxcui_pa", "metodo"),
+                                                [f for f in filas if f[0][0] == h])
+                  for h in "0123456789abcdef"}
+    contenidos["unidades.tsv"] = tsv(("rxcui_pa", "unidad"),
+                                     [(r, " / ".join(sorted(set(UNIDADES[r])))) for r in sorted(UNIDADES)])
+    meta = {"version_rxnorm": VERSION_RXNORM, "fecha": FECHA_DICCIONARIO, "huella_hex": HUELLA_HEX,
+            "sha256": {n: hashlib.sha256(d).hexdigest() for n, d in sorted(contenidos.items())}}
+    contenidos["meta.json"] = (json.dumps(meta, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    return contenidos
 
 
 # --- Comprobación del diseño -------------------------------------------------
@@ -448,11 +564,15 @@ def _recortar(s):
 
 
 def drugname_norm(nombre):
-    """R2 a R6 del LEEME, en su orden."""
+    """R2 a R6 del LEEME (1.1), en el orden del dictamen previo de la 1.1 (D7)."""
     s = re.sub(r"\s*\(.*?\)", "", nombre)
+    m = re.search(r"\s*\([^)]*$", s)        # el primer «(» sin «)» detrás
+    if m and m.start() > 0:
+        s = s[:m.start()]
     s = _recortar(s.lower())
-    s = re.sub(r"[.,;]+$", "", s)
-    return re.sub(r"\s+", " ", s)
+    while s and not s[-1].isalnum():         # cola que no es letra ni número
+        s = s[:-1]
+    return _recortar(re.sub(r"\s+", " ", s))
 
 
 def pt_norm(pt):

@@ -1,0 +1,24 @@
+{
+  "fecha": "2026-12-17",
+  "huella_hex": 16,
+  "sha256": {
+    "equivalencias_0.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "equivalencias_1.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "equivalencias_2.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "equivalencias_3.tsv": "06ecc057a2094d04c64b6c6f6598a5ec0252e5a5c83bc9d7f5adacff3fd4e145",
+    "equivalencias_4.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "equivalencias_5.tsv": "1f85b3ab9fb2f141889cf501f2cf5864931453a9b0854a28d2de8ae73dda8761",
+    "equivalencias_6.tsv": "adaa2791ddcc1e91a1f40bb23291596e51ad0b374f1ba544a3378014e209b462",
+    "equivalencias_7.tsv": "9f9f4b1af0d7efe4d2812e3a68f3f41946fd813f5f24b29fb964fa9285e5fe52",
+    "equivalencias_8.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "equivalencias_9.tsv": "93ad432665725667c39b55dbea4b534063835d1d0b2395b028be4a1d98d7ea9e",
+    "equivalencias_a.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "equivalencias_b.tsv": "d5670ce3f693145ccc5c046625ee5778e4390e9f54920083d4c59f6bec2f0c82",
+    "equivalencias_c.tsv": "05e3e907e1a0b0c9c0fd2730fe6a17e1cdc7e46f64daf816fbf97253a7598cb6",
+    "equivalencias_d.tsv": "379fe57e2b9b3f6daa411dc27123cc3e81bb8c4187ba828bb1b0c04502085e19",
+    "equivalencias_e.tsv": "97da2ca4e859e91a28d9a112af9db257acb6d91eb0ce4886951b82bb9fcafb28",
+    "equivalencias_f.tsv": "75054c13d917e3a4a1cab9164277ac598e0a3427009003e1a3b287767f26a222",
+    "unidades.tsv": "67450e8d3cfe32a17042f6762efc4fc7aac53a7370d2df0c458d399c6283dc14"
+  },
+  "version_rxnorm": "sintetica"
+}
