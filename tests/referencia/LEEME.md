@@ -4,14 +4,14 @@
 
 ## Alcance
 
-La prueba comprueba que, sobre una muestra sintética, ingesta, curación y `prr_ror.py` dan las cifras calculadas a mano según este documento. No valida el criterio, no protege las cifras reales y no dice nada de causalidad. Desde la 1.1 cubre también la normalización de `drugname` corregida (R2, R5 y R6), `prod_ai_norm` (R8) y la cascada por principio activo (PA1–PA4) con un diccionario de equivalencias sintético; agrupar por principio activo tampoco dice nada de causalidad.
+La prueba comprueba que, sobre una muestra sintética, ingesta, curación y `prr_ror.py` dan las cifras calculadas a mano según este documento. No valida el criterio, no protege las cifras reales y no dice nada de causalidad. Desde la 1.1 cubre también la normalización de `drugname` corregida (R2, R5 y R6), `prod_ai_norm` (R8) y la cascada por principio activo (PA1–PA4) con un diccionario de equivalencias sintético y, desde el paso 7, la tabla de oro por principio activo (PA5); agrupar por principio activo tampoco dice nada de causalidad.
 
-Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `curar_demo.py`, `curar_drug.py`, `curar_reac.py`, `curar_outc.py`, `curar_indi.py`, `curar_ther.py`, `curar_rpsr.py` y `curar_geografia.py`, en ese orden; y `prr_ror.py`. Lo que queda fuera y su motivo está en `[[referencia.fuera]]` de `config.toml`.
+Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `curar_demo.py`, `curar_drug.py`, `curar_reac.py`, `curar_outc.py`, `curar_indi.py`, `curar_ther.py`, `curar_rpsr.py` y `curar_geografia.py`, en ese orden; y `prr_ror.py` (con `desproporcion.py`, que escribe `senales_prr_ror` y `senales_principio_activo`). Lo que queda fuera y su motivo está en `[[referencia.fuera]]` de `config.toml`.
 
 ### Lo que no cubre
 
 1. **Scripts fuera del alcance:** `validar_curacion.py`; la construcción del diccionario de equivalencias (`src/ingesta/fuentes/rxnav.py` y `rxnorm.py`, que preguntan a RxNav: la muestra trae el diccionario ya hecho, así que la prueba no ve si la cascada de construcción, las palabras de forma o la búsqueda de RxNav están bien, solo cómo la curación usa el resultado); `analisis_geografico.py` (con el umbral de a ≥ 5 en España, la falta de ROR, el N distinto y la divergencia); `analisis_temporal.py`, `familias.py` y los dos `analisis_explorador*.py`; `validar_senales.py`; `traducir_terminos.py` y `trad_terminos`; los listados de consola, entre ellos el filtro de triviales con `a + b ≥ 200` sobre valores corregidos; la interfaz, con el respaldo de 20 casos y `consultas_explorador.py`.
-2. **Copias de la fórmula:** `medir_escalabilidad.py` tiene la suya. Si la 1.4 corrige `prr_ror.py` y olvida esa copia, esta prueba no lo verá.
+2. **Copias de la fórmula:** `medir_escalabilidad.py` tiene la suya. Si la 1.4 corrige `desproporcion.py` y olvida esa copia, esta prueba no lo verá.
 3. **Escala:** particiones, *broadcast*, memoria, rendimiento y el orden no determinista que solo aparece con muchos datos.
 4. **Datos reales:** los duplicados entre `caseid` distintos (1.7 y 1.8), los caracteres no ASCII (y con ellos los espacios Unicode, que `\s` de Java no trata como espacio y Python sí), la comilla doble al principio de un campo (Spark la toma como campo entrecomillado; la muestra solo usa la simple en `prod_ai`), las barras invertidas fuera de `prod_ai`, los tabuladores fuera del único `drugname` que empieza por uno (1.1), los sinónimos y marcas reales de un fármaco (la muestra usa un diccionario sintético, no RxNorm), un `drugname_norm` con comillas de borde o de más de 200 caracteres (la clave de la búsqueda sería otra), un `prod_ai` con caracteres de control, las versiones de MedDRA y los trimestres de 2026. Tampoco ids de eliminados no numéricos o de más de 9 cifras (el dictamen de la 1.0 los guarda con `valido = false` y los hace fallo de un control; la muestra no tiene ninguno), un empate dentro del mismo trimestre y `primaryid` (el hash de la fila no se ejercita), ni valores no numéricos en `age`, `caseversion` o `primaryid`.
 5. **Cambios menores que la resolución declarada** de cada umbral (abajo) y el cambio de ≥ por > en PRR, χ² y ROR: un PRR exactamente igual a 2 es imposible con esta corrección, y en χ² y en el IC la igualdad exacta no se puede fijar en coma flotante. El operador solo se prueba en a ≥ 3.
@@ -69,6 +69,7 @@ Una línea por regla, con su origen en el commit `d8f2a9d`. Las de ingesta descr
 | PA2 | Pasos 2 y 3: `drugname_norm` exacto en el campo `drugname_norm`. El paso 3 (sin palabras de forma) ya está resuelto en el diccionario: su `metodo` empieza por `nombre_sin_forma` | Dictamen previo de la 1.1, D3 y sección 7 |
 | PA3 | Gana el primer paso que da principio activo. `metodo` = `ambiguo` (con `rxcui_pa` = `0`) no da principio activo y la cascada sigue. Si los dos pasos dan principios activos distintos, gana `prod_ai` y la fila es `conflicto`. Una combinación es todo o nada: `prod_ai_norm` se busca entero, nunca por componentes | Dictamen previo de la 1.1, D3 |
 | PA4 | Salida: `rxcui_pa` (texto), `principio_activo` (la `unidad` de `unidades.tsv`: los IN ordenados y unidos por « / ») y `pa_origen`: `prod_ai`, `conflicto`, `nombre` o `nombre_sin_forma` (los sufijos `_norm` del método no cambian el origen); sin principio activo, `ambiguo` si alguna de las dos claves era ambigua y `sin_pa` si no, con `rxcui_pa` y `principio_activo` nulos | Dictamen previo de la 1.1, D2, D3 y sección 8 |
+| PA5 | **1.1, paso 7.** Oro por principio activo (`senales_principio_activo`): la fórmula, los umbrales y el sospechoso primario de «Oro», con otra unidad en lugar de `drugname_norm`: cada fila `PS` da (`unidad_tipo`, `unidad`) = (`principio_activo`, su `principio_activo`) si lo tiene y (`sin_pa`, su `drugname_norm`) si no (`sin_pa` y `ambiguo`). Los pares (reporte, unidad, reacción) son distintos: un reporte con dos filas `PS` del mismo principio activo cuenta una vez. N es la de `senales_prr_ror` | Dictamen previo de la 1.1, D1, D2 y amenaza 5; `src/analisis/desproporcion.py` |
 | P1 | `pt_norm`: cada tramo de espacios pasa a uno, minúsculas y se recorta. Se descartan las filas con `pt_norm` nulo o vacío | `src/curacion/curar_reac.py:73-78`, `:85-87` |
 | O1 | `outc_cod_norm`: recortado y en mayúsculas; se descartan nulo y vacío | `src/curacion/curar_outc.py:54-56`, `:63-65` |
 | N1 | `indi_pt_norm`: espacios colapsados, minúsculas y recortado; se descartan nulo y vacío | `src/curacion/curar_indi.py:60-65`, `:72-74` |
@@ -79,7 +80,7 @@ Una línea por regla, con su origen en el commit `d8f2a9d`. Las de ingesta descr
 
 ## Oro
 
-Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.4).
+Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py` ni de `desproporcion.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.4).
 
 En la tabla de diseño, A, B y C son las casillas reales (antes de corregir): A, los reportes con el fármaco como `PS` y la reacción; B, los del fármaco sin la reacción; C, los de la reacción sin el fármaco; y D = N − A − B − C, todos sobre los reportes que forman al menos un par.
 
@@ -181,6 +182,21 @@ Diccionario (claves en claro aquí; en disco, solo su huella): `prod_ai` → `pr
 | C4 | PS | FARMACO DESCONOCIDO OCHO | PRINCIPIO CUATRO | `farmaco desconocido ocho` | `principio cuatro` | `prod_ai` | `farmaco colision` |
 <!-- referencia:pa:fin -->
 
+### Oro por principio activo (1.1, paso 7)
+
+`senales_principio_activo` según PA5, con la misma N (1030). Todas las filas `PS` de la tabla de diseño y de relleno son grafías sin principio activo, así que sus 15 combinaciones salen igual que en `senales_prr_ror`, con `unidad_tipo` = `sin_pa` y `unidad` = su `drugname_norm`. Las que cambian son las del bloque de principio activo; A, B, C y D son las casillas reales, como en «Diseño».
+
+<!-- referencia:oro_pa:inicio -->
+| Caso | `unidad_tipo` | `unidad` | Reacción | A | B | C | D | `es_senal` | `ror_significativo` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PU | `principio_activo` | `principio uno` | `reaccion pa uno` | 5 | 2 | 0 | 1023 | sí | sí |
+| PT | `principio_activo` | `principio uno` | `reaccion pa tres` | 2 | 5 | 5 | 1018 | fuera | fuera |
+| PC | `principio_activo` | `farmaco colision` | `reaccion pa cuatro` | 2 | 0 | 2 | 1026 | fuera | fuera |
+| GC | `sin_pa` | `farmaco colision` | `reaccion pa cuatro` | 2 | 0 | 2 | 1026 | fuera | fuera |
+<!-- referencia:oro_pa:fin -->
+
+A mano: `principio uno` está en las filas `PS` de U1 a U5, T3 y T4 (7 reportes; U5 con dos filas `PS` cuenta una vez); `reaccion pa uno`, en U1 a U5 (5); `reaccion pa tres`, en T1 a T7 (7); `reaccion pa cuatro`, en C1 a C4 (4). PU: A = 5, B = 7 − 5 = 2, C = 5 − 5 = 0, D = 1030 − 7 = 1023; corregidas, 5,5, 2,5, 0,5 y 1022: PRR = (5,5 / 8) / (0,5 / 1022,5) = 1405,9375, ROR = 5,5 · 1022 / (2,5 · 0,5) = 4496,8 y χ² = 1030 · (5621 − 1,25)² / (8 · 1022,5 · 6 · 1024,5) ≈ 646,93: señal según el criterio PRR y con ROR significativo. Contando filas en vez de reportes, A sería 6. PT: T3 y T4 (A = 2, fuera). PC y GC (D2): `farmaco colision` como principio activo (C3 y C4) y como grafía sin principio activo (C1 y C2) son dos unidades con A = 2, fuera de la tabla; fundidas tendrían A = 4 y entrarían. Por grafía ninguna combinación del bloque llega a A = 3.
+
 Qué aísla cada uno: U1 (SS), que la cascada vale para todos los roles; U2, `nombre_sin_forma`; U3, R8 (mayúsculas, espacios dobles y de borde) y el señuelo; U4, `conflicto` (gana `prod_ai`); U5, dos filas `PS` del mismo reporte con el mismo principio activo (amenaza 5 del dictamen: por principio activo cuenta un caso, no dos filas; lo usa la tabla paralela del paso 7); D1, comillas de borde y acuerdo entre los dos pasos (no es conflicto); D2, combinación por nombre; D3, combinación por `prod_ai` en otro orden, con un componente vacío y otro repetido; D4, todo o nada (un componente sin principio activo no deja usar el otro); T1, `prod_ai` de solo espacios (nulo) y nombre ambiguo; T2, `prod_ai` ambiguo sin nombre; T3, `prod_ai` ambiguo con nombre (la cascada sigue); T4, nombre ambiguo con `prod_ai` (no es conflicto); T5 y T6, los sufijos `_norm` del método no cambian el origen; T7, el tope de 200 caracteres de R8; C1 a C4, un nombre sin principio activo igual al nombre de un principio activo (D2: en la tabla paralela del paso 7 no pueden fundirse). Por nombre, `farmaco marca uno` con `reaccion pa uno` tiene a = 2 (U1 y U5); por principio activo, `principio uno` con `reaccion pa uno` junta 5 casos (U1 a U5) y 6 filas `PS`.
 
 ## Resolución declarada
@@ -207,21 +223,21 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 <!-- referencia:mutaciones:inicio -->
 | Id | Argumento de `calcular` | Modela (fichero y regla) | Cifra que mueve: antes → después |
 | --- | --- | --- | --- |
-| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/prr_ror.py:201` | P+ (LAMBDA) `es_senal`: sí → no; señales 8 → 7 |
-| `prr-` | `prr_min` = 2 · 0,995 | `prr_ror.py:201` | P− (MU) `es_senal`: no → sí; señales 8 → 9 |
-| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `prr_ror.py:203` | X+ (NU) `es_senal`: sí → no |
-| `chi2-` | `chi2_min` = 4 · 0,995 | `prr_ror.py:203` | X− (XI) `es_senal`: no → sí |
-| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `prr_ror.py:205-206` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 9 → 8 |
-| `ic-` | `ror_ic_inf_umbral` = 0,995 | `prr_ror.py:205-206` | I− (PI) `ror_significativo`: no → sí; 9 → 10 |
-| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `prr_ror.py:138` y `:202` | Combinaciones 15 → 9 (salen S2, S4, S5, X+, X− y H5) |
-| `casos_min-1` | `casos_min` = 2 | `prr_ror.py:138` y `:202` | Combinaciones 15 → 20 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
-| `sin_correccion` | `correccion` = 0 | +0,5 en `prr_ror.py:148-154` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 8 → 10 y todos los valores |
-| `d_corregida` | `d_corregida` = verdadero | d en `prr_ror.py:152-154`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 15 combinaciones |
-| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `prr_ror.py:186-194` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 15 χ² |
-| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `prr_ror.py:186-194` | X+ (NU) `es_senal`: sí → no (también S5); señales 8 → 6 y todos los χ² |
-| `n_demo_curado` | `n_base` = `"demo"` | N en `prr_ror.py:105` | N: 1030 → 1039 (los 9 reportes sin pares) |
-| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `prr_ror.py:87-100`, y `countDistinct` en `:114-123`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
-| `todos_los_roles` | `roles` = todos | Solo `PS` en `prr_ror.py:87` | RHO entra con a = 4,5 (4 reales); combinaciones 15 → 16 |
+| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:212` | P+ (LAMBDA) `es_senal`: sí → no; señales 8 → 7 |
+| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:212` | P− (MU) `es_senal`: no → sí; señales 8 → 9 |
+| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `desproporcion.py:214` | X+ (NU) `es_senal`: sí → no |
+| `chi2-` | `chi2_min` = 4 · 0,995 | `desproporcion.py:214` | X− (XI) `es_senal`: no → sí |
+| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:216-217` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 9 → 8 |
+| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:216-217` | I− (PI) `ror_significativo`: no → sí; 9 → 10 |
+| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:151` y `:213` | Combinaciones 15 → 9 (salen S2, S4, S5, X+, X− y H5) |
+| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:151` y `:213` | Combinaciones 15 → 20 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
+| `sin_correccion` | `correccion` = 0 | +0,5 en `desproporcion.py:161-167` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 8 → 10 y todos los valores |
+| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:165-167`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 15 combinaciones |
+| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `desproporcion.py:197-205` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 15 χ² |
+| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `desproporcion.py:197-205` | X+ (NU) `es_senal`: sí → no (también S5); señales 8 → 6 y todos los χ² |
+| `n_demo_curado` | `n_base` = `"demo"` | N en `desproporcion.py:109` | N: 1030 → 1039 (los 9 reportes sin pares) |
+| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `desproporcion.py:93-104`, y `countDistinct` en `:129-138`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
+| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:93` | RHO entra con a = 4,5 (4 reales); combinaciones 15 → 16 |
 | `sin_deduplicar` | `deduplicar` = falso | `src/curacion/curar_demo.py:56-65` | N: 1030 → 1033 (vuelven la v9, la v1 con ZETA y la v1 de ES), y a, b y c de ALFA |
 | `caseversion_texto` | `caseversion_texto` = verdadero | `curar_demo.py:57` y `:62` | a de S1 (ALFA): 13,5 → 12,5 (queda la v9 y no la v10) |
 | `sin_alinear` | `alinear` = falso | `src/curacion/curar_drug.py:71` y `src/curacion/curar_reac.py:63` | THETA entra con a = 3,5 (3 reales, con la huérfana); N 1030 → 1039 (3 versiones antiguas, la huérfana y 5 reportes de eliminados) |
@@ -245,6 +261,8 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 | `conflicto_sin_marcar` | `marcar_conflicto` = falso | PA3 | `pa_origen` `conflicto`: 1 → ninguno (U4 pasa a `prod_ai`) |
 | `pa_solo_ps` | `pa_roles` = solo `PS` | PA1, todos los roles | `pa_origen` `prod_ai`: 9 → 8 (la fila `SS` de U1) |
 | `campos_mezclados` | `campo_separado` = falso | PA2, solo el campo `drugname_norm` | `pa_origen` `conflicto`: 1 → 2 (U3 empareja con el señuelo) |
+| `contar_filas_pa` | `contar` = `"filas"` | Pares distintos por reporte también por principio activo (PA5, amenaza 5 del dictamen previo de la 1.1), `desproporcion.py:93-104` | a de PU (`principio uno` con `reaccion pa uno`): 5,5 → 6,5 (U5 tiene dos filas `PS` con ese principio activo) |
+| `unidad_sin_tipo` | `unidad_con_tipo` = falso | PA5, `unidad_tipo` (D2), `src/analisis/desproporcion.py:con_unidad_pa` | `farmaco colision` con `reaccion pa cuatro` entra con a = 4,5 (PC y GC fundidas) |
 <!-- referencia:mutaciones:fin -->
 
 ## Mutaciones reales
@@ -256,7 +274,7 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 | `prr_min_mas` | `config.toml`: `prr_min` 2,0 → 2,01 (+0,5 %) | P+ (LAMBDA) `es_senal`: sí → no; señales 7 → 6 | 3 |
 | `prr_min` | `config.toml`: `prr_min` 2,0 → 1,99 (−0,5 %) | P− (MU) `es_senal`: no → sí; señales 7 → 8 | 3 |
 | `parentesis` | `src/curacion/curar_drug.py`: sin quitar los paréntesis de `drugname` | ALFA se parte en variantes; además N pasa de 1030 a 1032 y eso mueve MU, XI y PI | 105 |
-| `d_corregida` | `src/analisis/prr_ror.py`: d real + 0,5 en lugar de d real − 1 | `d_corregida`, MU (`es_senal`) y PI (`ror_significativo`) | 92 |
+| `d_corregida` | `src/analisis/desproporcion.py` (hasta la 1.1, `prr_ror.py`): d real + 0,5 en lugar de d real − 1 | `d_corregida`, MU (`es_senal`) y PI (`ror_significativo`) | 92 |
 
 **1.1:** el texto de `parentesis` es el de `curar_drug.py` de la 1.0. Cuando la 1.1 cambie esa línea (paso 6), el texto de la mutación cambia con ella y su efecto previsto es el de `sin_parentesis` de arriba (ALFA 13,5 → 11,5 y N 1030 → 1032). No se ha ejecutado ninguna mutación real con la muestra de la 1.1.
 
@@ -275,6 +293,7 @@ Código de cada ejecución: el del pipeline, igual que en `main` (`77dd4bd`), co
 ## Estado de la 1.1
 
 - La muestra, el diccionario sintético, los dos oráculos y `esperado.json` aplican ya R2, R5 y R6 corregidas, R8 y PA1–PA4 según el dictamen previo de la 1.1 (`docs/ciencia/2026-12-17_1.1-dictamen-previo.md`), calculados sin el código del pipeline. `curar_drug.py` todavía no: hasta que el paso 6 lo cambie (columnas `prod_ai_norm`, `rxcui_pa`, `principio_activo` y `pa_origen` en `drug_curado`), la prueba de extremo a extremo falla en plata y en ALFA. Es lo esperado y la huella (`huella.json`) se regenera en ese mismo commit.
+- Paso 7: `prr_ror.py` escribe además `oro/senales_principio_activo` con la función de `src/analisis/desproporcion.py`, la misma que escribe `senales_prr_ror` (PA5). Los dos oráculos la calculan aparte y `calcular_esperado.py` la contrasta con «Oro por principio activo»; la prueba de extremo a extremo compara sus cifras y su huella (18 tablas: 8 de bronce, 8 de plata y 2 de oro). `senales_prr_ror` no cambia: su bloque del esperado es el mismo que antes del paso 7.
 - `ambiguo` en el diccionario: una fila con `metodo` = `ambiguo` y `rxcui_pa` = `0` (RxNorm no usa el 0). Así la curación distingue `ambiguo` de `sin_pa` sin otra fuente que el diccionario. `src/ingesta/fuentes/rxnorm.py` hoy no escribe los ambiguos (`descargar` los deja fuera) y `asignar` no los distingue: lo tiene que recoger quien construye el diccionario.
 - `prod_ai_norm` (R8) y la clave de `rxnorm.clave_prod_ai` coinciden en todo lo que la muestra ejercita. Difieren en un `prod_ai` con un componente de caracteres de control: aquí la clave entera es nula (todo o nada), y `clave_prod_ai` descarta ese componente y se queda con el resto.
 - Un principio activo agrupado no dice nada de causalidad, y una combinación no se reparte entre sus componentes.

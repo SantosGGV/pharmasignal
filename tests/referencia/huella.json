@@ -793,6 +793,177 @@
    "hash_filas": "2dbc18f6879630ae",
    "hash_filas_sin_float": "2dbc18f6879630ae"
   },
+  "data/oro/senales_principio_activo": {
+   "columnas": {
+    "a": {
+     "hash": "b453d0fa32097337",
+     "max": 24.5,
+     "min": 3.5,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 128.0
+    },
+    "b": {
+     "hash": "e12638c6047f7c1b",
+     "max": 6.5,
+     "min": 0.5,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 41.0
+    },
+    "c": {
+     "hash": "d4ceb80d2447a2c0",
+     "max": 550.5,
+     "min": 0.5,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 4069.0
+    },
+    "chi2": {
+     "hash": "960ca81c43e2e0f7",
+     "max": 690.4602379780075,
+     "min": 0.6824415627165941,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 3437.2325174988655
+    },
+    "d": {
+     "hash": "dc5f371f747d55dc",
+     "max": 1024.0,
+     "min": 449.0,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 12250.0
+    },
+    "es_senal": {
+     "hash": "0b22c7059063350d",
+     "nulos": 0
+    },
+    "prr": {
+     "hash": "593f72bd5b7dfe93",
+     "max": 1405.9375000000002,
+     "min": 1.3879140825896235,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 4302.789490586662
+    },
+    "pt_norm": {
+     "hash": "e225a69e03a71981",
+     "nulos": 0
+    },
+    "ror": {
+     "hash": "5c707883737085ab",
+     "max": 4496.8,
+     "min": 1.6564699859209011,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 15017.804837385997
+    },
+    "ror_ic_inf": {
+     "hash": "4d04356cb6b3bb93",
+     "max": 295.15292010220907,
+     "min": 0.4942139309974987,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 997.6155986958432
+    },
+    "ror_ic_sup": {
+     "hash": "1dab516f053fd5a8",
+     "max": 104930.4801380455,
+     "min": 5.552034538400492,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 274909.88644968654
+    },
+    "ror_significativo": {
+     "hash": "61b4dd22a06e3af2",
+     "nulos": 0
+    },
+    "unidad": {
+     "hash": "a58233a8a9a8bdb8",
+     "nulos": 0
+    },
+    "unidad_tipo": {
+     "hash": "b46277c4a33a59d6",
+     "nulos": 0
+    }
+   },
+   "esquema": [
+    [
+     "unidad_tipo",
+     "string",
+     true
+    ],
+    [
+     "unidad",
+     "string",
+     true
+    ],
+    [
+     "pt_norm",
+     "string",
+     true
+    ],
+    [
+     "a",
+     "double",
+     true
+    ],
+    [
+     "b",
+     "double",
+     true
+    ],
+    [
+     "c",
+     "double",
+     true
+    ],
+    [
+     "d",
+     "double",
+     true
+    ],
+    [
+     "prr",
+     "double",
+     true
+    ],
+    [
+     "ror",
+     "double",
+     true
+    ],
+    [
+     "ror_ic_inf",
+     "double",
+     true
+    ],
+    [
+     "ror_ic_sup",
+     "double",
+     true
+    ],
+    [
+     "chi2",
+     "double",
+     true
+    ],
+    [
+     "es_senal",
+     "bool",
+     true
+    ],
+    [
+     "ror_significativo",
+     "bool",
+     true
+    ]
+   ],
+   "filas": 16,
+   "hash_filas": "892b9d3459bbc73a",
+   "hash_filas_sin_float": "c8f81213461bbb9c"
+  },
   "data/oro/senales_prr_ror": {
    "columnas": {
     "a": {

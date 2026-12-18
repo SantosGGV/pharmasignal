@@ -18,6 +18,9 @@ mutación declarada en el LEEME («Mutaciones») tiene que mover al menos una ci
   R6 corregidas, R8 (`prod_ai_norm`) y la cascada PA1-PA4 con el diccionario
   sintético de `muestra/rxnorm/`, leído con pandas y cruzado por huella con `merge`,
   sin el código de src/ingesta/fuentes.
+- 1.1, paso 7 (PA5 del LEEME; D1 y D2 del dictamen previo): la tabla de oro por
+  principio activo, con la misma fórmula y la unidad (`unidad_tipo`, `unidad`):
+  el principio activo o, sin él, la grafía.
 - Medidas: PRR y chi cuadrado de Evans, Waller y Davis (2001); ROR y su IC95 de
   Woolf, como en Rothman, Lanes y Sacks (2004). La corrección de las casillas es
   la de criterio.md, con el fallo conocido de d = d real − 1 (destino 1.4)
@@ -91,6 +94,8 @@ REGLAS = {
     "marcar_conflicto": True,         # False: el desacuerdo se marca como prod_ai
     "pa_roles": None,                 # None: todos los roles; si no, solo esos
     "campo_separado": True,           # False: el nombre se busca también en las claves de prod_ai
+    # 1.1: PA5 (oro por principio activo)
+    "unidad_con_tipo": True,          # False: la unidad es solo el nombre (una grafía se funde con un IN igual)
 }
 
 
@@ -337,9 +342,21 @@ def _plata(bronce, r, eliminados=frozenset()):
             "indi_curado": indi, "ther_curado": ther, "rpsr_curado": rpsr, "demo_geo": geo}
 
 
-def _oro(plata, r):
+def _unidad_pa(drug, r):
+    """PA5: unidad_tipo y unidad de cada fila (el principio activo o, sin él, la grafía)."""
+    d = drug.copy()
+    con_pa = d["principio_activo"].notna()
+    d["unidad"] = d["principio_activo"].where(con_pa, d["drugname_norm"])
+    d["unidad_tipo"] = np.where(con_pa, "principio_activo", "sin_pa") if r["unidad_con_tipo"] else "sin_pa"
+    return d
+
+
+def _oro(plata, r, claves=("drugname_norm",)):
+    claves = list(claves)
     d = plata["drug_curado"]
-    d = d.loc[d["rol"].isin(r["roles"]), ["primaryid", "drugname_norm"]]
+    if claves != ["drugname_norm"]:
+        d = _unidad_pa(d, r)
+    d = d.loc[d["rol"].isin(r["roles"]), ["primaryid"] + claves]
     e = plata["reac_curado"][["primaryid", "pt_norm"]]
     if r["contar"] == "reportes":
         pares = d.drop_duplicates().merge(e.drop_duplicates(), on="primaryid").drop_duplicates()
@@ -352,15 +369,15 @@ def _oro(plata, r):
     else:
         n = len(plata["demo_curado"])
     if cuenta == "nunique":
-        t = pares.groupby(["drugname_norm", "pt_norm"])["primaryid"].nunique().rename("a").reset_index()
-        nf = pares.groupby("drugname_norm")["primaryid"].nunique().rename("nf")
+        t = pares.groupby(claves + ["pt_norm"])["primaryid"].nunique().rename("a").reset_index()
+        nf = pares.groupby(claves)["primaryid"].nunique().rename("nf").reset_index()
         nr = pares.groupby("pt_norm")["primaryid"].nunique().rename("nr")
     else:
-        t = pares.groupby(["drugname_norm", "pt_norm"]).size().rename("a").reset_index()
-        nf = pares.groupby("drugname_norm").size().rename("nf")
+        t = pares.groupby(claves + ["pt_norm"]).size().rename("a").reset_index()
+        nf = pares.groupby(claves).size().rename("nf").reset_index()
         nr = pares.groupby("pt_norm").size().rename("nr")
-    t = t.join(nf, on="drugname_norm").join(nr, on="pt_norm")
-    t = t[t["a"] >= r["casos_min"]].sort_values(["drugname_norm", "pt_norm"]).reset_index(drop=True)
+    t = t.merge(nf, on=claves, how="left").join(nr, on="pt_norm")
+    t = t[t["a"] >= r["casos_min"]].sort_values(claves + ["pt_norm"]).reset_index(drop=True)
 
     k = r["correccion"]
     a_real, b_real, c_real = t["a"].astype(float), (t["nf"] - t["a"]).astype(float), (t["nr"] - t["a"]).astype(float)
@@ -381,7 +398,7 @@ def _oro(plata, r):
     ror_sig = ic_inf > r["ror_ic_inf_umbral"]
     filas = []
     for i in range(len(t)):
-        filas.append({"drugname_norm": t.at[i, "drugname_norm"], "pt_norm": t.at[i, "pt_norm"],
+        filas.append({**{k: t.at[i, k] for k in claves}, "pt_norm": t.at[i, "pt_norm"],
                       "a": float(a[i]), "b": float(b[i]), "c": float(c[i]), "d": float(dd[i]),
                       "prr": float(prr[i]), "ror": float(ror[i]), "ror_ic_inf": float(ic_inf[i]),
                       "ror_ic_sup": float(ic_sup[i]), "chi2": float(chi2[i]),
@@ -507,6 +524,25 @@ def _fallos(p, n, filas, r):
     ]
 
 
+def _resumen_oro(n, filas):
+    return {"n": int(n), "combinaciones": len(filas),
+            "senales": sum(f["es_senal"] for f in filas),
+            "ror_significativas": sum(f["ror_significativo"] for f in filas),
+            "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
+            "filas": filas}
+
+
+def clave_fila(f):
+    """Clave de una fila de oro: «fármaco | reacción» por grafía y «tipo: unidad | reacción»
+    por principio activo."""
+    if "drugname_norm" in f:
+        return f"{f['drugname_norm']} | {f['pt_norm']}"
+    return f"{f['unidad_tipo']}: {f['unidad']} | {f['pt_norm']}"
+
+
+COLUMNAS_CLAVE_ORO = ("caso", "drugname_norm", "unidad_tipo", "unidad", "pt_norm")
+
+
 def calcular(muestra=MUESTRA, **reglas):
     """Las cifras de la muestra con las reglas dadas (por defecto, las actuales).
 
@@ -526,6 +562,7 @@ def calcular(muestra=MUESTRA, **reglas):
     eliminados = {i for i, _ in lineas if i is not None}
     plata = _plata(bronce, r, eliminados)
     n, filas = _oro(plata, r)
+    n_pa, filas_pa = _oro(plata, r, ("unidad_tipo", "unidad"))
     return {
         "d_corregida": r["d_corregida"],
         "umbrales": {"senal": {"prr_min": float(r["prr_min"]), "casos_min": int(r["casos_min"]),
@@ -538,12 +575,8 @@ def calcular(muestra=MUESTRA, **reglas):
                                "por_trimestre_lista": _dist(pd.Series([q for _, q in lineas], dtype=object))}},
         "eliminados": _resumen_eliminados(lineas, vacias, bronce["DEMO"], plata["demo_curado"]),
         "plata": _resumen_plata(plata),
-        "oro": {"senales_prr_ror": {
-            "n": int(n), "combinaciones": len(filas),
-            "senales": sum(f["es_senal"] for f in filas),
-            "ror_significativas": sum(f["ror_significativo"] for f in filas),
-            "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
-            "filas": filas}},
+        "oro": {"senales_prr_ror": _resumen_oro(n, filas),
+                "senales_principio_activo": _resumen_oro(n_pa, filas_pa)},
         "fallos_fijados": _fallos(plata, n, filas, r),
     }
 
@@ -558,8 +591,7 @@ def proyectar(x):
             x = {k: v for k, v in x.items() if k not in ("aviso", "fuentes")}
             x["fallos_fijados"] = {f["id"]: f["en_la_muestra"] for f in x["fallos_fijados"]}
         if "filas" in x and isinstance(x["filas"], list):
-            x = {**x, "filas": {f"{f['drugname_norm']} | {f['pt_norm']}":
-                                {k: v for k, v in f.items() if k not in ("caso", "drugname_norm", "pt_norm")}
+            x = {**x, "filas": {clave_fila(f): {k: v for k, v in f.items() if k not in COLUMNAS_CLAVE_ORO}
                                 for f in x["filas"]}}
         return {k: proyectar(v) for k, v in x.items()}
     if isinstance(x, list) and x and all(isinstance(e, list) and len(e) == 2 for e in x):

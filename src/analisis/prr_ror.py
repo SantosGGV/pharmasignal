@@ -37,12 +37,20 @@ Una señal estadística es una hipótesis de trabajo, ni mucho menos una confirm
 de causalidad. Los datos de notificación espontánea presentan sesgos conocidos y no
 proceden de estudios controlados. Los resultados requieren interpretación por criterio experto.
 
+Dos tablas de oro (1.1, paso 7; dictamen previo de la 1.1, D1 y D2)
+- senales_prr_ror: una fila por (drugname_norm, pt_norm), como hasta la 1.0.
+- senales_principio_activo: una fila por (unidad_tipo, unidad, pt_norm), con la
+  unidad igual al principio activo RxNorm (IN o combinación) o, si la fila no lo
+  tiene, a la grafía; unidad_tipo («principio_activo» o «sin_pa») evita que una
+  grafía sin emparejar se funda con un principio activo del mismo nombre.
+Las dos salen de la misma función (src/analisis/desproporcion.py: PRR de Evans
+et al. 2001, ROR de Rothman et al. 2004), con el mismo criterio y la misma N,
+que se comprueba antes de escribir la segunda.
+
 """
 
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import (
-    col, countDistinct, lit, sqrt, log, exp, broadcast
-)
+from pyspark.sql.functions import col
 from delta import configure_spark_with_delta_pip
 import sys
 from pathlib import Path
@@ -51,6 +59,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config
 from src import sello
+from src.analisis import desproporcion
 
 # Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
 ejecucion = sello.Ejecucion.desde_lanzador(__file__)
@@ -81,129 +90,24 @@ print("\nCargando datos curados...")
 drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
 reac = ejecucion.leer_delta(spark, f"{PLATA_PATH}/reac_curado")
 
-# Trabajamos únicamente con el fármaco sospechoso primario (PS),
-# que es el que la notificación señala como causa probable del evento.
-# Incluir fármacos concomitantes introduciría ruido en la señal.
-drug_ps = drug.filter(col("rol") == "PS") \
-    .select("primaryid", "drugname_norm") \
-    .distinct()
-
-reac_pt = reac.select("primaryid", "pt_norm").distinct()
-
 print("Construyendo pares fármaco-reacción...")
 
-# Cada par fármaco-reacción representa una combinación observada
-# en un reporte concreto. Se eliminan duplicados dentro del mismo
-# reporte para no inflar el conteo.
-pares = drug_ps.join(reac_pt, on="primaryid", how="inner") \
-    .select("primaryid", "drugname_norm", "pt_norm") \
-    .distinct()
+# Pares (reporte, fármaco, reacción) distintos, solo con el sospechoso principal
+# (desproporcion.pares_por_caso).
+pares = desproporcion.pares_por_caso(drug, reac, desproporcion.CLAVE_PRR)
 
 pares.cache()
 
 # N = número total de reportes en la base analítica
-N = pares.select("primaryid").distinct().count()
+N = desproporcion.contar_n(pares)
 print(f"\nTotal de reportes en la base analítica: {N:,}")
 
 total_pares = pares.count()
 print(f"Total de pares fármaco-reacción únicos: {total_pares:,}")
 
-print("\nCalculando marginales...")
+print("\nCalculando la tabla de contingencia 2x2, PRR, ROR e intervalos de confianza...")
 
-# a = reportes con el fármaco D y la reacción R
-conteo_a = pares.groupBy("drugname_norm", "pt_norm") \
-    .agg(countDistinct("primaryid").alias("a"))
-
-# n_farmaco = total de reportes que contienen el fármaco D  (= a + b)
-n_farmaco = pares.groupBy("drugname_norm") \
-    .agg(countDistinct("primaryid").alias("n_farmaco"))
-
-# n_reaccion = total de reportes que contienen la reacción R  (= a + c)
-n_reaccion = pares.groupBy("pt_norm") \
-    .agg(countDistinct("primaryid").alias("n_reaccion"))
-
-print("Construyendo la tabla de contingencia 2x2...")
-
-# Unimos los marginales al conteo de la celda 'a' y derivamos
-# el resto de celdas de la tabla de contingencia.
-contingencia = conteo_a \
-    .join(broadcast(n_farmaco), on="drugname_norm", how="inner") \
-    .join(broadcast(n_reaccion), on="pt_norm", how="inner") \
-    .withColumn("b", col("n_farmaco") - col("a")) \
-    .withColumn("c", col("n_reaccion") - col("a"))
-
-# Filtramos las combinaciones que no alcanzan el mínimo de casos.
-# Con menos de 3 casos la estimación es demasiado inestable
-# para considerarse una señal.
-contingencia = contingencia.filter(col("a") >= MIN_CASOS)
-
-# Corrección de continuidad
-# Las celdas b o c podrían ser cero cuando un fármaco solo se asocia
-# a una reacción, o una reacción solo aparece con un fármaco. En esos
-# casos el ROR es indefinido. La corrección realizada consiste en sumar 0,5
-# a las celdas a, b y c. La celda d se calcula después restando esas celdas ya
-# corregidas y sumando 0,5, así que queda en d real - 1 (fallo conocido, ver
-# docs/criterio.md). Esto permite estabilizar la estimación sin alterar de
-# una forma apreciable los resultados con conteos elevados.
-contingencia = contingencia \
-    .withColumn("a", col("a").cast("double") + lit(0.5)) \
-    .withColumn("b", col("b").cast("double") + lit(0.5)) \
-    .withColumn("c", col("c").cast("double") + lit(0.5)) \
-    .withColumn("d",
-        lit(float(N)) - col("a") - col("b") - col("c") + lit(0.5)
-    )
-
-print("Calculando PRR, ROR e intervalos de confianza...")
-
-# PRR = [a / (a+b)] / [c / (c+d)]
-senales = contingencia \
-    .withColumn("prr",
-        (col("a") / (col("a") + col("b"))) /
-        (col("c") / (col("c") + col("d")))
-    )
-
-# ROR = (a * d) / (b * c)
-senales = senales.withColumn("ror",
-    (col("a") * col("d")) / (col("b") * col("c"))
-)
-
-# Error estándar del logaritmo del ROR:
-senales = senales.withColumn("se_ln_ror",
-    sqrt(
-        (lit(1.0) / col("a")) + (lit(1.0) / col("b")) +
-        (lit(1.0) / col("c")) + (lit(1.0) / col("d"))
-    )
-)
-
-# Intervalo de confianza al 95% del ROR:
-senales = senales \
-    .withColumn("ror_ic_inf",
-        exp(log(col("ror")) - lit(1.96) * col("se_ln_ror"))) \
-    .withColumn("ror_ic_sup",
-        exp(log(col("ror")) + lit(1.96) * col("se_ln_ror")))
-
-# Chi-cuadrado de la tabla 2x2:
-senales = senales.withColumn("chi2",
-    (lit(float(N)) *
-        ((col("a") * col("d")) - (col("b") * col("c"))) *
-        ((col("a") * col("d")) - (col("b") * col("c")))
-    ) / (
-        (col("a") + col("b")) * (col("c") + col("d")) *
-        (col("a") + col("c")) * (col("b") + col("d"))
-    )
-)
-
-# Criterio de señal:
-# PRR >= 2 AND a >= 3 AND chi2 >= 4
-# Adicionalmente se marca si el límite inferior del IC95 del ROR supera 1.
-senales = senales \
-    .withColumn("es_senal",
-        (col("prr") >= UMBRAL_PRR) &
-        (col("a") >= MIN_CASOS) &
-        (col("chi2") >= UMBRAL_CHI2)
-    ) \
-    .withColumn("ror_significativo",
-        col("ror_ic_inf") > lit(config.SENAL_ROR_IC_INF_UMBRAL))
+senales = desproporcion.calcular_senales(pares, desproporcion.CLAVE_PRR, N)
 
 senales.cache()
 
@@ -291,6 +195,58 @@ senales.select(
     .save(ruta_salida)
 
 print(f"\nRanking de señales guardado en: {ruta_salida}")
+
+# Se libera la memoria de la primera tabla antes de calcular la segunda:
+# las dos no conviven en caché.
+senales.unpersist()
+pares.unpersist()
+
+
+def resumen(tabla):
+    """Combinaciones, señales según criterio PRR, ROR significativo y los dos a la vez."""
+    return (tabla.count(),
+            tabla.filter(col("es_senal")).count(),
+            tabla.filter(col("ror_significativo")).count(),
+            tabla.filter(col("es_senal") & col("ror_significativo")).count())
+
+
+# Tabla paralela por principio activo (1.1, paso 7; D1 y D2 del dictamen previo).
+# Misma función y mismo criterio; la unidad es el principio activo RxNorm o,
+# sin él, la grafía, separadas por unidad_tipo.
+print("\nSEÑALES POR PRINCIPIO ACTIVO")
+print("\n")
+
+pares_pa = desproporcion.pares_por_caso(
+    desproporcion.con_unidad_pa(drug), reac, desproporcion.CLAVE_PA)
+pares_pa.cache()
+
+# H4: N tiene que ser la misma que la de senales_prr_ror; si no, no se escribe.
+N_pa = desproporcion.contar_n(pares_pa)
+desproporcion.comprobar_n(N, N_pa)
+print(f"Total de reportes en la base analítica: {N_pa:,} (igual que por grafía)")
+
+senales_pa = desproporcion.calcular_senales(pares_pa, desproporcion.CLAVE_PA, N_pa)
+senales_pa.cache()
+
+combinaciones_pa, senales_n_pa, ror_sig_pa, ambos_pa = resumen(senales_pa)
+print(f"Combinaciones unidad-reacción evaluadas (a>={MIN_CASOS}): {combinaciones_pa:,}")
+print(f"Señales según criterio PRR: {senales_n_pa:,}")
+print(f"Combinaciones con IC95 inferior del ROR > 1: {ror_sig_pa:,}")
+print(f"Señales confirmadas por ambos criterios: {ambos_pa:,}")
+print("Una señal es una hipótesis de trabajo, no una prueba de causalidad.")
+
+ruta_salida_pa = f"{ORO_PATH}/senales_principio_activo"
+senales_pa.select(
+        *desproporcion.CLAVE_PA, "pt_norm", *desproporcion.COLUMNAS_MEDIDAS
+    ) \
+    .write \
+    .format("delta") \
+    .options(**ejecucion.opciones_escritura()) \
+    .mode("overwrite") \
+    .option("overwriteSchema", "true") \
+    .save(ruta_salida_pa)
+
+print(f"\nSeñales por principio activo guardadas en: {ruta_salida_pa}")
 
 spark.stop()
 

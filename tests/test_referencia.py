@@ -238,6 +238,36 @@ def test_esperado_aplica_las_decisiones_del_dictamen_de_la_1_0():
     assert alfa["a"] == 13.5
 
 
+def test_esperado_por_principio_activo():
+    """PA5 (1.1, paso 7): misma N, las 15 combinaciones por grafía como grafías sin principio
+    activo con las mismas cifras y una más, PU, calculada a mano en el LEEME."""
+    e = _esperado()["oro"]
+    prr, pa = e["senales_prr_ror"], e["senales_principio_activo"]
+    assert pa["n"] == prr["n"] == gen.N_OBJETIVO
+    assert pa["combinaciones"] == prr["combinaciones"] + 1 == len(pa["filas"])
+    assert (pa["senales"], pa["ror_significativas"], pa["senal_y_ror"]) == (
+        prr["senales"] + 1, prr["ror_significativas"] + 1, prr["senal_y_ror"] + 1)
+    medidas = ("a", "b", "c", "d", "prr", "ror", "ror_ic_inf", "ror_ic_sup", "chi2", "es_senal",
+               "ror_significativo")
+    por_grafia = {(f["drugname_norm"], f["pt_norm"]): {k: f[k] for k in ("caso",) + medidas} for f in prr["filas"]}
+    sin_pa = {(f["unidad"], f["pt_norm"]): {k: f[k] for k in ("caso",) + medidas}
+              for f in pa["filas"] if f["unidad_tipo"] == "sin_pa"}
+    assert sin_pa == por_grafia
+    [pu] = [f for f in pa["filas"] if f["unidad_tipo"] == "principio_activo"]
+    assert (pu["caso"], pu["unidad"], pu["pt_norm"]) == ("PU", "principio uno", "reaccion pa uno")
+    # A mano (LEEME, «Oro por principio activo»): reales 5, 2, 0 y 1023; corregidas 5,5, 2,5,
+    # 0,5 y 1022. PRR = (5,5 / 8) / (0,5 / 1022,5) = 1405,9375; ROR = 5621 / 1,25 = 4496,8;
+    # χ² = 1030 · 5619,75² / (8 · 1022,5 · 6 · 1024,5).
+    assert (pu["a"], pu["b"], pu["c"], pu["d"]) == (5.5, 2.5, 0.5, 1022.0)
+    assert pu["prr"] == 1405.9375 and pu["ror"] == pytest.approx(4496.8, rel=1e-12)
+    assert pu["chi2"] == pytest.approx(1030 * 5619.75 ** 2 / (8 * 1022.5 * 6 * 1024.5), rel=1e-12)
+    se = math.sqrt(1 / 5.5 + 1 / 2.5 + 1 / 0.5 + 1 / 1022)
+    assert pu["ror_ic_inf"] == pytest.approx(4496.8 * math.exp(-1.96 * se), rel=1e-12)
+    assert pu["es_senal"] is True and pu["ror_significativo"] is True
+    # D2: ni el principio activo «farmaco colision» ni la grafía del mismo nombre llegan a a = 3.
+    assert not [f for f in pa["filas"] if f["unidad"] == "farmaco colision"]
+
+
 def test_esperado_aplica_el_dictamen_de_la_1_1():
     e = _esperado()
     drug = e["plata"]["drug_curado"]
@@ -401,6 +431,7 @@ ALFA, BETA, IOTA = "farmaco alfa | reaccion alfa", "farmaco beta | reaccion beta
 FILAS = ("oro", "senales_prr_ror", "filas")
 TOTAL = ("oro", "senales_prr_ror")
 PA_ORIGEN = ("plata", "drug_curado", "pa_origen")
+FILAS_PA = ("oro", "senales_principio_activo", "filas")
 
 
 def _par(letra):
@@ -458,6 +489,11 @@ MUTACIONES = [
     ("conflicto_sin_marcar", {"marcar_conflicto": False}, PA_ORIGEN + ('"conflicto"',), 1, None),
     ("pa_solo_ps", {"pa_roles": ("PS",)}, PA_ORIGEN + ('"prod_ai"',), 9, 8),
     ("campos_mezclados", {"campo_separado": False}, PA_ORIGEN + ('"conflicto"',), 1, 2),
+    # 1.1, paso 7: PA5, la tabla de oro por principio activo (D2 y amenaza 5).
+    ("contar_filas_pa", {"contar": "filas"},
+     FILAS_PA + ("principio_activo: principio uno | reaccion pa uno", "a"), 5.5, 6.5),
+    ("unidad_sin_tipo", {"unidad_con_tipo": False},
+     FILAS_PA + ("sin_pa: farmaco colision | reaccion pa cuatro", "a"), None, 4.5),
 ]
 
 

@@ -70,6 +70,15 @@ def tabla_senales(filas, clave="drugname_norm"):
     return t.rename_columns([clave if n == "farmaco" else n for n in t.column_names])
 
 
+def tabla_senales_pa(filas, tipos=None):
+    """Tabla por principio activo como la escribe prr_ror.py (paso 7): unidad_tipo y unidad.
+    `tipos` da el unidad_tipo de cada unidad; por defecto, «sin_pa» (grafía sin principio activo)."""
+    tipos = tipos or {}
+    t = tabla_senales(filas, clave="unidad")
+    tipo = pa.array([tipos.get(u, "sin_pa") for u in t["unidad"].to_pylist()], pa.string())
+    return t.add_column(0, "unidad_tipo", tipo)
+
+
 # Antes: «qqalfa» y «qqalfa » son dos claves. N = 20. R1 tiene 9 reportes.
 ANTES = [
     fila_senal("qqalfa", "R1", 3, 5, 9, 20, False),
@@ -275,6 +284,51 @@ def test_localidad_con_claves_de_nombre_distinto():
     assert r["violaciones"] == 0 and r["farmacos"]["afectados"] == 2
 
 
+def test_los_tipos_de_unidad_son_los_de_prr_ror():
+    from src.analisis import desproporcion as dp
+    assert mn.COLUMNAS_CLAVE_PA == dp.CLAVE_PA
+    assert mn.TIPO_SIN_PA == dp.TIPO_SIN_PA
+    assert mn.SEPARADOR_CLAVE not in dp.TIPO_SIN_PA + dp.TIPO_PRINCIPIO_ACTIVO
+
+
+def test_clave_unidad_de_las_dos_tablas():
+    pa_t = mn.con_clave_unidad(tabla_senales_pa(DESPUES, {"qqalfa": "principio_activo"}))
+    prr = mn.con_clave_unidad(tabla_senales(ANTES), mn.TIPO_SIN_PA)
+    assert pa_t[mn.CLAVE_PA].to_pylist() == ["principio_activo\x1fqqalfa", "sin_pa\x1fqqbeta", "sin_pa\x1fqqbeta"]
+    assert prr[mn.CLAVE_PA].to_pylist() == ["sin_pa\x1fqqalfa", "sin_pa\x1fqqalfa ", "sin_pa\x1fqqbeta",
+                                            "sin_pa\x1fqqbeta"]
+
+
+def test_localidad_entre_tablas_grafia_sin_pa_se_compara_con_su_grafia():
+    # «qqalfa» y «qqalfa » pasan a un principio activo que se llama «qqalfa» (afectados: las dos
+    # grafías salen y entra la unidad); «qqbeta» sigue sin principio activo y debe ser igual.
+    prr = mn.con_clave_unidad(tabla_senales(ANTES), mn.TIPO_SIN_PA)
+    pa_t = mn.con_clave_unidad(tabla_senales_pa(DESPUES, {"qqalfa": "principio_activo"}))
+    r = mn.localidad(prr, pa_t, mn.CLAVE_PA, mn.CLAVE_PA)
+    assert r["violaciones"] == 0
+    assert r["combinaciones"] == {"antes": 4, "despues": 3, "solo_antes": 2, "solo_despues": 1,
+                                  "iguales": 2, "cambian": 0}
+    assert r["farmacos"] == {"antes": 3, "despues": 2, "afectados": 3, "solo_antes": 2, "solo_despues": 1}
+
+
+def test_localidad_entre_tablas_detecta_una_violacion_inyectada():
+    # Prueba de que la medición puede fallar (dictamen previo, sección 4): qqbeta/R2 sin
+    # principio activo cambia de a = 3 a a = 2 sin que cambien qqbeta (n_f = 3) ni R2 (n_r = 3).
+    prr = mn.con_clave_unidad(tabla_senales(ANTES), mn.TIPO_SIN_PA)
+    despues = DESPUES[:2] + [fila_senal("qqbeta", "R2", 2, 3, 3, 20, True)]
+    pa_t = mn.con_clave_unidad(tabla_senales_pa(despues, {"qqalfa": "principio_activo"}))
+    assert mn.localidad(prr, pa_t, mn.CLAVE_PA, mn.CLAVE_PA)["violaciones"] == 1
+
+
+def test_un_principio_activo_y_una_grafia_del_mismo_nombre_son_dos_unidades():
+    # D2: «qqalfa» como principio activo y «qqalfa» sin principio activo no se funden.
+    filas = [fila_senal("qqalfa", "R1", 3, 4, 9, 20, True), fila_senal("qqalfa", "R2", 3, 4, 5, 20, True)]
+    t = pa.concat_tables([tabla_senales_pa(filas[:1], {"qqalfa": "principio_activo"}),
+                          tabla_senales_pa(filas[1:])])
+    t = mn.con_clave_unidad(t)
+    assert mn.resumen_senales(t, mn.CLAVE_PA)["farmacos"] == 2
+
+
 def test_localidad_identica():
     r = mn.localidad(tabla_senales(ANTES), tabla_senales(ANTES), "drugname_norm", "drugname_norm")
     assert r["combinaciones"]["iguales"] == 4 and r["combinaciones"]["cambian"] == 0
@@ -335,17 +389,19 @@ def test_efecto_tolera_que_falte_la_tabla_por_principio_activo(capas):
 
 def test_efecto_con_tabla_por_principio_activo(capas):
     write_deltalake(str(pathlib.Path(capas["oro"]) / "senales_principio_activo"),
-                    tabla_senales(DESPUES, clave="principio_activo"))
+                    tabla_senales_pa(DESPUES))
     r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
     assert r["n_igual"] == {"estado": "medido", "n_prr_ror": 20.0, "n_principio_activo": 20.0, "igual": True}
     assert r["localidad_pa"]["violaciones"] == 0
     assert r["localidad_pa"]["combinaciones"]["iguales"] == 3
+    assert r["senales_principio_activo"]["clave"] == ["unidad_tipo", "unidad"]
+    assert r["senales_principio_activo"]["resumen"]["farmacos"] == 2
 
 
 def test_efecto_n_distinto_entre_tablas(capas):
     otra = [fila_senal("qqalfa", "R1", 6, 9, 9, 21, True)]
     write_deltalake(str(pathlib.Path(capas["oro"]) / "senales_principio_activo"),
-                    tabla_senales(otra, clave="principio_activo"))
+                    tabla_senales_pa(otra))
     r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
     assert r["n_igual"]["igual"] is False
 

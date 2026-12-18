@@ -8,7 +8,7 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
 
     python src/analisis/medir_normalizacion.py linea_base [--version-drug V] [--salida F]
     python src/analisis/medir_normalizacion.py efecto [--version-antes V] [--version-despues V]
-                                                      [--version-pa V] [--clave-pa C] [--salida F]
+                                                      [--version-pa V] [--salida F]
 
 Órdenes:
 
@@ -35,6 +35,12 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
     no, son «violaciones» (lo esperado es 0).
   · N igual en las dos tablas de oro (D2 del plan: las grafías sin principio
     activo son una unidad propia, así que N no cambia).
+    La clave de `senales_principio_activo` es doble (`unidad_tipo`, `unidad`;
+    paso 7). Para medir se une en una columna, «tipo␟unidad» (␟ = U+001F, que
+    no está en ningún `unidad_tipo`), y `senales_prr_ror` se lee como
+    «sin_pa␟drugname_norm». Así una grafía sin principio activo se compara
+    con la misma grafía de la tabla por nombre, y un principio activo no
+    coincide nunca con una grafía aunque se llamen igual.
   · Cobertura por principio activo en las filas PS de `drug_curado`, por
     origen (`pa_origen`) y por trimestre, frente a `[rxnorm] cobertura_min`
     (D9 del plan: cobertura por filas PS tras deduplicar).
@@ -87,8 +93,13 @@ SALIDA_TOPE = 3
 # No deciden nada: solo dicen cuántas claves hacen falta para llegar a ellos.
 NIVELES_DESCRIPTIVOS = (0.99, 1.0)
 
-# Columna de clave por defecto de oro/senales_principio_activo (paso 7 del plan).
-CLAVE_PA = "principio_activo"
+# Clave de oro/senales_principio_activo (paso 7 del plan, D2): unidad_tipo y unidad, que
+# para medir se unen en CLAVE_PA. Los dos tipos son los de src/analisis/desproporcion.py
+# (aquí a mano para no importar Spark; tests/test_medir_normalizacion.py los compara).
+COLUMNAS_CLAVE_PA = ["unidad_tipo", "unidad"]
+TIPO_SIN_PA = "sin_pa"
+SEPARADOR_CLAVE = "\x1f"
+CLAVE_PA = "clave_unidad"
 CLAVE_PRR = "drugname_norm"
 
 AVISO = ("Mide la calidad de los nombres de fármaco y el efecto de normalizarlos en la "
@@ -373,6 +384,29 @@ def leer_senales(ruta, version=None, clave=CLAVE_PRR, memoria_gb=None):
     return tabla
 
 
+def con_clave_unidad(tabla, tipo=None):
+    """Añade CLAVE_PA: «unidad_tipo␟unidad» (tabla por principio activo) o, con `tipo`,
+    «tipo␟drugname_norm» (tabla por grafía, que es toda de ese tipo)."""
+    if tipo is None:
+        clave = pc.binary_join_element_wise(tabla["unidad_tipo"], tabla["unidad"], SEPARADOR_CLAVE)
+    else:
+        clave = pc.binary_join_element_wise(tipo, tabla[CLAVE_PRR], SEPARADOR_CLAVE)
+    return tabla.append_column(CLAVE_PA, clave)
+
+
+def leer_senales_pa(ruta, version=None, memoria_gb=None):
+    """oro/senales_principio_activo con su clave doble unida en CLAVE_PA."""
+    memoria_gb = memoria_gb or config.RXNORM_MEMORIA_GB
+    dataset = _dataset(ruta, version)
+    columnas = COLUMNAS_CLAVE_PA + COLUMNAS_SENALES
+    _exigir_columnas(dataset.schema, columnas, Path(ruta).name)
+    if "ror_significativo" in dataset.schema.names:
+        columnas.append("ror_significativo")
+    tabla = con_clave_unidad(dataset.to_table(columns=columnas))
+    _vigilar_memoria(memoria_gb)
+    return tabla
+
+
 def n_de_senales(tabla, rtol=None):
     """N de una tabla de señales: a + b + c + d − 0,5 en cada fila; debe ser la misma en todas."""
     rtol = config.COMPARADOR_RTOL if rtol is None else rtol
@@ -550,7 +584,7 @@ def _version_vigente(ruta):
 
 
 def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, version_drug=None,
-           clave_pa=CLAVE_PA, filas_lote=None, memoria_gb=None):
+           filas_lote=None, memoria_gb=None):
     """Localidad de los cambios, N igual en las dos tablas de oro y cobertura por principio activo."""
     filas_lote = filas_lote or config.RXNORM_FILAS_LOTE
     memoria_gb = memoria_gb or config.RXNORM_MEMORIA_GB
@@ -587,13 +621,14 @@ def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, ver
         resultado["localidad_pa"] = {"estado": "sin_tabla_pa"}
     else:
         v_pa = _version_vigente(ruta_pa) if version_pa is None else version_pa
-        tabla_pa = leer_senales(ruta_pa, v_pa, clave_pa, memoria_gb)
+        tabla_pa = leer_senales_pa(ruta_pa, v_pa, memoria_gb)
         n_pa = n_de_senales(tabla_pa)
-        resultado["senales_principio_activo"] = {"estado": "medida", "version": v_pa, "clave": clave_pa,
-                                                 "resumen": resumen_senales(tabla_pa, clave_pa), "n": n_pa}
+        resultado["senales_principio_activo"] = {"estado": "medida", "version": v_pa,
+                                                 "clave": COLUMNAS_CLAVE_PA,
+                                                 "resumen": resumen_senales(tabla_pa, CLAVE_PA), "n": n_pa}
         resultado["n_igual"] = {"estado": "medido", "n_prr_ror": n_prr["n"], "n_principio_activo": n_pa["n"],
                                 "igual": _n_iguales(n_prr["n"], n_pa["n"])}
-        resultado["localidad_pa"] = localidad(prr, tabla_pa, CLAVE_PRR, clave_pa)
+        resultado["localidad_pa"] = localidad(con_clave_unidad(prr, TIPO_SIN_PA), tabla_pa, CLAVE_PA, CLAVE_PA)
         del tabla_pa
         _vigilar_memoria(memoria_gb)
 
@@ -665,7 +700,6 @@ def main(argv=None, candado=None, rutas=None):
     ef.add_argument("--version-antes", type=int, help="versión de senales_prr_ror «antes» (por defecto, la anterior)")
     ef.add_argument("--version-despues", type=int, help="versión de senales_prr_ror «después» (por defecto, la última)")
     ef.add_argument("--version-pa", type=int, help="versión de senales_principio_activo (por defecto, la última)")
-    ef.add_argument("--clave-pa", default=CLAVE_PA, help="columna de clave de senales_principio_activo")
     args = parser.parse_args(argv)
 
     rutas = rutas or {"plata": config.RUTAS_PLATA, "oro": config.RUTAS_ORO,
@@ -696,7 +730,7 @@ def main(argv=None, candado=None, rutas=None):
             datos["tablas"] = {"plata/drug_curado": procedencia(ruta_drug, args.version_drug)}
         else:
             medida = efecto(rutas, args.version_antes, args.version_despues, args.version_pa,
-                            args.version_drug, args.clave_pa)
+                            args.version_drug)
             datos["tablas"] = {"oro/senales_prr_ror": procedencia(Path(rutas["oro"]) / "senales_prr_ror",
                                                                   medida["senales_prr_ror"]["version"])}
             if medida["senales_principio_activo"].get("estado") == "medida":

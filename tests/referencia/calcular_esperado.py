@@ -35,6 +35,11 @@ Calcula tests/referencia/esperado.json, las cifras que la prueba de referencia
   (huella sha256 de la clave), que deja `rxcui_pa`, `principio_activo` y
   `pa_origen` (`prod_ai`, `nombre`, `nombre_sin_forma`, `conflicto`, `ambiguo` o
   `sin_pa`). Agrupar por principio activo no dice nada de causalidad.
+- Desde la 1.1 (paso 7) calcula también `senales_principio_activo` con la misma
+  fórmula y otra unidad (D1 y D2 del dictamen previo de la 1.1, regla PA5 del
+  LEEME): el principio activo si la fila lo tiene y, si no, la grafía, con
+  `unidad_tipo` (`principio_activo` o `sin_pa`) para que no se fundan aunque se
+  llamen igual. La contrasta con la tabla «Oro por principio activo» del LEEME.
 - Reproduce el comportamiento actual, también los fallos conocidos de
   criterio.md que la muestra ejercita; cada uno queda en `fallos_fijados` con el
   inicio literal de su fila en «Fallos conocidos». Los dos de `drugname_norm`
@@ -84,6 +89,8 @@ COMILLAS = "\"'`\u201c\u201d\u2018\u2019"
 SEPARADOR_PROD_AI = "\\"
 # 1.1, PA1-PA4: valores de pa_origen y métodos del diccionario por campo.
 ORIGENES = ("prod_ai", "nombre", "nombre_sin_forma", "conflicto", "ambiguo", "sin_pa")
+# 1.1, PA5 (paso 7): valores de unidad_tipo en senales_principio_activo (D2).
+TIPOS_UNIDAD = ("principio_activo", "sin_pa")
 METODOS = {"prod_ai": {"prod_ai", "prod_ai_norm", "ambiguo"},
            "drugname_norm": {"nombre", "nombre_norm", "nombre_sin_forma", "nombre_sin_forma_norm", "ambiguo"}}
 
@@ -444,12 +451,24 @@ def curar(bronce, trimestres_recodificados, eliminados=(), diccionario=None):
 
 # --- Oro (docs/criterio.md) -----------------------------------------------------
 
-def pares(plata):
-    """(primaryid, drugname_norm, pt_norm) distintos, solo con el sospechoso primario."""
+def por_grafia(f):
+    """Clave de senales_prr_ror: la grafía."""
+    return (f["drugname_norm"],)
+
+
+def por_principio_activo(f):
+    """Clave de senales_principio_activo (PA5): (unidad_tipo, unidad)."""
+    if f["principio_activo"] is not None:
+        return ("principio_activo", f["principio_activo"])
+    return ("sin_pa", f["drugname_norm"])
+
+
+def pares(plata, clave=por_grafia):
+    """(primaryid, clave, pt_norm) distintos, solo con el sospechoso primario."""
     farmacos, reacciones = {}, {}
     for f in plata["drug_curado"]:
         if f["rol"] == "PS":
-            farmacos.setdefault(f["primaryid"], set()).add(f["drugname_norm"])
+            farmacos.setdefault(f["primaryid"], set()).add(clave(f))
     for f in plata["reac_curado"]:
         reacciones.setdefault(f["primaryid"], set()).add(f["pt_norm"])
     return {(p, d, r) for p in farmacos.keys() & reacciones.keys()
@@ -487,9 +506,13 @@ def medidas(n, a_real, b_real, c_real, u, d_corregida=False):
             "ror_ic_sup": ic_sup, "chi2": chi2, "es_senal": es_senal, "ror_significativo": ror_sig}
 
 
-def oro(plata, u, d_corregida=False):
-    """N y las filas de senales_prr_ror (combinaciones con a ≥ casos_min)."""
-    todos = pares(plata)
+COLUMNAS_CLAVE = {por_grafia: ("drugname_norm",), por_principio_activo: ("unidad_tipo", "unidad")}
+
+
+def oro(plata, u, d_corregida=False, clave=por_grafia):
+    """N y las filas de senales_prr_ror o, con clave=por_principio_activo, de
+    senales_principio_activo (combinaciones con a ≥ casos_min)."""
+    todos = pares(plata, clave)
     n = len({p for p, _, _ in todos})
     por_par, por_farmaco, por_reaccion = {}, {}, {}
     for p, d, r in todos:
@@ -502,7 +525,7 @@ def oro(plata, u, d_corregida=False):
     for (farmaco, reaccion), (a, b, c) in sorted(casillas.items()):
         # Las combinaciones por debajo del mínimo se descartan antes de corregir.
         if a >= u["casos_min"]:
-            filas.append({"drugname_norm": farmaco, "pt_norm": reaccion,
+            filas.append({**dict(zip(COLUMNAS_CLAVE[clave], farmaco)), "pt_norm": reaccion,
                           **medidas(n, a, b, c, u, d_corregida)})
     return n, casillas, filas
 
@@ -534,6 +557,7 @@ def contrastar(n, casillas, filas, u, ruta=LEEME):
     if n != n_diseno:
         errores.append(f"N = {n}, el LEEME dice {n_diseno}")
     evaluadas = {(f["drugname_norm"], f["pt_norm"]): f for f in filas}
+    casillas = {(k[0], r): v for (k, r), v in casillas.items()}
     esperadas = {k for k, v in tabla.items() if v["abcd"][0] >= u["casos_min"]}
     if set(evaluadas) != esperadas:
         errores.append(f"combinaciones con a ≥ casos_min distintas del diseño: {sorted(set(evaluadas) ^ esperadas)}")
@@ -608,6 +632,54 @@ def diseno_pa(ruta=LEEME):
         valor = [None if c == "—" else c.strip("`") for c in celdas[4:]]
         filas.append((celdas[0], celdas[1], *valor))
     return filas
+
+
+def diseno_oro_pa(ruta=LEEME):
+    """Tabla «Oro por principio activo» del LEEME: {(unidad_tipo, unidad, reacción): fila}."""
+    filas = {}
+    for linea in _bloque(Path(ruta).read_text(encoding="utf-8"), "referencia:oro_pa").splitlines():
+        celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
+        if len(celdas) != 10 or not celdas[4].isdigit():
+            continue
+        clave = (celdas[1].strip("`"), celdas[2].strip("`"), celdas[3].strip("`"))
+        filas[clave] = {"caso": celdas[0], "abcd": tuple(int(x) for x in celdas[4:8]),
+                        "es_senal": celdas[8], "ror_significativo": celdas[9]}
+    return filas
+
+
+def contrastar_oro_pa(n, n_pa, casillas_pa, filas, filas_pa, u, ruta=LEEME):
+    """Falla si senales_principio_activo no es lo que dice el LEEME (PA5): la misma N, las
+    filas de la tabla «Oro por principio activo» con sus casillas y, el resto de filas, las
+    de senales_prr_ror como grafías sin principio activo, con las mismas cifras."""
+    tabla = diseno_oro_pa(ruta)
+    errores = []
+    if n_pa != n:
+        errores.append(f"N por principio activo = {n_pa}, por grafía = {n}")
+    evaluadas = {(f["unidad_tipo"], f["unidad"], f["pt_norm"]): f for f in filas_pa}
+    for (tipo, unidad, reaccion), v in tabla.items():
+        a, b, c = casillas_pa.get(((tipo, unidad), reaccion), (0, 0, 0))
+        if (a, b, c, n_pa - a - b - c) != v["abcd"]:
+            errores.append(f"{v['caso']}: casillas {(a, b, c, n_pa - a - b - c)}, el LEEME dice {v['abcd']}")
+        fila = evaluadas.get((tipo, unidad, reaccion))
+        for columna in ("es_senal", "ror_significativo"):
+            calculado = "fuera" if fila is None else ("sí" if fila[columna] else "no")
+            if v[columna] != calculado:
+                errores.append(f"{v['caso']}: {columna} {calculado}, el LEEME dice {v[columna]}")
+    resto = {k: f for k, f in evaluadas.items() if k not in tabla}
+    por_grafia_sin_pa = {("sin_pa", f["drugname_norm"], f["pt_norm"]): f for f in filas}
+    if set(resto) != set(por_grafia_sin_pa):
+        errores.append(f"filas fuera de la tabla del LEEME distintas de las de senales_prr_ror: "
+                       f"{sorted(set(resto) ^ set(por_grafia_sin_pa))}")
+    for k in set(resto) & set(por_grafia_sin_pa):
+        quitar = ("unidad_tipo", "unidad", "drugname_norm")
+        if ({c: x for c, x in resto[k].items() if c not in quitar}
+                != {c: x for c, x in por_grafia_sin_pa[k].items() if c not in quitar}):
+            errores.append(f"{k}: cifras distintas de las de senales_prr_ror")
+    if {f["unidad_tipo"] for f in filas_pa} - set(TIPOS_UNIDAD):
+        errores.append("unidad_tipo fuera de PA5")
+    if errores:
+        raise AssertionError("senales_principio_activo no cuadra con el LEEME:\n  " + "\n  ".join(errores))
+    return {k: v["caso"] for k, v in tabla.items()}
 
 
 def contrastar_pa(drug, ruta=LEEME):
@@ -731,7 +803,9 @@ def calcular(muestra=MUESTRA, d_corregida=False):
     ids_eliminados = {f["caseid"] for f in lineas if f["valido"]}
     plata = curar(bronce, u["trimestres_recodificados"], ids_eliminados, leer_diccionario())
     n, casillas, filas = oro(plata, u, d_corregida)
+    n_pa, casillas_pa, filas_pa = oro(plata, u, d_corregida, por_principio_activo)
     casos = contrastar(n, casillas, filas, u) if not d_corregida else {}
+    casos_pa = contrastar_oro_pa(n, n_pa, casillas_pa, filas, filas_pa, u) if not d_corregida else {}
     contrastar_pa(plata["drug_curado"])
     senales = sum(f["es_senal"] for f in filas)
     ror_sig = sum(f["ror_significativo"] for f in filas)
@@ -760,6 +834,17 @@ def calcular(muestra=MUESTRA, d_corregida=False):
                 "filas": [{"caso": casos.get((f["drugname_norm"], f["pt_norm"])),
                            **{k: _valor(v) for k, v in f.items()}} for f in filas],
             },
+            # 1.1, PA5: misma fórmula y misma N, por principio activo (D1 y D2).
+            "senales_principio_activo": {
+                "n": n_pa, "combinaciones": len(filas_pa),
+                "senales": sum(f["es_senal"] for f in filas_pa),
+                "ror_significativas": sum(f["ror_significativo"] for f in filas_pa),
+                "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas_pa),
+                "filas": [{"caso": casos_pa.get((f["unidad_tipo"], f["unidad"], f["pt_norm"]),
+                                                casos.get((f["unidad"], f["pt_norm"]))
+                                                if f["unidad_tipo"] == "sin_pa" else None),
+                           **{k: _valor(v) for k, v in f.items()}} for f in filas_pa],
+            },
         },
         "fallos_fijados": fallos_fijados(plata, n, filas, d_corregida),
     }
@@ -779,10 +864,11 @@ def main(argv=None):
         sys.stdout.write(serializar(esperado))
         return 0
     ESPERADO.write_text(serializar(esperado), encoding="utf-8")
-    o = esperado["oro"]["senales_prr_ror"]
-    print(f"{ESPERADO.relative_to(RAIZ)}: N = {o['n']}, {o['combinaciones']} combinaciones, "
-          f"{o['senales']} señales según el criterio PRR, {o['ror_significativas']} con ROR "
-          f"significativo y {o['senal_y_ror']} con las dos.")
+    for tabla in ("senales_prr_ror", "senales_principio_activo"):
+        o = esperado["oro"][tabla]
+        print(f"{ESPERADO.relative_to(RAIZ)}, {tabla}: N = {o['n']}, {o['combinaciones']} combinaciones, "
+              f"{o['senales']} señales según el criterio PRR, {o['ror_significativas']} con ROR "
+              f"significativo y {o['senal_y_ror']} con las dos.")
     return 0
 
 
