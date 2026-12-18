@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Normalización por principio activo (1.1, sin cerrar): cliente de RxNav con caché y equivalencias versionadas (b4a8efd); columnas `principio_activo`, `pa_origen` y `rxcui_pa` en la curación de medicamentos (146e662); y la tabla `senales_principio_activo` en oro, con la misma función de desproporción que `senales_prr_ror` (`src/analisis/desproporcion.py`, 8645982).
 - `integrar.sh --auto`: un código por caso (6 push fallido con main intacto, 7 error inesperado y 130/143 señal, con JSON), stderr del push en el log del día y puerta de nivel A: sin medición sobre datos reales ni dictamen final del científico en el Cierre, sale con 3 (ADR 0096) (0.16).
 - `autonomo.py`: cada código del integrador se traduce a un solo estado con el motivo real; `ci_rojo` solo con el 5; `--instalar` avisa si la maquinaria de la rama del clon difiere de origin/main y da la orden con `merge=union` (ADR 0096) (0.16).
 - `[autonomia].rutas_nivel_a` y `secciones_nivel_a` en `config.toml` (con `[ingesta]`, `[curacion]` y `[controles]` de la 1.0, y `tests/test_referencia` y `src/lanzador.py`); marcas del Cierre en la plantilla de la bitácora (0.16).
@@ -97,6 +98,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- `curar_drug.py`: reglas R2, R5 y R6 cambiadas según la decisión D7 de la 1.1, con la huella de la prueba de referencia regenerada (146e662) (1.1).
+- Oro pasa de 24 a 25 tablas, con `senales_principio_activo` escrita por `prr_ror.py` (8645982) (1.1).
 - `docs/criterio.md`: la causa de las eliminaciones se cuenta como la cuenta la FAQ 44 de la FDA, no como hecho; la fila de reaparecidos remite al ADR 0095 con la medición (13 de 859.315 combinaciones cambian con la semántica B); fallo conocido nuevo: el umbral duro de `es_senal` es frágil (152 señales con `a` ≥ 20 a menos de un 0,61 % de PRR = 2) (1.0).
 - La deduplicación de DEMO desempata de forma total: `caseversion`, `trimestre`, `primaryid` y hash `sha2` de la fila, todo descendente (ADR 0094) (1.0).
 - `docs/criterio.md`: edad en `HR`, fallos conocidos de la 1.0 y deuda de los divisores 365, 52 y 12 (1.0).
