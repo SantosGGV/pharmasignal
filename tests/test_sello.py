@@ -317,3 +317,73 @@ def test_tablas_de_ejecucion_y_anotacion(tmp_path):
     assert set(df["codigo_salida"]) == {0, 130}
     # El commit de la tabla de ejecuciones también lleva sello.
     assert sello.leer(ruta, ejecuciones=tmp_path / "no_hay")["ejecucion"] == "20261109-99999999"
+
+
+# ── Versión de las equivalencias (1.1, condición D1 del dictamen) ─────────────
+
+def _meta(directorio, version="RxNorm_full_20260101"):
+    directorio.mkdir(parents=True, exist_ok=True)
+    (directorio / "meta.json").write_text(json.dumps({"version_rxnorm": version}), encoding="utf-8")
+    return directorio
+
+
+def test_sello_sin_equivalencias_no_lleva_la_clave(tmp_path):
+    assert "equivalencias" not in _ejecucion(tmp_path).sello()
+
+
+def test_anotar_equivalencias_pone_version_y_sha_del_meta(tmp_path):
+    import hashlib
+    ej = _ejecucion(tmp_path)
+    d = _meta(tmp_path / "eq")
+    eq = ej.anotar_equivalencias(d)
+    esperado = hashlib.sha256((d / "meta.json").read_bytes()).hexdigest()
+    assert eq == {"version_rxnorm": "RxNorm_full_20260101", "sha256": esperado}
+    assert ej.sello()["equivalencias"] == eq
+    # Va en el userMetadata del commit y se lee sin Spark.
+    tabla = tmp_path / "t"
+    _escribir(tabla, ej)
+    assert sello.leer(tabla, ejecuciones=tmp_path / "no_hay")["equivalencias"] == eq
+
+
+@pytest.mark.parametrize("eq", [
+    {"version_rxnorm": "x", "sha256": "a" * 63},
+    {"version_rxnorm": "x\n", "sha256": "a" * 64},
+    {"version_rxnorm": "/" + "home" + "/x", "sha256": "a" * 64},
+    {"version_rxnorm": "x"},
+    {"version_rxnorm": "x", "sha256": "A" * 64},
+    {"version_rxnorm": "x", "sha256": "a" * 64, "ruta": "y"},
+    "texto",
+])
+def test_validar_rechaza_equivalencias_raras(tmp_path, eq):
+    with pytest.raises(sello.SelloInvalido):
+        sello.validar({**_ejecucion(tmp_path).sello(), "equivalencias": eq})
+
+
+def test_la_version_de_las_equivalencias_se_hereda_de_la_entrada(tmp_path):
+    previa = _ejecucion(tmp_path)
+    previa.anotar_equivalencias(_meta(tmp_path / "eq"))
+    plata = tmp_path / "data" / "plata" / "drug_curado"
+    _escribir(plata, previa, trimestres=["2020q1"])
+    sigue = _ejecucion(tmp_path, ejecucion="20261110-0123abcd")
+    sigue.anotar(plata)
+    assert sigue.sello()["equivalencias"] == previa.sello()["equivalencias"]
+    # Una entrada sin la clave no la quita ni la inventa.
+    otra = tmp_path / "data" / "plata" / "reac"
+    _escribir(otra, _ejecucion(tmp_path, ejecucion="20261111-0123abcd"), trimestres=["2020q1"])
+    solo = _ejecucion(tmp_path, ejecucion="20261112-0123abcd")
+    solo.anotar(otra)
+    assert "equivalencias" not in solo.sello()
+
+
+def test_dos_versiones_distintas_de_las_equivalencias_en_las_entradas_fallan(tmp_path):
+    a = _ejecucion(tmp_path)
+    a.anotar_equivalencias(_meta(tmp_path / "eq1", "v1"))
+    b = _ejecucion(tmp_path, ejecucion="20261111-0123abcd")
+    b.anotar_equivalencias(_meta(tmp_path / "eq2", "v2"))
+    ta, tb = tmp_path / "ta", tmp_path / "tb"
+    _escribir(ta, a, trimestres=["2020q1"])
+    _escribir(tb, b, trimestres=["2020q1"])
+    c = _ejecucion(tmp_path, ejecucion="20261112-0123abcd")
+    c.anotar(ta)
+    with pytest.raises(sello.SelloInvalido):
+        c.anotar(tb)

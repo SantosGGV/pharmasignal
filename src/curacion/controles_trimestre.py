@@ -40,6 +40,11 @@ Añadidos en la 1.0 (casos eliminados; docs/ciencia/2026-12-11_1.0-dictamen-prev
 - deleted_id_invalido (bronce/deleted, fallo): ids no numéricos o de más de 9 cifras.
 - eliminado_reaparecido (bronce/deleted y DEMO, aviso): eliminados con DEMO posterior a su lista.
 - age_sin_unidad (plata, aviso): edad informada con age_cod nulo.
+- pa_cobertura_ps (plata, 1.1): proporción de filas PS de drug_curado (ya alineada con
+  el DEMO deduplicado) con principio activo; fallo global por debajo de [rxnorm].cobertura_min
+  y aviso por trimestre.
+- pa_diccionario (1.1): integridad del diccionario de equivalencias (sumas de meta.json) y que
+  sea el mismo que sella drug_curado.
 """
 
 import argparse
@@ -541,6 +546,8 @@ _TEXTOS = {
     "eliminado_reaparecido": "{valor} identificadores eliminados por la FDA tienen notificaciones en trimestres "
                              "posteriores a su primera lista (se excluyen igual)",
     "age_sin_unidad": "{valor} registros con la edad informada y sin unidad (age_cod): su edad en años queda nula",
+    "pa_cobertura_ps": "cobertura del principio activo en las filas PS de {tabla}: {valor} frente a un mínimo de {referencia}",
+    "pa_diccionario": "diccionario de equivalencias ({codigo}): {valor}",
     "aceptacion_sin_uso": "aceptación de {control} en {tabla}.{columna} con el código «{codigo}» que no cubre ningún hallazgo",
 }
 
@@ -568,6 +575,8 @@ class Parametros:
     trimestres_recodificados: list = field(default_factory=list)
     memoria_gb: float = 6
     filas_lote: int = 1000000
+    cobertura_pa_min: float = 0.95
+    equivalencias: str = ""
 
     @classmethod
     def de_config(cls):
@@ -584,6 +593,8 @@ class Parametros:
             trimestres_recodificados=list(config.GEOGRAFIA_TRIMESTRES_RECODIFICADOS),
             memoria_gb=config.CONTROLES_MEMORIA_GB,
             filas_lote=config.CONTROLES_FILAS_LOTE,
+            cobertura_pa_min=config.RXNORM_COBERTURA_MIN,
+            equivalencias=config.RXNORM_EQUIVALENCIAS,
         )
 
 
@@ -756,6 +767,63 @@ def medir_age_cod(ruta, version, filas_lote=None, memoria_gb=None):
     return medir_edad_plata(ruta, version, filas_lote, memoria_gb)[0]
 
 
+def medir_cobertura_ps(ruta, version, filas_lote=None, memoria_gb=None):
+    """Filas PS de plata/drug_curado y las que tienen principio activo, por trimestre (1.1).
+
+    drug_curado ya solo trae los primaryid de demo_curado, que está deduplicado por
+    caseversion, así que no hay versiones antiguas de un caso. Devuelve
+    {trimestre: {"ps": filas, "con_pa": filas con principio_activo informado}}.
+    """
+    filas_lote = filas_lote or config.CONTROLES_FILAS_LOTE
+    memoria_gb = memoria_gb or config.CONTROLES_MEMORIA_GB
+    dataset = _dataset(ruta, version)
+    columnas = ["trimestre", "rol", "principio_activo"]
+    for c in columnas:
+        if c not in dataset.schema.names:
+            raise ErrorControles(f"drug_curado no tiene la columna {c}")
+    cuentas = {}
+    for lote in dataset.to_batches(columns=columnas, batch_size=filas_lote):
+        t = pa.Table.from_batches([lote])
+        t = t.filter(pc.fill_null(pc.equal(t["rol"], "PS"), False))
+        if t.num_rows:
+            t = t.append_column("_con", pc.is_valid(t["principio_activo"]))
+            for fila in t.group_by("trimestre").aggregate([("_con", "sum"), ("_con", "count")]).to_pylist():
+                d = cuentas.setdefault(clave_valor(fila["trimestre"]), {"ps": 0, "con_pa": 0})
+                d["ps"] += fila["_con_count"]
+                d["con_pa"] += fila["_con_sum"] or 0
+        _vigilar_memoria(memoria_gb)
+    return cuentas
+
+
+def medir_diccionario(directorio, ruta_drug=None):
+    """Estado del diccionario de equivalencias (1.1): integridad y coincidencia con el sello.
+
+    «integridad» es None si pasa equivalencias.verificar, o el motivo saneado. «sello» es
+    «igual», «distinto» o «sin_sello» respecto al sello vigente de drug_curado, o None si
+    no se da la tabla. No guarda rutas.
+    """
+    # El diccionario importa `config` suelto (como curar_drug.py): hace falta src/ en el path.
+    ruta_src = str(Path(__file__).resolve().parents[1])
+    if ruta_src not in sys.path:
+        sys.path.insert(0, ruta_src)
+    from ingesta.fuentes import equivalencias
+    directorio = Path(directorio)
+    resultado = {"integridad": None, "version_rxnorm": None, "sha256": None, "sello": None}
+    try:
+        meta = equivalencias.verificar(directorio)
+        resultado["version_rxnorm"] = meta["version_rxnorm"]
+        resultado["sha256"] = hashlib.sha256((directorio / equivalencias.NOMBRE_META).read_bytes()).hexdigest()
+    except (ValueError, OSError) as e:
+        resultado["integridad"] = limpiar_texto(str(e), 200)
+        return resultado
+    if ruta_drug is not None:
+        sello_tabla = sello.leer(ruta_drug)
+        eq = (sello_tabla or {}).get("equivalencias")
+        resultado["sello"] = "sin_sello" if eq is None else (
+            "igual" if eq["sha256"] == resultado["sha256"] else "distinto")
+    return resultado
+
+
 def medir_eliminados(ruta_deleted, version_deleted, ruta_demo, version_demo, filas_lote=None, memoria_gb=None):
     """Las listas de eliminados de bronce y su cruce con el DEMO de bronce (1.0).
 
@@ -846,12 +914,25 @@ def medir_delta(ruta_bronce, ruta_plata, tablas, params, nombre_demo_curado="dem
     eliminados = medir_eliminados(rutas["bronce/deleted"], antes["bronce/deleted"],
                                   rutas["bronce/demo"], antes["bronce/demo"],
                                   params.filas_lote, params.memoria_gb)
+    cobertura_ps, diccionario = None, None
+    ruta_drug = ruta_plata / "drug_curado"
+    if (ruta_drug / "_delta_log").is_dir():
+        # Plata con el principio activo (1.1): si drug_curado existe, tiene que traer las columnas.
+        antes["plata/drug_curado"] = version_delta(ruta_drug)
+        rutas["plata/drug_curado"] = ruta_drug
+        cobertura_ps = medir_cobertura_ps(ruta_drug, antes["plata/drug_curado"], params.filas_lote, params.memoria_gb)
+        if params.equivalencias:
+            diccionario = medir_diccionario(params.equivalencias, ruta_drug)
+    elif params.equivalencias and Path(params.equivalencias).is_dir():
+        diccionario = medir_diccionario(params.equivalencias)
     despues = {nombre: version_delta(ruta) for nombre, ruta in rutas.items()}
     return {
         "bronce": por_tabla,
         "plata_age_cod": age,
         "plata_age_sin_unidad": age_sin_unidad,
         "eliminados": eliminados,
+        "plata_cobertura_ps": cobertura_ps,
+        "diccionario": diccionario,
         "versiones": {n: {"antes": antes[n], "despues": despues[n]} for n in rutas},
     }
 
@@ -1109,6 +1190,44 @@ def analizar_metricas(medidas, filas_raw, params, trimestres_raw=()):
             if n_rea:
                 hallazgos.append(Hallazgo("eliminado_reaparecido", "aviso", tabla="deleted", columna="caseid",
                                           trimestre=t, valor=n_rea, referencia=0))
+    # principio activo (1.1): cobertura de las filas PS en plata e integridad del diccionario
+    cobertura_ps = medidas.get("plata_cobertura_ps")
+    if cobertura_ps is not None:
+        minimo = _fraccion(params.cobertura_pa_min)
+        total_ps = sum(d["ps"] for d in cobertura_ps.values())
+        total_pa = sum(d["con_pa"] for d in cobertura_ps.values())
+        for t in sorted((t for t in cobertura_ps if RE_TRIMESTRE_VALIDO.match(t)), key=clave_trimestre):
+            d = cobertura_ps[t]
+            if not d["ps"]:
+                continue
+            prop = Fraction(d["con_pa"], d["ps"])
+            cont.sumar("pa_cobertura_ps", evaluados=1, pasan=prop >= minimo)
+            if prop < minimo:
+                hallazgos.append(Hallazgo("pa_cobertura_ps", "aviso", tabla="drug_curado", columna="principio_activo",
+                                          trimestre=t, sentido="cae", valor=float(prop),
+                                          referencia=params.cobertura_pa_min, umbral=params.cobertura_pa_min))
+        if total_ps:
+            prop = Fraction(total_pa, total_ps)
+            cont.sumar("pa_cobertura_ps", evaluados=1, pasan=prop >= minimo)
+            if prop < minimo:
+                hallazgos.append(Hallazgo("pa_cobertura_ps", "fallo", tabla="drug_curado", columna="principio_activo",
+                                          codigo="global", sentido="cae", valor=float(prop),
+                                          referencia=params.cobertura_pa_min, umbral=params.cobertura_pa_min))
+    diccionario = medidas.get("diccionario")
+    if diccionario is not None:
+        if diccionario["integridad"] is not None:
+            cont.sumar("pa_diccionario", evaluados=1)
+            hallazgos.append(Hallazgo("pa_diccionario", "fallo", tabla="rxnorm", codigo="integridad",
+                                      valor=diccionario["integridad"]))
+        else:
+            cont.sumar("pa_diccionario", evaluados=1, pasan=diccionario["sello"] in (None, "igual"))
+            if diccionario["sello"] == "distinto":
+                hallazgos.append(Hallazgo("pa_diccionario", "fallo", tabla="drug_curado", codigo="sello_distinto",
+                                          valor="el diccionario actual no es el que sella drug_curado",
+                                          referencia=diccionario["sha256"][:16]))
+            elif diccionario["sello"] == "sin_sello":
+                hallazgos.append(Hallazgo("pa_diccionario", "aviso", tabla="drug_curado", codigo="sin_sello",
+                                          valor="drug_curado no dice qué versión de las equivalencias usó"))
     # trimestres posteriores al último de España y sin recodificar (se comparan como tupla)
     todos = {t for m in bronce.values() for t in m["filas"] if RE_TRIMESTRE_VALIDO.match(t)}
     todos |= {t for t in trimestres_raw if RE_TRIMESTRE_VALIDO.match(t)}

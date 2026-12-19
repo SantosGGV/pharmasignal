@@ -11,6 +11,9 @@ proyecto lleva, en el userMetadata del mismo commit que sus datos, un JSON con:
 - fase y script: quién escribió la tabla.
 - trimestres: trimestres de FAERS de los que salen los datos.
 - entradas: versión Delta de cada tabla leída, con la ruta relativa a la base.
+- equivalencias (opcional, 1.1): versión de RxNorm y sha256 del meta.json del
+  diccionario de equivalencias que usó la tabla. Solo está si la tabla (o una
+  de sus entradas) usó el diccionario; los sellos anteriores siguen siendo válidos.
 
 El sello no lleva hora, usuario, máquina ni rutas absolutas: viaja en el
 paquete público de la demo.
@@ -24,6 +27,7 @@ Solo usa la biblioteca estándar, deltalake y pyarrow, para que sirva en el
 pipeline, en el venv de traducción y en la imagen de Docker.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -55,6 +59,8 @@ RE_ID = re.compile(r"^\d{8}-[0-9a-f]{8}$")
 RE_COMMIT = re.compile(r"^[0-9a-f]{40}$")
 RE_TRIMESTRE = re.compile(r"^\d{4}q[1-4]$")
 RE_FASE = re.compile(r"^[a-z_]{1,40}$")
+RE_VERSION_RXNORM = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
+RE_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 # Rutas relativas sencillas: sin barra inicial, sin espacios y sin «..».
 RE_RUTA = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$")
 
@@ -152,8 +158,15 @@ def validar(sello):
         raise SelloInvalido("no es un objeto")
     esperadas = {"version", "ejecucion", "origen", "commit", "sucio", "fase",
                  "script", "trimestres", "entradas"}
-    if set(sello) != esperadas:
+    if set(sello) - {"equivalencias"} != esperadas:
         raise SelloInvalido("claves inesperadas")
+    if "equivalencias" in sello:
+        eq = sello["equivalencias"]
+        if (not isinstance(eq, dict) or set(eq) != {"version_rxnorm", "sha256"}
+                or not isinstance(eq["version_rxnorm"], str)
+                or not RE_VERSION_RXNORM.fullmatch(eq["version_rxnorm"])
+                or not isinstance(eq["sha256"], str) or not RE_SHA256.fullmatch(eq["sha256"])):
+            raise SelloInvalido("equivalencias")
     if sello["version"] != VERSION_SELLO:
         raise SelloInvalido("versión de sello desconocida")
     if not isinstance(sello["ejecucion"], str) or not RE_ID.fullmatch(sello["ejecucion"]):
@@ -329,6 +342,7 @@ class Ejecucion:
         self.fase = fase
         self.script = relativa(script, raiz)
         self.entradas = {}
+        self.equivalencias = None
         self._trimestres = set()
         self._sin_trimestres = False
         # Comprueba ya el formato, para fallar antes de leer nada.
@@ -365,7 +379,31 @@ class Ejecucion:
             self._sin_trimestres = True
         else:
             self._trimestres.update(previo["trimestres"])
+        # La versión de las equivalencias se hereda de la entrada que la lleva (1.1).
+        if previo is not None and previo.get("equivalencias") is not None:
+            self._fijar_equivalencias(previo["equivalencias"])
         return v
+
+    def _fijar_equivalencias(self, eq):
+        if self.equivalencias is not None and self.equivalencias != eq:
+            raise SelloInvalido("las entradas usan versiones distintas de las equivalencias")
+        self.equivalencias = dict(eq)
+
+    def anotar_equivalencias(self, directorio):
+        """Anota la versión del diccionario de equivalencias que usa lo que se escribe.
+
+        Lee meta.json (no valida el diccionario: eso lo hace quien lo carga) y
+        guarda su versión de RxNorm y su sha256, que a su vez fija las sumas de
+        todos los ficheros. Devuelve lo anotado.
+        """
+        ruta = Path(directorio) / "meta.json"
+        datos = ruta.read_bytes()
+        meta = json.loads(datos)
+        eq = {"version_rxnorm": meta["version_rxnorm"],
+              "sha256": hashlib.sha256(datos).hexdigest()}
+        validar({**self.sello(), "equivalencias": eq})
+        self._fijar_equivalencias(eq)
+        return dict(eq)
 
     def leer_delta(self, spark, ruta, anotar=True):
         """Lee una tabla Delta con Spark fijada en su versión vigente.
@@ -386,7 +424,7 @@ class Ejecucion:
             trimestres = sorted(set(trimestres))
         elif self.entradas and not self._sin_trimestres:
             trimestres = sorted(self._trimestres)
-        return validar({
+        sello = {
             "version": VERSION_SELLO,
             "ejecucion": self.ejecucion,
             "origen": self.origen,
@@ -396,7 +434,10 @@ class Ejecucion:
             "script": self.script,
             "trimestres": trimestres,
             "entradas": dict(sorted(self.entradas.items())),
-        })
+        }
+        if self.equivalencias is not None:
+            sello["equivalencias"] = dict(self.equivalencias)
+        return validar(sello)
 
     def opciones_escritura(self, trimestres=None):
         """Opciones del writer de Spark: el sello va en el mismo commit que los datos."""

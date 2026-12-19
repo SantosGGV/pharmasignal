@@ -191,6 +191,8 @@ drug_limpio = drug_limpio.withColumn(
 # si los dos pasos dan principios activos distintos, la fila es «conflicto» y vale prod_ai.
 meta_eq = equivalencias.verificar(config.RXNORM_EQUIVALENCIAS)
 filas_eq, unidades_eq, _ = equivalencias.leer(config.RXNORM_EQUIVALENCIAS)
+# El sello de drug_curado (y el de lo que salga de ella) dice qué versión de las equivalencias usó.
+ejecucion.anotar_equivalencias(config.RXNORM_EQUIVALENCIAS)
 print(f"\nDiccionario de equivalencias: RxNorm {meta_eq['version_rxnorm']} "
       f"({meta_eq['fecha']}), {len(filas_eq):,} claves")
 esquema_eq = "huella string, campo string, rxcui_pa string, metodo string"

@@ -262,6 +262,10 @@ escribe_tablas = false
 script = "src/curacion/traducir_terminos.py"
 motivo = "escribe trad_terminos con argostranslate, que va en su propio venv (requirements-traduccion.txt) y no en el principal. Se ejecuta a mano con ese venv. Para reconstruir en una base aparte, copia antes la tabla a su data/plata desde la base actual"
 
+[[lanzador.fuera]]
+script = "src/ingesta/fuentes/rxnorm.py"
+motivo = "construye las equivalencias de principio activo (1.1) con la red (RxNav), y el lanzador no usa red. No escribe tablas Delta: escribe el diccionario versionado de data/diccionarios/rxnorm. Se ejecuta a mano; curar_drug.py lo lee"
+
 [referencia]
 # Prueba de referencia de extremo a extremo (0.5): el pipeline completo sobre una
 # muestra sintética pequeña, con el lanzador y sobre una base temporal. La
