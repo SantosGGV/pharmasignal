@@ -21,6 +21,7 @@ reparte entre sus componentes (limitación declarada en docs/criterio.md).
 """
 
 import re
+import time
 
 import config
 
@@ -343,3 +344,66 @@ def contrato(directorio=None, exigir_version=False):
     if exigir_version and meta["version_rxnorm"] == "pendiente":
         raise ValueError("El diccionario todavía no tiene versión de RxNorm fijada")
     return meta
+
+
+# --- orden de línea de comandos ---------------------------------------------
+def filas_ps(carpeta_drug_curado):
+    """
+    Filas PS de drug_curado agrupadas por (drugname_norm, prod_ai_norm): devuelve
+    [(drugname_norm, prod_ai_norm, n)]. Lee con deltalake por lotes, sin Spark, y
+    solo agregados salen de aquí.
+    """
+    from collections import Counter
+
+    from deltalake import DeltaTable
+
+    cuenta = Counter()
+    conjunto = DeltaTable(str(carpeta_drug_curado)).to_pyarrow_dataset()
+    for lote in conjunto.to_batches(columns=["role_cod", "drugname_norm", "prod_ai_norm"], batch_size=1_000_000):
+        roles = lote.column("role_cod").to_pylist()
+        nombres = lote.column("drugname_norm").to_pylist()
+        pas = lote.column("prod_ai_norm").to_pylist()
+        for rol, nombre, pa in zip(roles, nombres, pas):
+            if rol == "PS":
+                cuenta[(nombre, pa)] += 1
+    return [(nombre, pa, n) for (nombre, pa), n in cuenta.items()]
+
+
+def main(argv=None):
+    import argparse
+    import json
+    from datetime import date
+
+    ap = argparse.ArgumentParser(description="Construye el diccionario de equivalencias de principio activo (1.1)")
+    ap.add_argument("--drug-curado", required=True, help="carpeta Delta de plata/drug_curado")
+    ap.add_argument("--salida", default=None, help="carpeta del diccionario (por defecto, la de config)")
+    ap.add_argument("--solo-candidatos", action="store_true", help="solo cuenta los candidatos")
+    args = ap.parse_args(argv)
+
+    filas = filas_ps(args.drug_curado)
+    lista = candidatos(filas)
+    print(f"Filas PS: {sum(n for _, _, n in filas):,}; combinaciones: {len(filas):,}; "
+          f"claves a resolver: {len(lista):,}", flush=True)
+    if args.solo_candidatos:
+        return 0
+    cliente = rxnav.Cliente()
+    inicio = time.monotonic()
+
+    def progreso(i, total):
+        if i % 500 == 0 or i == total:
+            print(f"  {i:,}/{total:,} ({time.monotonic() - inicio:.0f} s, peticiones {cliente.peticiones:,}, "
+                  f"caché {cliente.aciertos_cache:,})", flush=True)
+
+    descarga = descargar(cliente, lista, progreso=progreso)
+    salida = args.salida if args.salida is not None else config.RXNORM_EQUIVALENCIAS
+    construir(salida, descarga, date.today().isoformat())
+    tabla = equivalencias.leer(salida)[0]
+    resumen = cobertura(filas, tabla)
+    print(json.dumps({"version_rxnorm": descarga["version"], "cuentas": descarga["cuentas"],
+                      "unidades": len(descarga["unidades"]), "cobertura": resumen}, indent=1, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

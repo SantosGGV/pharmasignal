@@ -361,3 +361,40 @@ def test_contrato_falla_si_se_toca_un_fichero(rx, tmp_path):
     f.write_bytes(f.read_bytes() + b"x\n")
     with pytest.raises(ValueError):
         rxnorm.contrato(tmp_path)
+
+
+# --- orden de línea de comandos (sin red y sin Spark) ------------------------
+def _mini_drug_curado(carpeta):
+    import pyarrow as pa
+    from deltalake import write_deltalake
+
+    tabla = pa.table({
+        "role_cod": ["PS", "PS", "PS", "SS", "PS"],
+        "drugname_norm": ["ASPIRIN", "ASPIRIN", "TYLENOL", "IBUPROFEN", "NADA"],
+        "prod_ai_norm": ["ACETYLSALICYLIC ACID", "ACETYLSALICYLIC ACID", None, "IBUPROFEN", None],
+    })
+    write_deltalake(str(carpeta), tabla)
+
+
+def test_filas_ps_agrupa_solo_ps(tmp_path):
+    _mini_drug_curado(tmp_path / "drug_curado")
+    filas = rxnorm.filas_ps(tmp_path / "drug_curado")
+    assert sorted(filas, key=lambda f: f[0]) == [
+        ("ASPIRIN", "ACETYLSALICYLIC ACID", 2),
+        ("NADA", None, 1),
+        ("TYLENOL", None, 1),
+    ]
+
+
+def test_main_solo_candidatos_no_usa_red(tmp_path, capsys, monkeypatch):
+    _mini_drug_curado(tmp_path / "drug_curado")
+
+    def sin_red(*a, **k):
+        raise AssertionError("--solo-candidatos no debe crear el cliente de RxNav")
+
+    monkeypatch.setattr(rxnav, "Cliente", sin_red)
+    assert rxnorm.main(["--drug-curado", str(tmp_path / "drug_curado"), "--solo-candidatos"]) == 0
+    salida = capsys.readouterr().out
+    assert "Filas PS: 4" in salida
+    assert "combinaciones: 3" in salida
+    assert "claves a resolver:" in salida
