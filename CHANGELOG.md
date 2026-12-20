@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- `autonomo.py`: motivo de salida `sigue` (tarea a medias), que relanza con la misma tarea y para tras `[autonomia] sesiones_sigue_max` sesiones seguidas sin commits nuevos en la rama (2 por defecto); manda la última línea de motivo y el texto de la sesión llega a la terminal sin controles C1 ni bidi (ADR 0097) (0.16).
+- `docs/parches/0.16-sigue.patch` (supervisor, `/continuo` y `/avanza`) y `docs/parches/0.16-sigue-config.patch` (`config.toml` y CLAUDE.md), para aplicar a mano (0.16).
 - `integrar.sh --auto`: un código por caso (6 push fallido con main intacto, 7 error inesperado y 130/143 señal, con JSON), stderr del push en el log del día y puerta de nivel A: sin medición sobre datos reales ni dictamen final del científico en el Cierre, sale con 3 (ADR 0096) (0.16).
 - `autonomo.py`: cada código del integrador se traduce a un solo estado con el motivo real; `ci_rojo` solo con el 5; `--instalar` avisa si la maquinaria de la rama del clon difiere de origin/main y da la orden con `merge=union` (ADR 0096) (0.16).
 - `[autonomia].rutas_nivel_a` y `secciones_nivel_a` en `config.toml` (con `[ingesta]`, `[curacion]` y `[controles]` de la 1.0, y `tests/test_referencia` y `src/lanzador.py`); marcas del Cierre en la plantilla de la bitácora (0.16).
