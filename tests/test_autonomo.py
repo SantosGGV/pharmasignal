@@ -159,6 +159,7 @@ def entorno(tmp_path, monkeypatch):
     modulo = cargar(home)
     monkeypatch.setattr(modulo, "ORIGEN_GITHUB", __import__("re").compile(r"^/"))
     monkeypatch.setattr(modulo.shutil, "which", lambda p, path=None: f"/usr/bin/{p}")
+    monkeypatch.setattr(modulo, "dormir", lambda segundos: None)  # ninguna prueba espera de verdad
     return {"m": modulo, "home": home, "privado": privado, "repo": repo, "falso": falso, "tmp": tmp_path}
 
 
@@ -611,6 +612,180 @@ def test_atasco_para_sin_relanzar(entorno, capsys):
     assert "atasco" in (e["privado"] / "estado.md").read_text()
     with open(e["privado"] / "autonomo" / "autonomo.lock", "a") as candado:
         fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)  # libre
+
+
+# ---------------------------------------------------------------- 0.16-sigue
+# Guion de la sesión falsa: en cada llamada, qué hace en el clon y con qué línea termina.
+GUION = """import json, os, subprocess
+aqui = os.path.dirname(os.path.abspath(__file__))
+pasos = json.load(open(os.path.join(aqui, "guion.json")))
+n = sum(1 for _ in open(os.path.join(aqui, "llamadas.jsonl"))) - 1
+accion, final = pasos[min(n, len(pasos) - 1)]
+def g(*a):
+    subprocess.run(["git", "-c", "user.name=p", "-c", "user.email=p@example.invalid", *a], check=True)
+if accion.startswith("rama:"):
+    g("switch", "-q", "-c", accion[5:])
+elif accion == "commit":
+    g("switch", "-q", "fase1/1.1-rxnorm")  # una rama sin commits: preparar_clon vuelve a main
+    g("commit", "-q", "--allow-empty", "-m", f"[1.1] paso {n}")
+elif accion == "copia":
+    g("switch", "-q", "-c", "fase1/1.1-otra", "fase1/1.1-rxnorm")
+elif accion == "main":
+    g("switch", "-q", "fase1/1.1-rxnorm")
+    otro = os.path.join(aqui, "otro")
+    g("clone", "-q", subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True,
+                                    check=True).stdout.strip(), otro)
+    g("-C", otro, "commit", "-q", "--allow-empty", "-m", "ajeno")
+    g("-C", otro, "push", "-q", "origin", "main")
+    g("fetch", "-q", "origin")
+    g("merge", "-q", "--no-ff", "-m", "trae main", "origin/main")
+open(os.path.join(aqui, "respuesta.txt"), "w").write(final)
+"""
+SIGUE = "Paro por tamaño de la sesión. La siguiente retoma en el paso 8.\nmotivo=sigue rama=fase1/1.1-rxnorm"
+
+
+def guion(e, *pasos):
+    (e["falso"] / "guion.json").write_text(json.dumps(pasos))
+    (e["falso"] / "accion.py").write_text(GUION)
+
+
+def test_sigue_relanza_la_sesion_con_la_misma_tarea(entorno):
+    """El 18/12, en la 1.1, una sesión llena a mitad de tarea salió con motivo=atasco y autonomo.py paró del todo."""
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["commit", SIGUE], ["", "Nada más.\nmotivo=sin_tareas"])
+    assert e["m"].main([]) == 0
+    hechas = llamadas(e)
+    assert len(hechas) == 3
+    prompt = hechas[1]["argv"][1]
+    assert prompt.startswith("/continuo 1.1\n") and "fase1/1.1-rxnorm" in prompt
+    assert "a medias" in supervisor(e) and "paso 8" in supervisor(e)
+    assert not (e["privado"] / "estado.md").exists()  # no necesita a Santos
+
+
+def test_sigue_sin_commits_para_en_el_limite(entorno, capsys):
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["", SIGUE])
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 2
+    final = estado(e)
+    assert final["estado"] == "parado" and final["tarea"] == "1.1"
+    assert "motivo=sigue" in final["motivo"] and "sin ningún commit" in final["motivo"]
+    assert "fase1/1.1-rxnorm" in final["motivo"] and "paso 8" in final["motivo"]
+    assert "sin ningún commit" in capsys.readouterr().err
+    assert "sin ningún commit" in supervisor(e)
+    assert "sin ningún commit" in (e["privado"] / "estado.md").read_text()
+
+
+def test_un_commit_nuevo_reinicia_la_cuenta_de_sigue(entorno):
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["commit", SIGUE], ["", SIGUE], ["commit", SIGUE], ["", SIGUE])
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 6  # la quinta y la sexta, sin commits
+
+
+def test_traer_main_no_cuenta_como_avance(entorno):
+    """La fusión de origin/main trae commits a la rama, pero ninguno es de la tarea."""
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["main", SIGUE], ["", "motivo=sin_tareas"])
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 2
+
+
+def test_sigue_sin_rama_usa_la_del_clon(entorno):
+    e = entorno
+    instalar(e)
+    sin_rama = "A medias.\nmotivo=sigue"
+    guion(e, ["rama:fase1/1.1-rxnorm", sin_rama], ["commit", sin_rama], ["", "motivo=sin_tareas"])
+    assert e["m"].main([]) == 0
+    assert llamadas(e)[1]["argv"][1].startswith("/continuo 1.1\n")
+
+
+def test_sigue_con_una_rama_que_no_existe_no_es_avance(entorno):
+    e = entorno
+    instalar(e)
+    (e["falso"] / "respuesta.txt").write_text(SIGUE)
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 2
+
+
+def test_el_limite_de_sigue_sale_de_config(entorno):
+    e = entorno
+    texto = (e["repo"] / "config.toml").read_text()
+    texto = "".join(x for x in texto.splitlines(True) if not x.startswith("sesiones_sigue_max"))
+    (e["repo"] / "config.toml").write_text(texto.replace("[autonomia]\n", "[autonomia]\nsesiones_sigue_max = 3\n", 1))
+    subprocess.run(GIT + ["commit", "-qam", "límite 3"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["", SIGUE])
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 3
+    assert "3 sesiones seguidas con motivo=sigue" in estado(e)["motivo"]
+
+
+def test_sigue_con_una_no_relanza_ni_queda_trabajando(entorno):
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE])
+    assert e["m"].main(["--una"]) == 0
+    assert len(llamadas(e)) == 1
+    assert estado(e)["estado"] == "parado" and "a medias" in estado(e)["motivo"]
+
+
+def test_una_rama_nueva_sobre_commits_viejos_no_es_avance(entorno):
+    """Revisión de seguridad: los commits que ya tenía la otra rama no cuentan dos veces."""
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["commit", SIGUE], ["copia", SIGUE.replace("rxnorm", "otra")], ["", SIGUE])
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 4
+
+
+def test_el_limite_de_uso_intercalado_no_rompe_la_racha(entorno):
+    e = entorno
+    instalar(e)
+    guion(e, ["rama:fase1/1.1-rxnorm", SIGUE], ["", "Claude usage limit reached"], ["", SIGUE])
+    assert e["m"].main([]) == 1
+    assert len(llamadas(e)) == 3
+    assert "2 sesiones seguidas" in estado(e)["motivo"]
+
+
+def test_manda_el_ultimo_motivo_y_la_ultima_rama(entorno):
+    """La línea de motivo es la última; una cita anterior del protocolo no decide."""
+    e = entorno
+    instalar(e)
+    cita = "No es motivo=atasco rama=fase0/0.3-orden, es tamaño.\n"
+    guion(e, ["rama:fase0/0.3-orden", "motivo=puerta"], ["rama:fase1/1.1-rxnorm", cita + SIGUE], ["", "motivo=sin_tareas"])
+    assert e["m"].main([]) == 0
+    assert llamadas(e)[2]["argv"][1].startswith("/continuo 1.1\n")
+
+
+@pytest.mark.parametrize("motivo", ["sigue", "atasco"])
+def test_el_texto_de_la_sesion_no_lleva_controles_a_la_terminal(entorno, capsys, motivo):
+    """Revisión de seguridad: saneado.py no quita los controles C1 ni los bidi."""
+    e = entorno
+    instalar(e)
+    (e["falso"] / "respuesta.txt").write_text(f"a medias\u009b31m\u202e fin\nmotivo={motivo}")
+    assert e["m"].main([]) == 1
+    textos = capsys.readouterr().err + estado(e)["motivo"] + supervisor(e) + (e["privado"] / "estado.md").read_text()
+    assert "a medias" in textos and "\u009b" not in textos and "\u202e" not in textos
+
+
+@pytest.mark.parametrize("valor", ["0", "true", '"2"'])
+def test_limite_de_sigue_invalido_no_lanza(entorno, capsys, valor):
+    e = entorno
+    texto = "".join(x for x in (e["repo"] / "config.toml").read_text().splitlines(True)
+                    if not x.startswith("sesiones_sigue_max"))
+    (e["repo"] / "config.toml").write_text(texto.replace("[autonomia]\n", f"[autonomia]\nsesiones_sigue_max = {valor}\n", 1))
+    subprocess.run(GIT + ["commit", "-qam", "límite malo"], cwd=e["repo"], check=True)
+    subprocess.run(["git", "push", "-q", "origin", "main"], cwd=e["repo"], check=True)
+    instalar(e)
+    assert e["m"].main([]) == 2
+    assert llamadas(e) == [] and estado(e)["estado"] == "parado"
+    assert "sesiones_sigue_max" in capsys.readouterr().err
 
 
 def test_instalar_puebla_la_cache_de_precommit(entorno):

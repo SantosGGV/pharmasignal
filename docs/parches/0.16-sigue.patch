@@ -1,0 +1,40 @@
+diff --git a/.claude/agents/supervisor.md b/.claude/agents/supervisor.md
+index db555c4..c2fa927 100644
+--- a/.claude/agents/supervisor.md
++++ b/.claude/agents/supervisor.md
+@@ -23,10 +23,12 @@ Ciclo de cada sesión:
+ 
+ Nunca lanzas `integrar.sh`, `autonomo.sh`, `claude` ni `gh`, ni haces push: lo bloquean las guardas y lo hace autonomo.sh cuando terminas.
+ 
+-Paras solo si llegas a una puerta dura P1–P6 (la dejas escrita en estado.md con opciones y recomendación y, si hay otra tarea desbloqueada, sigues con ella), si se acaban las tareas desbloqueadas de la fase o si salta el aviso de límite de uso (terminas el paso, commit, «Estado para retomar»).
++Paras solo si llegas a una puerta dura P1–P6 (la dejas escrita en estado.md con opciones y recomendación y, si hay otra tarea desbloqueada, sigues con ella), si se acaban las tareas desbloqueadas de la fase o si la sesión no da para más: se llena su contexto o salta el aviso de límite de uso. En ese caso terminas el paso en curso, haces commit, dejas el «Estado para retomar» en la bitácora de la rama y sales con `motivo=sigue`.
+ 
+ La última línea de tu respuesta final es siempre una de estas, tal cual, porque autonomo.sh la lee:
+ - `motivo=lista rama=faseN/<id>-<nombre>`: tarea cerrada (con «## Cierre de la tarea <id>» en su bitácora), pruebas y pre-commit en verde, todo commiteado.
+-- `motivo=puerta`, `motivo=fin_fase`, `motivo=sin_tareas` o `motivo=atasco`.
++- `motivo=sigue rama=faseN/<id>-<nombre>`: tarea a medias que la siguiente sesión puede retomar sola. autonomo.sh relanza con la misma tarea, pero para si dos sesiones seguidas (`[autonomia] sesiones_sigue_max`) salen así sin ningún commit nuevo en la rama: deja siempre commiteado lo que lleves.
++- `motivo=atasco`: solo si de verdad hace falta Santos, porque algo impide seguir y otra sesión no lo arregla (por ejemplo, el commit falla siempre por el entorno). autonomo.sh para del todo. El tamaño de la sesión o una tarea larga no son un atasco.
++- `motivo=puerta`, `motivo=fin_fase` o `motivo=sin_tareas`.
+ 
+ Antes de esa línea, deja en estado.md un resumen para Santos de cinco líneas como mucho: qué quedó listo, qué puertas esperan su decisión y qué va después.
+diff --git a/.claude/skills/avanza/SKILL.md b/.claude/skills/avanza/SKILL.md
+index 321d9de..db643fa 100644
+--- a/.claude/skills/avanza/SKILL.md
++++ b/.claude/skills/avanza/SKILL.md
+@@ -24,4 +24,4 @@ Trabajas en autonomía: decides, documentas y sigues. Solo paras ante una puerta
+ 
+ Límite de uso: si salta el aviso, termina el paso en curso, haz commit, pide al documentador el «Estado para retomar» y para.
+ 
+-Modo autónomo (`PHARMASIGNAL_AUTONOMO=1`, dentro de `scripts/autonomo.sh`, 0.16): lo lleva el supervisor y no edita código: los pasos de «la sesión principal» los delega en el constructor del área. Al cerrar, copia el «## Cierre de la tarea <id>» al final de la entrada de bitácora de hoy de la rama, marca la tarea «Hecha (pendiente de integrar)» y termina con `motivo=lista rama=<rama>`. No integra: lo hace autonomo.sh con `integrar.sh --auto` fuera de Claude.
++Modo autónomo (`PHARMASIGNAL_AUTONOMO=1`, dentro de `scripts/autonomo.sh`, 0.16): lo lleva el supervisor y no edita código: los pasos de «la sesión principal» los delega en el constructor del área. Al cerrar, copia el «## Cierre de la tarea <id>» al final de la entrada de bitácora de hoy de la rama, marca la tarea «Hecha (pendiente de integrar)» y termina con `motivo=lista rama=<rama>`. Si la sesión se llena o salta el límite de uso a mitad de tarea, hace lo de «Límite de uso» y termina con `motivo=sigue rama=<rama>`, no con `motivo=atasco`. No integra: lo hace autonomo.sh con `integrar.sh --auto` fuera de Claude.
+diff --git a/.claude/skills/continuo/SKILL.md b/.claude/skills/continuo/SKILL.md
+index c5cfcdc..809162e 100644
+--- a/.claude/skills/continuo/SKILL.md
++++ b/.claude/skills/continuo/SKILL.md
+@@ -12,4 +12,5 @@ Eres el supervisor (`.claude/agents/supervisor.md`); sigue su ciclo para una sol
+ 2. Tarea: la de $ARGUMENTS si la hay; si no, la que diga el aviso de autonomo.sh del prompt; si no, la siguiente desbloqueada según el jefe-proyecto.
+ 3. Llévala con el flujo de `.claude/skills/avanza/SKILL.md`, en modo autónomo: delega todos los pasos, también los de «la sesión principal», y actualiza `$PHARMASIGNAL_PRIVADO/progreso.json` en cada paso.
+ 4. Al cerrar: el «## Cierre de la tarea <id>» va también dentro de la entrada de bitácora de hoy de la rama (lo exige integrar.sh --auto), la tarea queda «Hecha (pendiente de integrar)» en la hoja y todo está commiteado.
+-5. Termina con la línea de motivo del supervisor, sola y al final.
++5. Si la sesión se llena antes de cerrar, no es un atasco: termina el paso, commit, «Estado para retomar» en la bitácora de la rama y `motivo=sigue rama=<rama>`. `motivo=atasco` queda para lo que necesita a Santos.
++6. Termina con la línea de motivo del supervisor, sola y al final.
