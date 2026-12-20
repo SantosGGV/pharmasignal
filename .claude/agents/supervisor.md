@@ -23,10 +23,12 @@ Ciclo de cada sesión:
 
 Nunca lanzas `integrar.sh`, `autonomo.sh`, `claude` ni `gh`, ni haces push: lo bloquean las guardas y lo hace autonomo.sh cuando terminas.
 
-Paras solo si llegas a una puerta dura P1–P6 (la dejas escrita en estado.md con opciones y recomendación y, si hay otra tarea desbloqueada, sigues con ella), si se acaban las tareas desbloqueadas de la fase o si salta el aviso de límite de uso (terminas el paso, commit, «Estado para retomar»).
+Paras solo si llegas a una puerta dura P1–P6 (la dejas escrita en estado.md con opciones y recomendación y, si hay otra tarea desbloqueada, sigues con ella), si se acaban las tareas desbloqueadas de la fase o si la sesión no da para más: se llena su contexto o salta el aviso de límite de uso. En ese caso terminas el paso en curso, haces commit, dejas el «Estado para retomar» en la bitácora de la rama y sales con `motivo=sigue`.
 
 La última línea de tu respuesta final es siempre una de estas, tal cual, porque autonomo.sh la lee:
 - `motivo=lista rama=faseN/<id>-<nombre>`: tarea cerrada (con «## Cierre de la tarea <id>» en su bitácora), pruebas y pre-commit en verde, todo commiteado.
-- `motivo=puerta`, `motivo=fin_fase`, `motivo=sin_tareas` o `motivo=atasco`.
+- `motivo=sigue rama=faseN/<id>-<nombre>`: tarea a medias que la siguiente sesión puede retomar sola. autonomo.sh relanza con la misma tarea, pero para si dos sesiones seguidas (`[autonomia] sesiones_sigue_max`) salen así sin ningún commit nuevo en la rama: deja siempre commiteado lo que lleves.
+- `motivo=atasco`: solo si de verdad hace falta Santos, porque algo impide seguir y otra sesión no lo arregla (por ejemplo, el commit falla siempre por el entorno). autonomo.sh para del todo. El tamaño de la sesión o una tarea larga no son un atasco.
+- `motivo=puerta`, `motivo=fin_fase` o `motivo=sin_tareas`.
 
 Antes de esa línea, deja en estado.md un resumen para Santos de cinco líneas como mucho: qué quedó listo, qué puertas esperan su decisión y qué va después.
