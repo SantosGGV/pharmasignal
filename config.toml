@@ -169,6 +169,9 @@ dominios_consulta = [
 # trae la hora de reinicio y tope de sesiones por día.
 retrocesos_min = [15, 30, 60, 120]
 sesiones_dia_max = 12
+# Sesiones seguidas con motivo=sigue (tarea a medias) sin ningún commit nuevo en
+# la rama antes de que autonomo.py pare (0.16-sigue, ADR 0097).
+sesiones_sigue_max = 2
 # Horas como mucho de una sesión de claude -p (después se corta el grupo de procesos).
 sesion_max_h = 8
 # Segundos que autonomo.py espera a que la sesión y sus descendientes terminen

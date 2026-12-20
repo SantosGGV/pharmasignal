@@ -39,6 +39,10 @@ Si claude sale con un código distinto de 0 (y no es el límite de uso), o el su
 motivo=atasco, para en voz alta: estado «parado» con el motivo, aviso en la terminal (y en estado.md si es un
 atasco) y código 1, sin reintentos ni relanzar (0.16-atascos).
 
+motivo=sigue es una tarea a medias (la sesión se llenó): relanza con la misma tarea. Si se encadenan
+[autonomia] sesiones_sigue_max sesiones «sigue» sin ningún commit nuevo en la rama, para igual que con un
+atasco (0.16-sigue, ADR 0097).
+
 La caché de pre-commit de las sesiones (~/.cache/pharmasignal/pre-commit-autonomo) la puebla --instalar con
 `pre-commit install-hooks` desde el clon, fuera del sandbox; antes de cada sesión el bucle comprueba que tiene
 todos los repos de .pre-commit-config.yaml del clon y que gitleaks está en el PATH de la sesión (la copia de
@@ -46,8 +50,8 @@ todos los repos de .pre-commit-config.yaml del clon y que gitleaks está en el P
 --instalar se niega si el clon tiene trabajo sin commit.
 
 Códigos de salida: 0 (fin normal: fase terminada, tope diario, --una o --seco), 1
-(error, también claude con código distinto de 0 o motivo=atasco), 2 (uso o comprobaciones previas: falta bwrap o
-socat, sin instalar, huellas cambiadas, caché de pre-commit incompleta, sin gitleaks, clon con trabajo sin commit al instalar), 3 (puerta: la maquinaria del clon no es la de main) y 75
+(error, también claude con código distinto de 0, motivo=atasco o «sigue» sin avance), 2 (uso o comprobaciones
+previas: falta bwrap o socat, sin instalar, huellas cambiadas, caché de pre-commit incompleta, sin gitleaks, clon con trabajo sin commit al instalar), 3 (puerta: la maquinaria del clon no es la de main) y 75
 (otro autonomo.sh en marcha).
 """
 import argparse
@@ -82,7 +86,9 @@ CACHE_PRECOMMIT = CASA / ".cache" / "pharmasignal" / "pre-commit-autonomo"
 # gitleaks-system. No se pone ~/.local/bin entero, que tiene más programas (0.16-atascos, ADR 0087).
 BIN_INSTALADA = INSTALADA / "bin"
 DE_LA_COPIA = [".claude", "scripts/git", "scripts/autonomo.sh", "scripts/autonomo.py", "config.toml"]
-MOTIVO = re.compile(r"motivo=(lista|puerta|fin_fase|atasco|sin_tareas)")
+MOTIVO = re.compile(r"motivo=(lista|sigue|puerta|fin_fase|atasco|sin_tareas)")
+# Sesiones «sigue» seguidas sin commits nuevos antes de parar, si config.toml no trae sesiones_sigue_max (ADR 0097).
+SIGUE_MAX_DEFECTO = 2
 RAMA = re.compile(r"rama=(fase\d+/\d+\.\d+-[a-z0-9][a-z0-9.-]*)")
 LIMITE = re.compile(r"usage limit|limit reached|rate.?limit|out of (?:extra )?usage|límite de uso", re.I)
 REINICIO = re.compile(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", re.I)
@@ -530,6 +536,37 @@ def ramas_locales(clon):
     return set(git("for-each-ref", "--format=%(refname:short)", "refs/heads", cwd=clon).split())
 
 
+def puntas_ramas(clon):
+    """{rama: commit} de las ramas locales del clon."""
+    lineas = git("for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", cwd=clon).splitlines()
+    return dict(linea.split() for linea in lineas)
+
+
+def ultimo(patron, texto):
+    """La última coincidencia: la línea de motivo cierra la respuesta y una cita anterior no decide."""
+    encontrado = None
+    for encontrado in patron.finditer(texto):
+        pass
+    return encontrado
+
+
+def rama_a_medias(clon, final):
+    """La rama que deja a medias una sesión con motivo=sigue: la que dice, si existe en el clon; si no, la que
+    tiene puesta el clon, si es de tarea; si no, ninguna."""
+    dicha, puesta = ultimo(RAMA, final), git("branch", "--show-current", cwd=clon)
+    if dicha and dicha.group(1) in ramas_locales(clon):
+        return dicha.group(1)
+    return puesta if RAMA.fullmatch(f"rama={puesta}") else ""
+
+
+def commits_nuevos(clon, rama, puntas):
+    """Commits propios de la rama desde «puntas». No cuentan las fusiones ni lo que viene de origin/main: traer
+    main no es avanzar en la tarea."""
+    # Se restan todas las puntas: una rama nueva sacada de otra no cuenta como avance los commits que ya había.
+    return int(git("rev-list", "--count", "--no-merges", f"refs/heads/{rama}", "^refs/remotes/origin/main",
+                   *(f"^{punta}" for punta in puntas.values()), cwd=clon))
+
+
 def preparar_clon(meta, autonomia):
     clon = meta["clon"]
     main_al_dia(clon)
@@ -777,7 +814,8 @@ def linea_saneada(rutas, final, salida=""):
     spec = importlib.util.spec_from_file_location("saneado", INSTALADA / ".claude" / "hooks" / "saneado.py")
     saneado = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(saneado)
-    return saneado.sanear(texto, str(rutas.privado), maximo=160).replace("|", "/")
+    # sanear no quita los controles C1 ni los bidi, y esto se imprime en la terminal (revisión de seguridad, 0.16-sigue).
+    return sin_control(saneado.sanear(texto, str(rutas.privado), maximo=160)).replace("|", "/")
 
 
 def espera_limite(texto, intento, retrocesos):
@@ -883,7 +921,11 @@ def bucle(rutas, una=False, tarea=None):
     conf = config_instalada()
     autonomia = conf["autonomia"]
     retrocesos = autonomia["retrocesos_min"]
-    intentos_limite = errores = 0
+    intentos_limite = errores = sigue_sin_avance = 0
+    sigue_max = autonomia.get("sesiones_sigue_max", SIGUE_MAX_DEFECTO)
+    if type(sigue_max) is not int or sigue_max < 1:
+        raise Fallo(2, "[autonomia] sesiones_sigue_max tiene que ser un entero de 1 en adelante")
+    puntas = None
     avisos = []
     while True:
         podar_logs(rutas, autonomia["retencion_dias"])
@@ -901,9 +943,13 @@ def bucle(rutas, una=False, tarea=None):
         poner_estado(rutas, "trabajando", "", tarea or "")
         # Para comprobar después que la rama contiene este origin/main (0.16-codigos, punto 7).
         base = git("rev-parse", "refs/remotes/origin/main", cwd=meta["clon"])
+        # Durante una racha de «sigue» sin avance se conservan las puntas del principio: si entre medias una sesión
+        # cortada por el límite de uso dejó commits, también cuentan como avance.
+        if puntas is None:
+            puntas = puntas_ramas(meta["clon"])
         final, salida, codigo = lanzar_sesion(rutas, meta, conf, prompt)
         actual, avisos, tarea = tarea or "", [], None
-        motivo = MOTIVO.search(final)
+        motivo = ultimo(MOTIVO, final)
         if (not motivo and LIMITE.search(final + salida)) or codigo == 124:
             espera = espera_limite(final + salida, intentos_limite, retrocesos)
             intentos_limite += 1
@@ -931,8 +977,35 @@ def bucle(rutas, una=False, tarea=None):
             continue
         errores = 0
         motivo = motivo.group(1)
+        if motivo == "sigue":
+            rama = rama_a_medias(meta["clon"], final)
+            tarea = rama.split("/", 1)[1].split("-", 1)[0] if rama else (actual or None)
+            explicacion = linea_saneada(rutas, re.sub(r"(?m)^.*motivo=sigue.*$", "", final))
+            donde = f"en {rama}" if rama else "sin rama de tarea"
+            if rama and commits_nuevos(meta["clon"], rama, puntas):
+                sigue_sin_avance, puntas = 0, None
+            else:
+                sigue_sin_avance += 1
+            if sigue_sin_avance >= sigue_max:
+                # Relanzar sin que nada avance gasta el tope diario y el límite de uso: lo mira Santos.
+                texto = (f"{sigue_sin_avance} sesiones seguidas con motivo=sigue sin ningún commit nuevo "
+                         f"({donde}): {explicacion}")
+                anotar(rutas, tarea or "-", f"parado: {texto}")
+                poner_estado(rutas, "parado", texto, tarea or "")
+                avisar(rutas, f"{texto}. autonomo.sh no relanza más: míralo y vuelve a lanzarlo")
+                print(f"autonomo: {texto}", file=sys.stderr)
+                return 1
+            anotar(rutas, tarea or "-", f"tarea a medias {donde}; la siguiente sesión retoma: {explicacion}")
+            poner_estado(rutas, "parado" if una else "trabajando",
+                         f"Tarea a medias {donde}; la siguiente sesión retoma", tarea or "")
+            avisos.append(f"La sesión anterior dejó la tarea a medias {donde}. Retómala donde quedó: lee «Estado para "
+                          "retomar» en su bitácora y los últimos commits de la rama.")
+            if una:
+                return 0
+            continue
+        sigue_sin_avance, puntas = 0, None
         if motivo == "lista":
-            rama = RAMA.search(final)
+            rama = ultimo(RAMA, final)
             if not rama:
                 anotar(rutas, "-", "motivo=lista sin rama")
                 continue
