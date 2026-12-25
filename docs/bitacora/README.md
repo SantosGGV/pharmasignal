@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-25 | 1.12 | Plan de la medición de sesgo por país (España frente a EE. UU., 2020Q1–2025Q2), sin Spark y con regla preregistrada; en espera del dictamen previo del cientifico (paso 1) | [2026-12-25_1.12-sesgo-espana.md](2026-12-25_1.12-sesgo-espana.md) |
 | 2026-12-20 | 0.16 | Motivo `sigue`: una sesión llena a mitad de tarea se relanza en vez de parar como atasco, con límite de 2 sesiones seguidas sin commits nuevos; dos parches para aplicar a mano (ADR 0097) | [2026-12-20_0.16-sigue.md](2026-12-20_0.16-sigue.md) |
 | 2026-12-14 | 0.16 | Tras traer la 1.0: ADR renumerado a 0096, `[ingesta]`, `[curacion]` y `[controles]` de nivel A, ramas del autónomo desde origin/main y ninguna sesión huérfana al parar `autonomo.sh` | [2026-12-14_0.16-codigos.md](2026-12-14_0.16-codigos.md) |
 | 2026-12-13 | 0.16 | Códigos del integrador: un código por caso (6 push fallido, 7 error inesperado) y traducción sin ambigüedad en `autonomo.py`, puerta de nivel A con marcas estructuradas, aviso de maquinaria en `--instalar` y `data/_base_*/` ignorado; parche de `integrar.sh` pendiente de aprobar (ADR 0096) | [2026-12-13_0.16-codigos.md](2026-12-13_0.16-codigos.md) |
