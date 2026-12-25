@@ -63,10 +63,11 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
     combinaciones.
 - censo: censo de H2 tras C2 (condición C5; especificación en la §4 de
   docs/ciencia/2026-12-25_1.1-anexo-c4.md). Une fila a fila, por trimestres y por
-  (`primaryid`, `drug_seq`), las filas PS de dos versiones de `plata/drug_curado`
-  (por defecto, la vigente y la anterior) y clasifica cada fila: `igual`,
-  `misma_pa_otra_via`, `ganada`, `cambia_pa` o `perdida`, y aparte `conflicto_nuevo`.
-  Si la clave no es única o los dos conjuntos de filas PS no coinciden, sale con 2.
+  (`primaryid`, `drug_seq`) más el ordinal dentro de la clave repetida (variante b),
+  las filas PS de dos versiones de `plata/drug_curado` (por defecto, la vigente y la
+  anterior) y clasifica cada fila: `igual`, `misma_pa_otra_via`, `ganada`, `cambia_pa`
+  o `perdida`, y aparte `conflicto_nuevo`. Si una clave repetida tiene filas distintas
+  (emparejamiento no exacto) o los dos conjuntos de filas PS no coinciden, sale con 2.
   Escribe, fuera de Git (en [rutas] comparaciones de la base), la hoja de trabajo del
   científico (`…_censo_h2_c5_hoja.tsv`, con grafías que ya están en la plata), las
   transiciones con el antes (`…_transiciones.tsv`, sin grafías: la hoja no lleva el antes,
@@ -995,19 +996,62 @@ def _leer_ps(dataset, trimestre, filas_lote, memoria_gb):
     return tabla
 
 
+# Columnas que tienen que coincidir entre las filas de una misma clave repetida para que el
+# emparejamiento por ordinal sea exacto (variante b de C5).
+COLUMNAS_IDENTIDAD = ["rxcui_pa", "pa_origen", "prod_ai_norm", "drugname_norm"]
+
+
 def _clave_fila(tabla, version, trimestre):
-    """Clave de fila «primaryid␟drug_seq»; sale con ErrorDeUso si falta o no es única."""
+    """Clave de fila (primaryid, drug_seq) más ordinal dentro de la clave repetida.
+
+    Variante (b) de C5, decidida por el equipo (arbitraje del supervisor; ADR al cerrar la 1.1):
+    en `drug_curado` la clave (`primaryid`, `drug_seq`) no es única en las filas PS (en la 1.1,
+    67.609 claves repetidas desde 2021q4). Las filas de una clave se numeran 0, 1, 2… y la unión
+    entre versiones es por (clave, ordinal). El emparejamiento es exacto solo si todas las filas de
+    cada clave repetida son idénticas en `COLUMNAS_IDENTIDAD` (un nulo es igual a otro nulo y
+    distinto de cualquier valor): así, cualquier forma de numerarlas da las mismas transiciones.
+    Si no lo son, ErrorDeUso (código 2). Si la multiplicidad de una clave cambia entre
+    versiones, sobra o falta un ordinal y la unión lo detecta (conjuntos que no coinciden).
+
+    Devuelve (clave, ordinal, {"claves", "filas"} de las claves repetidas). Sin primaryid o sin
+    drug_seq, ErrorDeUso.
+    """
     nulos = _suma(pc.is_null(tabla["primaryid"])) + _suma(pc.is_null(tabla["drug_seq"]))
     if nulos:
         raise ErrorDeUso(f"hay {nulos} filas PS sin primaryid o sin drug_seq en la versión {version} "
                          f"de drug_curado (trimestre {trimestre})")
     clave = pc.binary_join_element_wise(tabla["primaryid"], tabla["drug_seq"], SEPARADOR_CLAVE)
-    distintas = pc.count_distinct(clave).as_py() if len(clave) else 0
-    if distintas != len(clave):
-        raise ErrorDeUso(f"la clave (primaryid, drug_seq) no es única en las filas PS de la versión "
-                         f"{version} de drug_curado (trimestre {trimestre}: {len(clave) - distintas} "
-                         f"repetidas)")
-    return clave
+    n = len(clave)
+    repetidas = {"claves": 0, "filas": 0}
+    ordinal = np.zeros(n, dtype=np.int64)
+    if not n:
+        return clave, pa.array(ordinal), repetidas
+    t = pa.table({"_k": clave, **{c: tabla[c] for c in COLUMNAS_IDENTIDAD}})
+    contar_todo = pc.CountOptions(mode="all")             # el nulo cuenta como un valor más
+    grupos = t.group_by("_k").aggregate([([], "count_all")]
+                                        + [(c, "count_distinct", contar_todo) for c in COLUMNAS_IDENTIDAD])
+    multiples = grupos.filter(pc.greater(grupos["count_all"], 1))
+    if multiples.num_rows == 0:
+        return clave, pa.array(ordinal), repetidas
+    distintas = None
+    for c in COLUMNAS_IDENTIDAD:
+        d = pc.greater(multiples[f"{c}_count_distinct"], 1)
+        distintas = d if distintas is None else pc.or_(distintas, d)
+    n_distintas = _suma(distintas)
+    if n_distintas:
+        raise ErrorDeUso(f"el emparejamiento por ordinal no es exacto: {n_distintas} claves (primaryid, "
+                         f"drug_seq) repetidas tienen filas PS distintas en {', '.join(COLUMNAS_IDENTIDAD)} "
+                         f"en la versión {version} de drug_curado (trimestre {trimestre})")
+    repetidas = {"claves": multiples.num_rows, "filas": _suma(multiples["count_all"])}
+    # Ordinal: orden estable por clave y posición dentro de cada tramo de claves iguales.
+    orden = pc.sort_indices(clave).to_numpy()
+    ordenadas = clave.take(orden)
+    nueva = np.ones(n, dtype=bool)
+    if n > 1:
+        nueva[1:] = pc.not_equal(ordenadas.slice(1), ordenadas.slice(0, n - 1)).to_numpy()
+    posicion = np.arange(n, dtype=np.int64)
+    ordinal[orden] = posicion - np.maximum.accumulate(np.where(nueva, posicion, 0))
+    return clave, pa.array(ordinal), repetidas
 
 
 def _vacio(texto):
@@ -1041,15 +1085,16 @@ COLUMNAS_DETALLE = ["clase", "prod_ai_norm", "drugname_norm", "rxcui_pa", "pa_or
 
 
 def _transiciones_trimestre(antes, despues, versiones, trimestre):
-    """Une las dos versiones de un trimestre fila a fila y agrega lo que necesita el censo."""
-    ka = _clave_fila(antes, versiones[0], trimestre)
-    kd = _clave_fila(despues, versiones[1], trimestre)
-    a = pa.table({"_k": ka, "rxcui_pa_antes": antes["rxcui_pa"], "pa_origen_antes": antes["pa_origen"],
+    """Une las dos versiones de un trimestre fila a fila, por (primaryid, drug_seq) y ordinal
+    dentro de la clave repetida (ver `_clave_fila`), y agrega lo que necesita el censo."""
+    ka, oa, _ = _clave_fila(antes, versiones[0], trimestre)
+    kd, od, repetidas = _clave_fila(despues, versiones[1], trimestre)
+    a = pa.table({"_k": ka, "_o": oa, "rxcui_pa_antes": antes["rxcui_pa"], "pa_origen_antes": antes["pa_origen"],
                   "_a": pa.array(np.ones(antes.num_rows, dtype=bool))})
-    d = pa.table({"_k": kd, "rxcui_pa": despues["rxcui_pa"], "pa_origen": despues["pa_origen"],
+    d = pa.table({"_k": kd, "_o": od, "rxcui_pa": despues["rxcui_pa"], "pa_origen": despues["pa_origen"],
                   "prod_ai_norm": despues["prod_ai_norm"], "drugname_norm": despues["drugname_norm"],
                   "_d": pa.array(np.ones(despues.num_rows, dtype=bool))})
-    j = a.join(d, keys="_k", join_type="full outer")
+    j = a.join(d, keys=["_k", "_o"], join_type="full outer")
     solo_antes, solo_despues = _suma(pc.is_null(j["_d"])), _suma(pc.is_null(j["_a"]))
     if solo_antes or solo_despues:
         raise ErrorDeUso(f"los conjuntos de filas PS de las versiones {versiones[0]} y {versiones[1]} de "
@@ -1072,8 +1117,8 @@ def _transiciones_trimestre(antes, despues, versiones, trimestre):
                            "drugname_norm": nombre}).filter(nuevo)
     detalle = _agregar(pa.concat_tables([en_hoja.select(COLUMNAS_DETALLE), conflictos.select(COLUMNAS_DETALLE)]),
                        COLUMNAS_DETALLE, [])
-    return {"por_origen": por_origen, "detalle": detalle, "claves": kd, "filas": j.num_rows,
-            "con_pa": _suma(con_d), "conflicto_nuevo": _suma(nuevo)}
+    return {"por_origen": por_origen, "detalle": detalle, "claves": pc.unique(kd), "filas": j.num_rows,
+            "con_pa": _suma(con_d), "conflicto_nuevo": _suma(nuevo), "repetidas": repetidas}
 
 
 def _id_hoja(tupla):
@@ -1161,10 +1206,13 @@ def censo(ruta_drug, dir_equivalencias=None, version_antes=None, version_despues
           memoria_gb=None, volumen_min=None):
     """Pasos 1 a 3 del censo de C5: transiciones, regla trivial y hoja de trabajo.
 
-    Une por trimestres y fila a fila, por (`primaryid`, `drug_seq`), las filas PS de dos
-    versiones de drug_curado (por defecto, la vigente y la anterior). Si la clave no es única
-    (en un trimestre o entre trimestres) o los dos conjuntos de filas PS no coinciden, ErrorDeUso
-    (código 2). Si el sello de la versión «después» dice qué diccionario de equivalencias usó y no
+    Une por trimestres y fila a fila, por (`primaryid`, `drug_seq`) y ordinal dentro de la clave
+    repetida (variante b; ver `_clave_fila`), las filas PS de dos versiones de drug_curado (por
+    defecto, la vigente y la anterior). Si una clave repetida tiene filas distintas (el
+    emparejamiento no sería exacto) o los dos conjuntos de filas PS no coinciden, ErrorDeUso
+    (código 2). Las claves repetidas se cuentan en `transiciones.claves_repetidas`: claves y filas
+    dentro de un trimestre, filas de más y apariciones de más entre trimestres (cada una se
+    empareja dentro de su trimestre). Si el sello de la versión «después» dice qué diccionario de equivalencias usó y no
     es el de `dir_equivalencias`, también: los nombres de las unidades no serían los suyos.
 
     Devuelve {"resumen": agregados sin grafías, "hoja": filas de la hoja, "transiciones": el antes
@@ -1201,6 +1249,7 @@ def censo(ruta_drug, dir_equivalencias=None, version_antes=None, version_despues
                         key=lambda t: (t is None, t or ""))
     por_origen = detalle = None
     claves, totales = [], {"filas": 0, "con_pa": 0, "conflicto_nuevo": 0}
+    repetidas = {"claves": 0, "filas": 0}
     for t in trimestres:
         r = _transiciones_trimestre(_leer_ps(ds_antes, t, filas_lote, memoria_gb),
                                     _leer_ps(ds_despues, t, filas_lote, memoria_gb), (antes, despues), t)
@@ -1211,15 +1260,19 @@ def censo(ruta_drug, dir_equivalencias=None, version_antes=None, version_despues
         claves.append(r["claves"])
         for k in totales:
             totales[k] += r[k]
+        for k in repetidas:
+            repetidas[k] += r["repetidas"][k]
         _vigilar_memoria(memoria_gb)
-    # La clave tiene que ser única también entre trimestres.
+    # Entre trimestres, una clave que aparece en más de uno se empareja dentro de cada trimestre
+    # (el trimestre es un atributo de la fila y la unión por trimestre exige que coincida en las
+    # dos versiones). Se cuenta: apariciones de más de una clave en trimestres distintos.
+    entre_trimestres = 0
     if claves:
         todas = pa.chunked_array(claves, type=pa.string())
-        repetidas = len(todas) - pc.count_distinct(todas).as_py()
-        if repetidas:
-            raise ErrorDeUso(f"la clave (primaryid, drug_seq) no es única en las filas PS de drug_curado: "
-                             f"{repetidas} repetidas entre trimestres")
+        entre_trimestres = len(todas) - pc.count_distinct(todas).as_py()
     del claves
+    repetidas = {**repetidas, "filas_de_mas": repetidas["filas"] - repetidas["claves"],
+                 "entre_trimestres": entre_trimestres}
     if detalle is None:
         detalle = pa.table({c: pa.array([], pa.string()) for c in COLUMNAS_DETALLE}).append_column(
             "filas", pa.array([], pa.int64()))
@@ -1238,6 +1291,7 @@ def censo(ruta_drug, dir_equivalencias=None, version_antes=None, version_despues
         "transiciones": {
             "filas_ps": totales["filas"], "filas_con_pa_despues": totales["con_pa"], "por_clase": por_clase,
             "conflicto_nuevo": totales["conflicto_nuevo"], "trimestres": len(trimestres),
+            "claves_repetidas": repetidas,
             "por_origen": sorted(({"clase": g["clase"], "origen_antes": g["origen_antes"],
                                    "origen_despues": g["origen_despues"], "filas": g["filas"]} for g in grupos),
                                  key=lambda g: (CLASES.index(g["clase"]), g["origen_antes"], g["origen_despues"])),
@@ -1487,6 +1541,10 @@ def _imprimir_censo(r, ficheros):
           f"{t['filas_con_pa_despues']:,}")
     print("Por clase: " + ", ".join(f"{c} {n:,}" for c, n in t["por_clase"].items())
           + f"; conflicto_nuevo {t['conflicto_nuevo']:,}")
+    rep = t["claves_repetidas"]
+    print(f"Claves (primaryid, drug_seq) repetidas, emparejadas por ordinal: {rep['claves']:,} claves, "
+          f"{rep['filas']:,} filas ({rep['filas_de_mas']:,} de más); apariciones de más entre trimestres "
+          f"{rep['entre_trimestres']:,}")
     print("Hoja: " + ", ".join(f"{c} {v['claves']:,} claves y {v['filas_ps']:,} filas"
                                for c, v in h["por_clase"].items()))
     gc = h["ganada_cambia_pa"]

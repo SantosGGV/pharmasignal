@@ -811,6 +811,7 @@ def test_censo_clases_a_mano(censo_capas):
                               "perdida": 1}
     assert t["conflicto_nuevo"] == 2
     assert t["trimestres"] == 2
+    assert t["claves_repetidas"] == {"claves": 0, "filas": 0, "filas_de_mas": 0, "entre_trimestres": 0}
     # De ambiguo a sin_pa es «misma_pa_otra_via» (sin principio activo en las dos).
     filas = {(f["clase"], f["origen_antes"], f["origen_despues"]): f["filas"] for f in t["por_origen"]}
     assert filas[("misma_pa_otra_via", "ambiguo", "sin_pa")] == 1
@@ -823,31 +824,115 @@ def test_censo_no_depende_del_lote(censo_capas, filas_lote):
     assert _censo(censo_capas, filas_lote=filas_lote)["hoja"] == _censo(censo_capas)["hoja"]
 
 
-def test_clave_de_fila_no_unica_sale_con_error_de_uso(tmp_path):
-    antes, despues = _tablas_censo(CENSO_FILAS[:1])
-    duplicada = pa.concat_tables([despues, despues.slice(0, 1)])
-    ruta = tmp_path / "plata" / "drug_curado"
-    write_deltalake(str(ruta), pa.concat_tables([antes, antes.slice(0, 1)]))
-    write_deltalake(str(ruta), duplicada, mode="overwrite")
-    eq = tmp_path / "eq"
-    equivalencias.escribir(eq, CENSO_EQ, CENSO_UNIDADES, "v", "2026-12-25")
-    with pytest.raises(mn.ErrorDeUso, match="no es única"):
-        mn.censo(ruta, str(eq), version_antes=0, version_despues=1, filas_lote=10, memoria_gb=100)
+# Claves (primaryid, drug_seq) repetidas: variante (b) de C5, unión por clave más ordinal dentro de
+# la clave repetida, con emparejamiento exacto (las filas de una clave repetida tienen que ser
+# idénticas en rxcui_pa, pa_origen, prod_ai_norm y drugname_norm en cada versión).
+
+def _fila(pid, seq, a, d, trim="2020q1", rol="PS"):
+    """Una fila de las dos versiones: a = (rxcui_pa, pa_origen) antes; d = (rxcui_pa, pa_origen,
+    prod_ai_norm, drugname_norm) después. Antes lleva las mismas claves de texto que después."""
+    base = {"primaryid": pid, "drug_seq": seq, "rol": rol, "trimestre": trim}
+    return ({**base, "rxcui_pa": a[0], "pa_origen": a[1], "prod_ai_norm": d[2], "drugname_norm": d[3],
+             "principio_activo": None},
+            {**base, "rxcui_pa": d[0], "pa_origen": d[1], "prod_ai_norm": d[2], "drugname_norm": d[3],
+             "principio_activo": None})
 
 
-def test_clave_repetida_en_dos_trimestres_sale_con_error_de_uso(tmp_path):
-    antes, despues = _tablas_censo(CENSO_FILAS[:1])
-    otro_t = despues.slice(0, 1).set_column(despues.schema.get_field_index("trimestre"), "trimestre",
-                                            pa.array(["2020q2"]))
-    otro_a = antes.slice(0, 1).set_column(antes.schema.get_field_index("trimestre"), "trimestre",
-                                          pa.array(["2020q2"]))
+def _censo_de(tmp_path, antes, despues, **kw):
+    esquema = pa.schema([(n, pa.string()) for n in antes[0]])
     ruta = tmp_path / "plata" / "drug_curado"
-    write_deltalake(str(ruta), pa.concat_tables([antes, otro_a]))
-    write_deltalake(str(ruta), pa.concat_tables([despues, otro_t]), mode="overwrite")
+    write_deltalake(str(ruta), pa.Table.from_pylist(antes, schema=esquema))
+    write_deltalake(str(ruta), pa.Table.from_pylist(despues, schema=esquema), mode="overwrite")
     eq = tmp_path / "eq"
     equivalencias.escribir(eq, CENSO_EQ, CENSO_UNIDADES, "v", "2026-12-25")
-    with pytest.raises(mn.ErrorDeUso, match="no es única"):
-        mn.censo(ruta, str(eq), version_antes=0, version_despues=1, filas_lote=10, memoria_gb=100)
+    return mn.censo(ruta, str(eq), version_antes=0, version_despues=1, filas_lote=kw.pop("filas_lote", 10),
+                    memoria_gb=100, **kw)
+
+
+GANADA = ((None, "ambiguo"), ("1", "prod_ai", "qqalfa hydrochloride", "qqmarca3"))
+MISMA = (("2", "nombre"), ("2", "prod_ai", "qqbeta", "qqmarca2"))
+IGUAL = (("1", "prod_ai"), ("1", "prod_ai", "qqalfa sodium", "qqmarca1"))
+PERDIDA = (("6", "prod_ai"), (None, "sin_pa", "qqzeta x", "qqmarca10"))
+
+
+def _repetidas():
+    """Clave 500/1 tres veces (ganada), 501/1 dos veces (misma_pa_otra_via), 502/1 una (igual) y
+    500/2 una (perdida); más dos filas SS repetidas que no cuentan."""
+    filas = ([_fila("500", "1", *GANADA)] * 3 + [_fila("501", "1", *MISMA)] * 2 + [_fila("502", "1", *IGUAL)]
+             + [_fila("500", "2", *PERDIDA)] + [_fila("503", "1", *GANADA, rol="SS")] * 2)
+    return [a for a, _ in filas], [d for _, d in filas]
+
+
+def test_clave_repetida_con_filas_identicas_se_empareja_por_ordinal(tmp_path):
+    r = _censo_de(tmp_path, *_repetidas())
+    t = r["resumen"]["transiciones"]
+    # A mano: 7 filas PS; 3 ganada, 2 misma_pa_otra_via, 1 igual, 1 perdida.
+    assert t["filas_ps"] == 7
+    assert t["filas_con_pa_despues"] == 6
+    assert t["por_clase"] == {"igual": 1, "misma_pa_otra_via": 2, "ganada": 3, "cambia_pa": 0, "perdida": 1}
+    # Dos claves repetidas (500/1 y 501/1) con 5 filas: 3 de más.
+    assert t["claves_repetidas"] == {"claves": 2, "filas": 5, "filas_de_mas": 3, "entre_trimestres": 0}
+    k = _por_clave(r["hoja"])
+    assert k[("ganada", "qqalfa hydrochloride", "", "1")]["filas_ps"] == 3
+    assert sum(x["filas_ps"] for x in r["transiciones"]) == 3 + 1
+
+
+def test_clave_repetida_no_depende_del_orden_de_las_filas(tmp_path):
+    antes, despues = _repetidas()
+    r1 = _censo_de(tmp_path / "1", antes, despues)
+    # Otro orden en cada versión, y distinto entre ellas.
+    r2 = _censo_de(tmp_path / "2", antes[::-1], despues[3:] + despues[:3], filas_lote=2)
+    assert r1["hoja"] == r2["hoja"] and r1["transiciones"] == r2["transiciones"]
+    assert r1["resumen"]["transiciones"] == r2["resumen"]["transiciones"]
+
+
+@pytest.mark.parametrize("version, columna, valor", [
+    ("despues", "rxcui_pa", "2"),
+    ("despues", "rxcui_pa", None),            # un nulo frente a un valor también es distinto
+    ("despues", "pa_origen", "nombre"),
+    ("despues", "prod_ai_norm", "qqalfa"),
+    ("despues", "drugname_norm", "qqotra"),
+    ("antes", "rxcui_pa", "1"),
+    ("antes", "pa_origen", "sin_pa"),
+])
+def test_clave_repetida_con_filas_distintas_sale_con_error_de_uso(tmp_path, version, columna, valor):
+    antes, despues = _repetidas()
+    cambiada = antes if version == "antes" else despues
+    cambiada[1] = {**cambiada[1], columna: valor}       # segunda fila de la clave 500/1
+    with pytest.raises(mn.ErrorDeUso, match="no es exacto"):
+        _censo_de(tmp_path, antes, despues)
+
+
+def test_clave_repetida_con_nulos_iguales_es_identica(tmp_path):
+    # Dos filas sin rxcui_pa ni prod_ai_norm en las dos versiones: idénticas (nulo = nulo).
+    sin = ((None, "sin_pa"), (None, "sin_pa", None, "qqmarca13"))
+    r = _censo_de(tmp_path, *map(list, zip(*([_fila("600", "1", *sin)] * 2))))
+    t = r["resumen"]["transiciones"]
+    assert t["por_clase"]["igual"] == 2 and t["filas_ps"] == 2
+    assert t["claves_repetidas"] == {"claves": 1, "filas": 2, "filas_de_mas": 1, "entre_trimestres": 0}
+
+
+def test_clave_repetida_con_distinta_multiplicidad_sale_con_error_de_uso(tmp_path):
+    antes, despues = _repetidas()
+    despues.append(despues[0])                          # 500/1 cuatro veces después y tres antes
+    with pytest.raises(mn.ErrorDeUso, match="no coinciden"):
+        _censo_de(tmp_path, antes, despues)
+
+
+def test_clave_repetida_en_dos_trimestres_se_empareja_dentro_de_cada_trimestre(tmp_path):
+    # 700/1 en 2020q1 (ganada) y en 2020q2 (igual): cada una se empareja en su trimestre.
+    filas = [_fila("700", "1", *GANADA, trim="2020q1"), _fila("700", "1", *IGUAL, trim="2020q2")]
+    r = _censo_de(tmp_path, [a for a, _ in filas], [d for _, d in filas])
+    t = r["resumen"]["transiciones"]
+    assert t["por_clase"] == {"igual": 1, "misma_pa_otra_via": 0, "ganada": 1, "cambia_pa": 0, "perdida": 0}
+    assert t["claves_repetidas"] == {"claves": 0, "filas": 0, "filas_de_mas": 0, "entre_trimestres": 1}
+
+
+def test_clave_de_fila_sin_primaryid_sale_con_error_de_uso(tmp_path):
+    antes, despues = _repetidas()
+    antes[0], despues[0] = {**antes[0], "primaryid": None}, {**despues[0], "primaryid": None}
+    with pytest.raises(mn.ErrorDeUso, match="sin primaryid"):
+        _censo_de(tmp_path, antes, despues)
 
 
 def test_conjuntos_de_filas_ps_distintos_salen_con_error_de_uso(tmp_path):
