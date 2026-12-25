@@ -651,12 +651,8 @@
      2
     ],
     [
-     "principio tres",
-     2
-    ],
-    [
      "principio uno",
-     8
+     10
     ]
    ],
    "pa_origen": [
@@ -748,7 +744,7 @@
       "principio tres",
       "prod_ai",
       "990003",
-      "principio tres"
+      "principio uno"
      ],
      1
     ],
@@ -858,7 +854,7 @@
       null,
       "nombre",
       "990003",
-      "principio tres"
+      "principio uno"
      ],
      1
     ],
@@ -1519,6 +1515,7 @@
      "caso": "PU",
      "unidad_tipo": "principio_activo",
      "unidad": "principio uno",
+     "rxcui_pa": "990001",
      "pt_norm": "reaccion pa uno",
      "a": 5.5,
      "b": 2.5,
@@ -1536,6 +1533,7 @@
      "caso": "S1",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco alfa",
+     "rxcui_pa": null,
      "pt_norm": "reaccion alfa",
      "a": 13.5,
      "b": 4.5,
@@ -1553,6 +1551,7 @@
      "caso": "S2",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco beta",
+     "rxcui_pa": null,
      "pt_norm": "reaccion beta",
      "a": 3.5,
      "b": 1.5,
@@ -1570,6 +1569,7 @@
      "caso": "S4",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco delta",
+     "rxcui_pa": null,
      "pt_norm": "reaccion delta",
      "a": 3.5,
      "b": 1.5,
@@ -1587,6 +1587,7 @@
      "caso": "S5",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco epsilon",
+     "rxcui_pa": null,
      "pt_norm": "reaccion epsilon",
      "a": 3.5,
      "b": 1.5,
@@ -1604,6 +1605,7 @@
      "caso": "S6",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco eta",
+     "rxcui_pa": null,
      "pt_norm": "reaccion eta",
      "a": 24.5,
      "b": 6.5,
@@ -1621,6 +1623,7 @@
      "caso": "S3",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco gamma",
+     "rxcui_pa": null,
      "pt_norm": "reaccion gamma",
      "a": 4.5,
      "b": 6.5,
@@ -1638,6 +1641,7 @@
      "caso": "B0",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco iota",
+     "rxcui_pa": null,
      "pt_norm": "reaccion iota",
      "a": 4.5,
      "b": 0.5,
@@ -1655,6 +1659,7 @@
      "caso": "C0",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco kappa",
+     "rxcui_pa": null,
      "pt_norm": "reaccion kappa",
      "a": 4.5,
      "b": 3.5,
@@ -1672,6 +1677,7 @@
      "caso": "P+",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco lambda",
+     "rxcui_pa": null,
      "pt_norm": "reaccion lambda",
      "a": 13.5,
      "b": 1.5,
@@ -1689,6 +1695,7 @@
      "caso": "P−",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco mu",
+     "rxcui_pa": null,
      "pt_norm": "reaccion mu",
      "a": 13.5,
      "b": 1.5,
@@ -1706,6 +1713,7 @@
      "caso": "X+",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco nu",
+     "rxcui_pa": null,
      "pt_norm": "reaccion nu",
      "a": 3.5,
      "b": 1.5,
@@ -1723,6 +1731,7 @@
      "caso": "H5",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco omega",
+     "rxcui_pa": null,
      "pt_norm": "reaccion omega",
      "a": 3.5,
      "b": 1.5,
@@ -1740,6 +1749,7 @@
      "caso": "I+",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco omicron",
+     "rxcui_pa": null,
      "pt_norm": "reaccion omicron",
      "a": 11.5,
      "b": 2.5,
@@ -1757,6 +1767,7 @@
      "caso": "I−",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco pi",
+     "rxcui_pa": null,
      "pt_norm": "reaccion pi",
      "a": 11.5,
      "b": 2.5,
@@ -1774,6 +1785,7 @@
      "caso": "X−",
      "unidad_tipo": "sin_pa",
      "unidad": "farmaco xi",
+     "rxcui_pa": null,
      "pt_norm": "reaccion xi",
      "a": 3.5,
      "b": 1.5,

@@ -7,13 +7,18 @@ prr_ror.py, para que no haya una segunda implementación del criterio
 (dictamen previo de la 1.1, D1):
 
 - `senales_prr_ror`: una fila por (drugname_norm, pt_norm), como hasta la 1.0.
-- `senales_principio_activo`: una fila por (unidad_tipo, unidad, pt_norm). La
-  unidad es el principio activo RxNorm de nivel IN (o la combinación, con sus
-  IN ordenados) si la fila lo tiene, y la grafía (`drugname_norm`) si no (D2).
-  `unidad_tipo` separa las dos: `principio_activo` o `sin_pa` (sin principio
-  activo, tanto `sin_pa` como `ambiguo` en `pa_origen`). Así una grafía sin
-  emparejar que se llame igual que un principio activo no se funde con él. N es
-  la misma en las dos tablas, porque cada fila PS da exactamente una unidad.
+- `senales_principio_activo`: una fila por (unidad_tipo, unidad, rxcui_pa,
+  pt_norm). La unidad es el principio activo RxNorm de nivel IN (o la
+  combinación, con sus IN ordenados) si la fila lo tiene, y la grafía
+  (`drugname_norm`) si no (D2). `unidad_tipo` separa las dos: `principio_activo`
+  o `sin_pa` (sin principio activo, tanto `sin_pa` como `ambiguo` en
+  `pa_origen`). Así una grafía sin emparejar que se llame igual que un principio
+  activo no se funde con él. `rxcui_pa` (nulo en `sin_pa`) distingue dos
+  principios activos con el mismo nombre y distinto RxCUI, que en RxNorm
+  existen (revisión de método de la 1.1: «betamethasone», 1514 y 1007039, y
+  «meningococcal group B vaccine», 1593128 y 1601401); `unidad` queda como el
+  nombre legible. N es la misma en las dos tablas, porque cada fila PS da
+  exactamente una unidad.
 
 Métodos, según su definición publicada:
 
@@ -51,7 +56,9 @@ from src import config  # noqa: E402
 
 # Claves de las dos tablas de oro (sin pt_norm, que va en las dos).
 CLAVE_PRR = ["drugname_norm"]
-CLAVE_PA = ["unidad_tipo", "unidad"]
+# rxcui_pa es nulo en las unidades sin principio activo: los cruces por la clave
+# se hacen con igualdad que admite nulos (calcular_senales).
+CLAVE_PA = ["unidad_tipo", "unidad", "rxcui_pa"]
 
 # Valores de unidad_tipo en senales_principio_activo (D2).
 TIPO_PRINCIPIO_ACTIVO = "principio_activo"
@@ -67,17 +74,20 @@ class NDistinta(Exception):
 
 
 def con_unidad_pa(drug):
-    """Añade unidad_tipo y unidad a drug_curado (D2 del dictamen previo de la 1.1).
+    """Añade unidad_tipo, unidad y rxcui_pa (el de la unidad) a drug_curado (D2 del
+    dictamen previo de la 1.1).
 
-    Con principio activo, la unidad es `principio_activo`; sin él (`sin_pa` o
-    `ambiguo`), la grafía `drugname_norm`. Nunca queda nula, porque
-    drugname_norm no lo es (regla 7 de curar_drug.py).
+    Con principio activo, la unidad es `principio_activo` y su RxCUI; sin él
+    (`sin_pa` o `ambiguo`), la grafía `drugname_norm` y rxcui_pa nulo, aunque la
+    fila trajera uno. `unidad` nunca queda nula, porque drugname_norm no lo es
+    (regla 7 de curar_drug.py).
     """
     tiene_pa = col("principio_activo").isNotNull()
     return drug \
         .withColumn("unidad_tipo",
                     when(tiene_pa, lit(TIPO_PRINCIPIO_ACTIVO)).otherwise(lit(TIPO_SIN_PA))) \
-        .withColumn("unidad", coalesce(col("principio_activo"), col("drugname_norm")))
+        .withColumn("unidad", coalesce(col("principio_activo"), col("drugname_norm"))) \
+        .withColumn("rxcui_pa", when(tiene_pa, col("rxcui_pa")))
 
 
 def pares_por_caso(drug, reac, clave):
@@ -130,8 +140,12 @@ def calcular_senales(pares, clave, N):
         .agg(countDistinct("primaryid").alias("a"))
 
     # n_farmaco = total de reportes que contienen el fármaco D  (= a + b)
+    # La clave se renombra para cruzarla con igualdad que admite nulos (<=>):
+    # rxcui_pa es nulo en las unidades sin principio activo.
     n_farmaco = pares.groupBy(*clave) \
-        .agg(countDistinct("primaryid").alias("n_farmaco"))
+        .agg(countDistinct("primaryid").alias("n_farmaco")) \
+        .select(*[col(k).alias(f"_nf_{k}") for k in clave], "n_farmaco")
+    misma_clave = [col(k).eqNullSafe(col(f"_nf_{k}")) for k in clave]
 
     # n_reaccion = total de reportes que contienen la reacción R  (= a + c)
     n_reaccion = pares.groupBy("pt_norm") \
@@ -140,7 +154,8 @@ def calcular_senales(pares, clave, N):
     # Unimos los marginales al conteo de la celda 'a' y derivamos
     # el resto de celdas de la tabla de contingencia.
     contingencia = conteo_a \
-        .join(broadcast(n_farmaco), on=clave, how="inner") \
+        .join(broadcast(n_farmaco), on=misma_clave, how="inner") \
+        .drop(*[f"_nf_{k}" for k in clave]) \
         .join(broadcast(n_reaccion), on="pt_norm", how="inner") \
         .withColumn("b", col("n_farmaco") - col("a")) \
         .withColumn("c", col("n_reaccion") - col("a"))

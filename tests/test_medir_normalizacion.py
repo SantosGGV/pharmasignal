@@ -70,13 +70,16 @@ def tabla_senales(filas, clave="drugname_norm"):
     return t.rename_columns([clave if n == "farmaco" else n for n in t.column_names])
 
 
-def tabla_senales_pa(filas, tipos=None):
-    """Tabla por principio activo como la escribe prr_ror.py (paso 7): unidad_tipo y unidad.
-    `tipos` da el unidad_tipo de cada unidad; por defecto, «sin_pa» (grafía sin principio activo)."""
+def tabla_senales_pa(filas, tipos=None, rxcui="1"):
+    """Tabla por principio activo como la escribe prr_ror.py (paso 7): unidad_tipo, unidad y
+    rxcui_pa. `tipos` da el unidad_tipo de cada unidad; por defecto, «sin_pa» (grafía sin
+    principio activo, con rxcui_pa nulo). Las de principio activo llevan el RxCUI `rxcui`."""
     tipos = tipos or {}
     t = tabla_senales(filas, clave="unidad")
-    tipo = pa.array([tipos.get(u, "sin_pa") for u in t["unidad"].to_pylist()], pa.string())
-    return t.add_column(0, "unidad_tipo", tipo)
+    tipos_filas = [tipos.get(u, "sin_pa") for u in t["unidad"].to_pylist()]
+    t = t.add_column(0, "unidad_tipo", pa.array(tipos_filas, pa.string()))
+    return t.add_column(2, "rxcui_pa", pa.array([rxcui if x == "principio_activo" else None
+                                                 for x in tipos_filas], pa.string()))
 
 
 # Antes: «qqalfa» y «qqalfa » son dos claves. N = 20. R1 tiene 9 reportes.
@@ -294,9 +297,10 @@ def test_los_tipos_de_unidad_son_los_de_prr_ror():
 def test_clave_unidad_de_las_dos_tablas():
     pa_t = mn.con_clave_unidad(tabla_senales_pa(DESPUES, {"qqalfa": "principio_activo"}))
     prr = mn.con_clave_unidad(tabla_senales(ANTES), mn.TIPO_SIN_PA)
-    assert pa_t[mn.CLAVE_PA].to_pylist() == ["principio_activo\x1fqqalfa", "sin_pa\x1fqqbeta", "sin_pa\x1fqqbeta"]
-    assert prr[mn.CLAVE_PA].to_pylist() == ["sin_pa\x1fqqalfa", "sin_pa\x1fqqalfa ", "sin_pa\x1fqqbeta",
-                                            "sin_pa\x1fqqbeta"]
+    assert pa_t[mn.CLAVE_PA].to_pylist() == ["principio_activo\x1fqqalfa\x1f1", "sin_pa\x1fqqbeta\x1f",
+                                             "sin_pa\x1fqqbeta\x1f"]
+    assert prr[mn.CLAVE_PA].to_pylist() == ["sin_pa\x1fqqalfa\x1f", "sin_pa\x1fqqalfa \x1f", "sin_pa\x1fqqbeta\x1f",
+                                            "sin_pa\x1fqqbeta\x1f"]
 
 
 def test_localidad_entre_tablas_grafia_sin_pa_se_compara_con_su_grafia():
@@ -326,6 +330,18 @@ def test_un_principio_activo_y_una_grafia_del_mismo_nombre_son_dos_unidades():
     t = pa.concat_tables([tabla_senales_pa(filas[:1], {"qqalfa": "principio_activo"}),
                           tabla_senales_pa(filas[1:])])
     t = mn.con_clave_unidad(t)
+    assert mn.resumen_senales(t, mn.CLAVE_PA)["farmacos"] == 2
+
+
+def test_dos_rxcui_con_el_mismo_nombre_son_dos_unidades():
+    # Revisión de método de la 1.1: «betamethasone» tiene dos RxCUI (1514 y 1007039) en
+    # unidades.tsv. Con el mismo nombre y distinto RxCUI son dos unidades, no una.
+    filas = [fila_senal("qqalfa", "R1", 3, 4, 9, 20, True), fila_senal("qqalfa", "R2", 3, 4, 5, 20, True)]
+    t = pa.concat_tables([tabla_senales_pa(filas[:1], {"qqalfa": "principio_activo"}, rxcui="1514"),
+                          tabla_senales_pa(filas[1:], {"qqalfa": "principio_activo"}, rxcui="1007039")])
+    t = mn.con_clave_unidad(t)
+    assert t[mn.CLAVE_PA].to_pylist() == ["principio_activo\x1fqqalfa\x1f1514",
+                                          "principio_activo\x1fqqalfa\x1f1007039"]
     assert mn.resumen_senales(t, mn.CLAVE_PA)["farmacos"] == 2
 
 
@@ -394,7 +410,7 @@ def test_efecto_con_tabla_por_principio_activo(capas):
     assert r["n_igual"] == {"estado": "medido", "n_prr_ror": 20.0, "n_principio_activo": 20.0, "igual": True}
     assert r["localidad_pa"]["violaciones"] == 0
     assert r["localidad_pa"]["combinaciones"]["iguales"] == 3
-    assert r["senales_principio_activo"]["clave"] == ["unidad_tipo", "unidad"]
+    assert r["senales_principio_activo"]["clave"] == ["unidad_tipo", "unidad", "rxcui_pa"]
     assert r["senales_principio_activo"]["resumen"]["farmacos"] == 2
 
 

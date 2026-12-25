@@ -144,7 +144,8 @@ def cifras_obtenidas(ref):
     drug, reac = plata["drug_curado"], plata["reac_curado"]
     n = len(set(drug.loc[drug["rol"] == "PS", "primaryid"]) & set(reac["primaryid"]))
     def filas_oro(tabla):
-        return [{k: (bool(v) if k in ("es_senal", "ror_significativo") else v if isinstance(v, str) else float(v))
+        return [{k: (bool(v) if k in ("es_senal", "ror_significativo")
+                     else v if v is None or isinstance(v, str) else float(v))
                  for k, v in f.items()}
                 for f in DeltaTable(str(_tabla(ref, config.RUTAS_ORO, tabla))).to_pyarrow_table().to_pylist()]
 

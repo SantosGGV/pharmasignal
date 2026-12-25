@@ -215,3 +215,30 @@ def test_lectura_rechaza_meta_distinto(tmp_path):
 def test_diccionario_versionado_es_integro():
     meta = eq.verificar(config.RXNORM_EQUIVALENCIAS)
     assert meta["huella_hex"] == config.RXNORM_HUELLA_HEX
+
+
+# Revisión de método de la 1.1. Dos RxCUI pueden tener el mismo nombre de unidad: el
+# diccionario versionado (RxNorm 07-Dec-2026) tiene «betamethasone» (1514 y 1007039) y
+# «meningococcal group B vaccine» (1593128 y 1601401). Decisión: leer() no los rechaza. El
+# nombre solo se muestra; la identidad es el RxCUI, que va en la clave de
+# oro/senales_principio_activo (src/analisis/desproporcion.py, CLAVE_PA), así que no se
+# funden. Rechazarlos invalidaría el diccionario versionado (y con él la curación) por un
+# hecho de RxNorm que el análisis ya resuelve.
+
+def test_dos_rxcui_con_el_mismo_nombre_se_aceptan_y_se_conservan(tmp_path):
+    unidades = {"111": ["gemelo"], "222": ["gemelo"]}
+    eq.escribir(tmp_path, FILAS, unidades, "version_ficticia", "2026-12-16")
+    _, leidas, _ = eq.leer(tmp_path)
+    assert leidas == {"111": "gemelo", "222": "gemelo"}
+    eq.verificar(tmp_path)
+
+
+def test_el_diccionario_versionado_tiene_los_nombres_repetidos_conocidos():
+    """Si cambian, hay que revisar que la clave por RxCUI sigue haciendo falta (y esta lista)."""
+    _, unidades, _ = eq.leer(config.RXNORM_EQUIVALENCIAS)
+    por_nombre = {}
+    for rxcui, nombre in unidades.items():
+        por_nombre.setdefault(nombre, set()).add(rxcui)
+    repetidos = {n: r for n, r in por_nombre.items() if len(r) > 1}
+    assert repetidos == {"betamethasone": {"1514", "1007039"},
+                         "meningococcal group B vaccine": {"1593128", "1601401"}}

@@ -39,7 +39,9 @@ Calcula tests/referencia/esperado.json, las cifras que la prueba de referencia
   fórmula y otra unidad (D1 y D2 del dictamen previo de la 1.1, regla PA5 del
   LEEME): el principio activo si la fila lo tiene y, si no, la grafía, con
   `unidad_tipo` (`principio_activo` o `sin_pa`) para que no se fundan aunque se
-  llamen igual. La contrasta con la tabla «Oro por principio activo» del LEEME.
+  llamen igual y `rxcui_pa` (nulo en `sin_pa`) para que no se fundan dos
+  principios activos con el mismo nombre y distinto RxCUI (revisión de método de
+  la 1.1). La contrasta con la tabla «Oro por principio activo» del LEEME.
 - Reproduce el comportamiento actual, también los fallos conocidos de
   criterio.md que la muestra ejercita; cada uno queda en `fallos_fijados` con el
   inicio literal de su fila en «Fallos conocidos». Los dos de `drugname_norm`
@@ -457,10 +459,11 @@ def por_grafia(f):
 
 
 def por_principio_activo(f):
-    """Clave de senales_principio_activo (PA5): (unidad_tipo, unidad)."""
+    """Clave de senales_principio_activo (PA5): (unidad_tipo, unidad, rxcui_pa); rxcui_pa
+    es None sin principio activo."""
     if f["principio_activo"] is not None:
-        return ("principio_activo", f["principio_activo"])
-    return ("sin_pa", f["drugname_norm"])
+        return ("principio_activo", f["principio_activo"], f["rxcui_pa"])
+    return ("sin_pa", f["drugname_norm"], None)
 
 
 def pares(plata, clave=por_grafia):
@@ -506,7 +509,7 @@ def medidas(n, a_real, b_real, c_real, u, d_corregida=False):
             "ror_ic_sup": ic_sup, "chi2": chi2, "es_senal": es_senal, "ror_significativo": ror_sig}
 
 
-COLUMNAS_CLAVE = {por_grafia: ("drugname_norm",), por_principio_activo: ("unidad_tipo", "unidad")}
+COLUMNAS_CLAVE = {por_grafia: ("drugname_norm",), por_principio_activo: ("unidad_tipo", "unidad", "rxcui_pa")}
 
 
 def oro(plata, u, d_corregida=False, clave=por_grafia):
@@ -635,15 +638,17 @@ def diseno_pa(ruta=LEEME):
 
 
 def diseno_oro_pa(ruta=LEEME):
-    """Tabla «Oro por principio activo» del LEEME: {(unidad_tipo, unidad, reacción): fila}."""
+    """Tabla «Oro por principio activo» del LEEME: {(unidad_tipo, unidad, rxcui_pa, reacción):
+    fila}, con rxcui_pa None en la celda «—»."""
     filas = {}
     for linea in _bloque(Path(ruta).read_text(encoding="utf-8"), "referencia:oro_pa").splitlines():
         celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
-        if len(celdas) != 10 or not celdas[4].isdigit():
+        if len(celdas) != 11 or not celdas[5].isdigit():
             continue
-        clave = (celdas[1].strip("`"), celdas[2].strip("`"), celdas[3].strip("`"))
-        filas[clave] = {"caso": celdas[0], "abcd": tuple(int(x) for x in celdas[4:8]),
-                        "es_senal": celdas[8], "ror_significativo": celdas[9]}
+        rxcui = None if celdas[3] == "—" else celdas[3].strip("`")
+        clave = (celdas[1].strip("`"), celdas[2].strip("`"), rxcui, celdas[4].strip("`"))
+        filas[clave] = {"caso": celdas[0], "abcd": tuple(int(x) for x in celdas[5:9]),
+                        "es_senal": celdas[9], "ror_significativo": celdas[10]}
     return filas
 
 
@@ -655,23 +660,23 @@ def contrastar_oro_pa(n, n_pa, casillas_pa, filas, filas_pa, u, ruta=LEEME):
     errores = []
     if n_pa != n:
         errores.append(f"N por principio activo = {n_pa}, por grafía = {n}")
-    evaluadas = {(f["unidad_tipo"], f["unidad"], f["pt_norm"]): f for f in filas_pa}
-    for (tipo, unidad, reaccion), v in tabla.items():
-        a, b, c = casillas_pa.get(((tipo, unidad), reaccion), (0, 0, 0))
+    evaluadas = {(f["unidad_tipo"], f["unidad"], f["rxcui_pa"], f["pt_norm"]): f for f in filas_pa}
+    for (tipo, unidad, rxcui, reaccion), v in tabla.items():
+        a, b, c = casillas_pa.get(((tipo, unidad, rxcui), reaccion), (0, 0, 0))
         if (a, b, c, n_pa - a - b - c) != v["abcd"]:
             errores.append(f"{v['caso']}: casillas {(a, b, c, n_pa - a - b - c)}, el LEEME dice {v['abcd']}")
-        fila = evaluadas.get((tipo, unidad, reaccion))
+        fila = evaluadas.get((tipo, unidad, rxcui, reaccion))
         for columna in ("es_senal", "ror_significativo"):
             calculado = "fuera" if fila is None else ("sí" if fila[columna] else "no")
             if v[columna] != calculado:
                 errores.append(f"{v['caso']}: {columna} {calculado}, el LEEME dice {v[columna]}")
     resto = {k: f for k, f in evaluadas.items() if k not in tabla}
-    por_grafia_sin_pa = {("sin_pa", f["drugname_norm"], f["pt_norm"]): f for f in filas}
+    por_grafia_sin_pa = {("sin_pa", f["drugname_norm"], None, f["pt_norm"]): f for f in filas}
     if set(resto) != set(por_grafia_sin_pa):
         errores.append(f"filas fuera de la tabla del LEEME distintas de las de senales_prr_ror: "
                        f"{sorted(set(resto) ^ set(por_grafia_sin_pa))}")
     for k in set(resto) & set(por_grafia_sin_pa):
-        quitar = ("unidad_tipo", "unidad", "drugname_norm")
+        quitar = ("unidad_tipo", "unidad", "rxcui_pa", "drugname_norm")
         if ({c: x for c, x in resto[k].items() if c not in quitar}
                 != {c: x for c, x in por_grafia_sin_pa[k].items() if c not in quitar}):
             errores.append(f"{k}: cifras distintas de las de senales_prr_ror")
@@ -840,7 +845,7 @@ def calcular(muestra=MUESTRA, d_corregida=False):
                 "senales": sum(f["es_senal"] for f in filas_pa),
                 "ror_significativas": sum(f["ror_significativo"] for f in filas_pa),
                 "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas_pa),
-                "filas": [{"caso": casos_pa.get((f["unidad_tipo"], f["unidad"], f["pt_norm"]),
+                "filas": [{"caso": casos_pa.get((f["unidad_tipo"], f["unidad"], f["rxcui_pa"], f["pt_norm"]),
                                                 casos.get((f["unidad"], f["pt_norm"]))
                                                 if f["unidad_tipo"] == "sin_pa" else None),
                            **{k: _valor(v) for k, v in f.items()}} for f in filas_pa],

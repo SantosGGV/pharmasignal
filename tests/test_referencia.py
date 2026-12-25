@@ -254,7 +254,9 @@ def test_esperado_por_principio_activo():
               for f in pa["filas"] if f["unidad_tipo"] == "sin_pa"}
     assert sin_pa == por_grafia
     [pu] = [f for f in pa["filas"] if f["unidad_tipo"] == "principio_activo"]
-    assert (pu["caso"], pu["unidad"], pu["pt_norm"]) == ("PU", "principio uno", "reaccion pa uno")
+    assert (pu["caso"], pu["unidad"], pu["rxcui_pa"], pu["pt_norm"]) == \
+        ("PU", "principio uno", "990001", "reaccion pa uno")
+    assert all(f["rxcui_pa"] is None for f in pa["filas"] if f["unidad_tipo"] == "sin_pa")
     # A mano (LEEME, «Oro por principio activo»): reales 5, 2, 0 y 1023; corregidas 5,5, 2,5,
     # 0,5 y 1022. PRR = (5,5 / 8) / (0,5 / 1022,5) = 1405,9375; ROR = 5621 / 1,25 = 4496,8;
     # χ² = 1030 · 5619,75² / (8 · 1022,5 · 6 · 1024,5).
@@ -266,6 +268,9 @@ def test_esperado_por_principio_activo():
     assert pu["es_senal"] is True and pu["ror_significativo"] is True
     # D2: ni el principio activo «farmaco colision» ni la grafía del mismo nombre llegan a a = 3.
     assert not [f for f in pa["filas"] if f["unidad"] == "farmaco colision"]
+    # Revisión de método de la 1.1: «principio uno» con 990001 (T3, T4) y con 990003 (T5, T6)
+    # son dos unidades con a = 2 en «reaccion pa tres»; fundidas tendrían a = 4 y entrarían.
+    assert not [f for f in pa["filas"] if f["pt_norm"] == "reaccion pa tres"]
 
 
 def test_esperado_aplica_el_dictamen_de_la_1_1():
@@ -491,9 +496,12 @@ MUTACIONES = [
     ("campos_mezclados", {"campo_separado": False}, PA_ORIGEN + ('"conflicto"',), 1, 2),
     # 1.1, paso 7: PA5, la tabla de oro por principio activo (D2 y amenaza 5).
     ("contar_filas_pa", {"contar": "filas"},
-     FILAS_PA + ("principio_activo: principio uno | reaccion pa uno", "a"), 5.5, 6.5),
+     FILAS_PA + ("principio_activo: principio uno (990001) | reaccion pa uno", "a"), 5.5, 6.5),
     ("unidad_sin_tipo", {"unidad_con_tipo": False},
      FILAS_PA + ("sin_pa: farmaco colision | reaccion pa cuatro", "a"), None, 4.5),
+    # Revisión de método de la 1.1: dos RxCUI con el mismo nombre (990001 y 990003) se funden.
+    ("unidad_sin_rxcui", {"unidad_con_rxcui": False},
+     FILAS_PA + ("principio_activo: principio uno | reaccion pa tres", "a"), None, 4.5),
 ]
 
 

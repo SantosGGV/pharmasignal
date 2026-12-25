@@ -84,7 +84,7 @@ def spark():
     yield ses
 
 
-ESQUEMA_DRUG = "primaryid string, rol string, drugname_norm string, principio_activo string"
+ESQUEMA_DRUG = "primaryid string, rol string, drugname_norm string, principio_activo string, rxcui_pa string"
 ESQUEMA_REAC = "primaryid string, pt_norm string"
 
 
@@ -96,13 +96,13 @@ def _escenario(spark, a, b, c, farmaco="qqf", reaccion="qqr"):
     """
     drug, reac = [], []
     for i in range(a):
-        drug.append((f"a{i}", "PS", farmaco, None))
+        drug.append((f"a{i}", "PS", farmaco, None, None))
         reac.append((f"a{i}", reaccion))
     for i in range(b):
-        drug.append((f"b{i}", "PS", farmaco, None))
+        drug.append((f"b{i}", "PS", farmaco, None, None))
         reac.append((f"b{i}", f"otra reaccion {i}"))
     for i in range(c):
-        drug.append((f"c{i}", "PS", f"otro farmaco {i}", None))
+        drug.append((f"c{i}", "PS", f"otro farmaco {i}", None, None))
         reac.append((f"c{i}", reaccion))
     return spark.createDataFrame(drug, ESQUEMA_DRUG), spark.createDataFrame(reac, ESQUEMA_REAC)
 
@@ -202,25 +202,28 @@ def _muestra_pa(spark):
 
     - q1 a q4 con «qqreaccion uno»: q1 «qqmarca uno», q2 «qqmarca uno tablet», q3
       «qqdesconocido» y q4 con dos filas PS («qqmarca uno» y «qqotro»), todas con el
-      principio activo «qqprincipio uno»; q4 lleva además un SS con «qqprincipio dos».
+      principio activo «qqprincipio uno» (RxCUI 101); q4 lleva además un SS con
+      «qqprincipio dos» (102).
     - q5 y q6, «qqcolision» sin principio activo; q7 y q8, otras grafías cuyo principio
-      activo se llama «qqcolision». Los cuatro con «qqreaccion dos».
-    - q9 a q11, «qqbeta» sin principio activo con «qqreaccion tres».
+      activo se llama «qqcolision» (103). Los cuatro con «qqreaccion dos».
+    - q9 a q11, «qqbeta» sin principio activo con «qqreaccion tres». q11 trae además un
+      rxcui_pa sin principio activo (no debería pasar en drug_curado): la unidad no lo usa.
     - q12 a q20, relleno: un fármaco y una reacción propios.
     """
     pu = "qqprincipio uno"
-    drug = [("q1", "PS", "qqmarca uno", pu), ("q2", "PS", "qqmarca uno tablet", pu),
-            ("q3", "PS", "qqdesconocido", pu), ("q4", "PS", "qqmarca uno", pu), ("q4", "PS", "qqotro", pu),
-            ("q4", "SS", "qqacompanante", "qqprincipio dos"),
-            ("q5", "PS", "qqcolision", None), ("q6", "PS", "qqcolision", None),
-            ("q7", "PS", "qqsiete", "qqcolision"), ("q8", "PS", "qqocho", "qqcolision")]
+    drug = [("q1", "PS", "qqmarca uno", pu, "101"), ("q2", "PS", "qqmarca uno tablet", pu, "101"),
+            ("q3", "PS", "qqdesconocido", pu, "101"), ("q4", "PS", "qqmarca uno", pu, "101"),
+            ("q4", "PS", "qqotro", pu, "101"),
+            ("q4", "SS", "qqacompanante", "qqprincipio dos", "102"),
+            ("q5", "PS", "qqcolision", None, None), ("q6", "PS", "qqcolision", None, None),
+            ("q7", "PS", "qqsiete", "qqcolision", "103"), ("q8", "PS", "qqocho", "qqcolision", "103")]
     reac = [(f"q{i}", "qqreaccion uno") for i in range(1, 5)] + \
            [(f"q{i}", "qqreaccion dos") for i in range(5, 9)]
     for i in range(9, 12):
-        drug.append((f"q{i}", "PS", "qqbeta", None))
+        drug.append((f"q{i}", "PS", "qqbeta", None, "999" if i == 11 else None))
         reac.append((f"q{i}", "qqreaccion tres"))
     for i in range(12, 21):
-        drug.append((f"q{i}", "PS", f"qqrelleno {i}", None))
+        drug.append((f"q{i}", "PS", f"qqrelleno {i}", None, None))
         reac.append((f"q{i}", f"qqreaccion relleno {i}"))
     reac.append(("q1", "qqreaccion uno"))  # reacción repetida en el mismo reporte
     return spark.createDataFrame(drug, ESQUEMA_DRUG), spark.createDataFrame(reac, ESQUEMA_REAC)
@@ -235,7 +238,7 @@ def dos_tablas(spark):
     n_prr, n_pa = dp.contar_n(pares_prr), dp.contar_n(pares_pa)
     prr = [r.asDict() for r in dp.calcular_senales(pares_prr, dp.CLAVE_PRR, n_prr).collect()]
     pa = [r.asDict() for r in dp.calcular_senales(pares_pa, dp.CLAVE_PA, n_pa).collect()]
-    unidades = {(r["drugname_norm"], r["unidad_tipo"], r["unidad"])
+    unidades = {(r["drugname_norm"], r["unidad_tipo"], r["unidad"], r["rxcui_pa"])
                 for r in dp.con_unidad_pa(drug).filter("rol = 'PS'").collect()}
     return {"n": (n_prr, n_pa), "prr": prr, "pa": pa, "unidades": unidades}
 
@@ -247,15 +250,17 @@ def test_n_identica_en_las_dos_tablas(dos_tablas):
 def test_columnas_de_las_dos_tablas(dos_tablas):
     from src.analisis import desproporcion as dp
     assert list(dos_tablas["prr"][0]) == ["drugname_norm", "pt_norm"] + dp.COLUMNAS_MEDIDAS
-    assert list(dos_tablas["pa"][0]) == ["unidad_tipo", "unidad", "pt_norm"] + dp.COLUMNAS_MEDIDAS
+    assert dp.CLAVE_PA == ["unidad_tipo", "unidad", "rxcui_pa"]
+    assert list(dos_tablas["pa"][0]) == ["unidad_tipo", "unidad", "rxcui_pa", "pt_norm"] + dp.COLUMNAS_MEDIDAS
 
 
 def test_la_unidad_de_cada_fila_ps(dos_tablas):
     u = dos_tablas["unidades"]
-    assert ("qqcolision", "sin_pa", "qqcolision") in u
-    assert ("qqsiete", "principio_activo", "qqcolision") in u
-    assert ("qqmarca uno", "principio_activo", "qqprincipio uno") in u
-    assert ("qqbeta", "sin_pa", "qqbeta") in u
+    assert ("qqcolision", "sin_pa", "qqcolision", None) in u
+    assert ("qqsiete", "principio_activo", "qqcolision", "103") in u
+    assert ("qqmarca uno", "principio_activo", "qqprincipio uno", "101") in u
+    # Sin principio activo, la unidad no lleva RxCUI aunque la fila traiga uno.
+    assert ("qqbeta", "sin_pa", "qqbeta", None) in u and ("qqbeta", "sin_pa", "qqbeta", "999") not in u
 
 
 def test_por_grafia_ninguna_de_principio_activo_llega_al_minimo(dos_tablas):
@@ -270,8 +275,8 @@ def test_por_principio_activo_un_reporte_cuenta_una_vez(dos_tablas):
     # PRR = (4,5 / 5) / (0,5 / 15,5) = 0,9 · 31 = 27,9
     # ROR = 4,5 · 15 / (0,5 · 0,5) = 270
     # χ² = 20 · (67,5 − 0,25)² / (5 · 15,5 · 5 · 15,5) = 90451,25 / 6006,25 ≈ 15,0595
-    filas = {(f["unidad_tipo"], f["unidad"], f["pt_norm"]): f for f in dos_tablas["pa"]}
-    f = filas[("principio_activo", "qqprincipio uno", "qqreaccion uno")]
+    filas = {(f["unidad_tipo"], f["unidad"], f["rxcui_pa"], f["pt_norm"]): f for f in dos_tablas["pa"]}
+    f = filas[("principio_activo", "qqprincipio uno", "101", "qqreaccion uno")]
     _comprobar(f, Fraction(9, 2), Fraction(1, 2), Fraction(1, 2), 15, Fraction(279, 10), 270,
                Fraction(9045125, 100) / Fraction(600625, 100))
     assert f["es_senal"] is True and f["ror_significativo"] is True
@@ -281,16 +286,67 @@ def test_una_grafia_sin_principio_activo_no_se_funde_con_el_principio_activo_del
     # D2: «qqcolision» sin principio activo (q5, q6) y el principio activo «qqcolision» (q7, q8)
     # son dos unidades con a = 2 cada una. Fundidas darían a = 4 y una fila más.
     assert not [f for f in dos_tablas["pa"] if f["unidad"] == "qqcolision"]
-    assert sorted((f["unidad_tipo"], f["unidad"]) for f in dos_tablas["pa"]) == [
-        ("principio_activo", "qqprincipio uno"), ("sin_pa", "qqbeta")]
+    assert sorted((f["unidad_tipo"], f["unidad"], str(f["rxcui_pa"])) for f in dos_tablas["pa"]) == [
+        ("principio_activo", "qqprincipio uno", "101"), ("sin_pa", "qqbeta", "None")]
 
 
 def test_una_grafia_sin_principio_activo_da_la_misma_fila_en_las_dos_tablas(dos_tablas):
     [prr] = dos_tablas["prr"]
     [pa] = [f for f in dos_tablas["pa"] if f["unidad_tipo"] == "sin_pa"]
     assert pa["unidad"] == prr["drugname_norm"] == "qqbeta"
+    assert pa["rxcui_pa"] is None
     from src.analisis import desproporcion as dp
     assert {k: pa[k] for k in ["pt_norm"] + dp.COLUMNAS_MEDIDAS} == \
         {k: prr[k] for k in ["pt_norm"] + dp.COLUMNAS_MEDIDAS}
     # a = 3, b = 0, c = 0, N = 20: d = 20 − 4,5 + 0,5 = 16
     assert (prr["a"], prr["b"], prr["c"], prr["d"]) == (3.5, 0.5, 0.5, 16.0)
+
+
+# ── Dos principios activos con el mismo nombre y distinto RxCUI (1.1, revisión de método) ──
+# En data/diccionarios/rxnorm/unidades.tsv (RxNorm 07-Dec-2026) «betamethasone» tiene los
+# RxCUI 1514 y 1007039, y «meningococcal group B vaccine», 1593128 y 1601401. La unidad
+# lleva el RxCUI en la clave: dos RxCUI son dos unidades aunque se llamen igual.
+
+def _muestra_gemelos(spark):
+    """Diez reportes.
+
+    - g1 a g3: «qqmarca g1», principio activo «qqgemelo» con RxCUI 11, «qqreaccion g».
+    - g4 y g5: «qqmarca g2», principio activo «qqgemelo» con RxCUI 22, «qqreaccion g».
+    - g6: «qqmarca g2» (RxCUI 22) con «qqreaccion otra».
+    - g7 a g10, relleno: un fármaco y una reacción propios, sin principio activo.
+    """
+    drug, reac = [], []
+    for i in range(1, 4):
+        drug.append((f"g{i}", "PS", "qqmarca g1", "qqgemelo", "11"))
+        reac.append((f"g{i}", "qqreaccion g"))
+    for i in (4, 5):
+        drug.append((f"g{i}", "PS", "qqmarca g2", "qqgemelo", "22"))
+        reac.append((f"g{i}", "qqreaccion g"))
+    drug.append(("g6", "PS", "qqmarca g2", "qqgemelo", "22"))
+    reac.append(("g6", "qqreaccion otra"))
+    for i in range(7, 11):
+        drug.append((f"g{i}", "PS", f"qqrelleno {i}", None, None))
+        reac.append((f"g{i}", f"qqreaccion relleno {i}"))
+    return spark.createDataFrame(drug, ESQUEMA_DRUG), spark.createDataFrame(reac, ESQUEMA_REAC)
+
+
+def test_dos_rxcui_con_el_mismo_nombre_son_dos_unidades(spark):
+    from src.analisis import desproporcion as dp
+    drug, reac = _muestra_gemelos(spark)
+    pares = dp.pares_por_caso(dp.con_unidad_pa(drug), reac, dp.CLAVE_PA)
+    n = dp.contar_n(pares)
+    assert n == 10
+    filas = [r.asDict() for r in dp.calcular_senales(pares, dp.CLAVE_PA, n).collect()]
+    # RxCUI 11 con «qqreaccion g»: a = 3 (g1 a g3), b = 3 − 3 = 0, c = 5 − 3 = 2 (g4 y g5), N = 10.
+    # Corregidas: 3,5; 0,5; 2,5; d = 10 − 6,5 + 0,5 = 4 (d real 5, menos 1).
+    # PRR = (3,5 / 4) / (2,5 / 6,5) = 0,875 · 2,6 = 2,275
+    # ROR = 3,5 · 4 / (0,5 · 2,5) = 14 / 1,25 = 11,2
+    # χ² = 10 · (14 − 1,25)² / (4 · 6,5 · 6 · 4,5) = 1625,625 / 702 ≈ 2,3157 < 4: no es señal.
+    # RxCUI 22 con «qqreaccion g»: a = 2, fuera de la tabla.
+    # Fundidos por nombre darían a = 5, b = 1 y c = 0: otra fila y señal (PRR 5,5/6,5 / (0,5/4,5) ≈ 7,6).
+    [f] = filas
+    assert (f["unidad_tipo"], f["unidad"], f["rxcui_pa"], f["pt_norm"]) == \
+        ("principio_activo", "qqgemelo", "11", "qqreaccion g")
+    _comprobar(f, Fraction(7, 2), Fraction(1, 2), Fraction(5, 2), 4, Fraction(2275, 1000), Fraction(112, 10),
+               Fraction(1625625, 1000) / 702)
+    assert f["es_senal"] is False

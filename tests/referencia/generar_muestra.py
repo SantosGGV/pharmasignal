@@ -219,8 +219,12 @@ DICCIONARIO = [
 ]
 # Nombres de los IN de cada principio activo. 990004 se llama como un drugname_norm
 # sin principio activo de la muestra («farmaco colision», C1 y C2): la clave de una
-# grafía sin emparejar no puede fundirse con un principio activo real (D2).
-UNIDADES = {"990001": ["principio uno"], "990002": ["principio dos"], "990003": ["principio tres"],
+# grafía sin emparejar no puede fundirse con un principio activo real (D2). 990003 se
+# llama igual que 990001 («principio uno»): dos RxCUI con el mismo nombre, como
+# «betamethasone» (1514 y 1007039) en RxNorm 07-Dec-2026, que en oro son dos unidades
+# (revisión de método de la 1.1). Fundidas, «principio uno» con «REACCION PA TRES»
+# juntaría T3 a T6 (a = 4) y entraría en la tabla.
+UNIDADES = {"990001": ["principio uno"], "990002": ["principio dos"], "990003": ["principio uno"],
             "990004": ["farmaco colision"], "990012": ["principio uno", "principio dos"]}
 VERSION_RXNORM = "sintetica"
 FECHA_DICCIONARIO = "2026-12-17"

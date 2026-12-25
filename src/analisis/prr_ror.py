@@ -39,10 +39,12 @@ proceden de estudios controlados. Los resultados requieren interpretación por c
 
 Dos tablas de oro (1.1, paso 7; dictamen previo de la 1.1, D1 y D2)
 - senales_prr_ror: una fila por (drugname_norm, pt_norm), como hasta la 1.0.
-- senales_principio_activo: una fila por (unidad_tipo, unidad, pt_norm), con la
-  unidad igual al principio activo RxNorm (IN o combinación) o, si la fila no lo
-  tiene, a la grafía; unidad_tipo («principio_activo» o «sin_pa») evita que una
-  grafía sin emparejar se funda con un principio activo del mismo nombre.
+- senales_principio_activo: una fila por (unidad_tipo, unidad, rxcui_pa, pt_norm),
+  con la unidad igual al principio activo RxNorm (IN o combinación) o, si la fila
+  no lo tiene, a la grafía; unidad_tipo («principio_activo» o «sin_pa») evita que
+  una grafía sin emparejar se funda con un principio activo del mismo nombre, y
+  rxcui_pa (nulo en «sin_pa») que se fundan dos principios activos con el mismo
+  nombre y distinto RxCUI.
 Las dos salen de la misma función (src/analisis/desproporcion.py: PRR de Evans
 et al. 2001, ROR de Rothman et al. 2004), con el mismo criterio y la misma N,
 que se comprueba antes de escribir la segunda.
@@ -211,8 +213,8 @@ def resumen(tabla):
 
 
 # Tabla paralela por principio activo (1.1, paso 7; D1 y D2 del dictamen previo).
-# Misma función y mismo criterio; la unidad es el principio activo RxNorm o,
-# sin él, la grafía, separadas por unidad_tipo.
+# Misma función y mismo criterio; la unidad es el principio activo RxNorm (con su
+# RxCUI) o, sin él, la grafía, separadas por unidad_tipo.
 print("\nSEÑALES POR PRINCIPIO ACTIVO")
 print("\n")
 

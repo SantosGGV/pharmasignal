@@ -35,12 +35,14 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
     no, son «violaciones» (lo esperado es 0).
   · N igual en las dos tablas de oro (D2 del plan: las grafías sin principio
     activo son una unidad propia, así que N no cambia).
-    La clave de `senales_principio_activo` es doble (`unidad_tipo`, `unidad`;
-    paso 7). Para medir se une en una columna, «tipo␟unidad» (␟ = U+001F, que
-    no está en ningún `unidad_tipo`), y `senales_prr_ror` se lee como
-    «sin_pa␟drugname_norm». Así una grafía sin principio activo se compara
-    con la misma grafía de la tabla por nombre, y un principio activo no
-    coincide nunca con una grafía aunque se llamen igual.
+    La clave de `senales_principio_activo` es triple (`unidad_tipo`, `unidad`,
+    `rxcui_pa`; paso 7 y revisión de método de la 1.1). Para medir se une en
+    una columna, «tipo␟unidad␟rxcui» (␟ = U+001F, que no está en ningún
+    `unidad_tipo`; rxcui_pa nulo, sin principio activo, como texto vacío), y
+    `senales_prr_ror` se lee como «sin_pa␟drugname_norm␟». Así una grafía sin
+    principio activo se compara con la misma grafía de la tabla por nombre, un
+    principio activo no coincide nunca con una grafía aunque se llamen igual y
+    dos principios activos con el mismo nombre y distinto RxCUI son dos unidades.
   · Cobertura por principio activo en las filas PS de `drug_curado`, por
     origen (`pa_origen`) y por trimestre, frente a `[rxnorm] cobertura_min`
     (D9 del plan: cobertura por filas PS tras deduplicar).
@@ -93,10 +95,10 @@ SALIDA_TOPE = 3
 # No deciden nada: solo dicen cuántas claves hacen falta para llegar a ellos.
 NIVELES_DESCRIPTIVOS = (0.99, 1.0)
 
-# Clave de oro/senales_principio_activo (paso 7 del plan, D2): unidad_tipo y unidad, que
-# para medir se unen en CLAVE_PA. Los dos tipos son los de src/analisis/desproporcion.py
-# (aquí a mano para no importar Spark; tests/test_medir_normalizacion.py los compara).
-COLUMNAS_CLAVE_PA = ["unidad_tipo", "unidad"]
+# Clave de oro/senales_principio_activo (paso 7 del plan, D2, y revisión de método de la
+# 1.1): unidad_tipo, unidad y rxcui_pa, que para medir se unen en CLAVE_PA. Los dos
+# tipos son los de src/analisis/desproporcion.py (aquí a mano para no importar Spark; tests/test_medir_normalizacion.py los compara).
+COLUMNAS_CLAVE_PA = ["unidad_tipo", "unidad", "rxcui_pa"]
 TIPO_SIN_PA = "sin_pa"
 SEPARADOR_CLAVE = "\x1f"
 CLAVE_PA = "clave_unidad"
@@ -385,17 +387,20 @@ def leer_senales(ruta, version=None, clave=CLAVE_PRR, memoria_gb=None):
 
 
 def con_clave_unidad(tabla, tipo=None):
-    """Añade CLAVE_PA: «unidad_tipo␟unidad» (tabla por principio activo) o, con `tipo`,
-    «tipo␟drugname_norm» (tabla por grafía, que es toda de ese tipo)."""
+    """Añade CLAVE_PA: «unidad_tipo␟unidad␟rxcui_pa» (tabla por principio activo) o, con
+    `tipo`, «tipo␟drugname_norm␟» (tabla por grafía, que es toda de ese tipo y sin RxCUI).
+    Un rxcui_pa nulo (unidad sin principio activo) se une como texto vacío."""
     if tipo is None:
-        clave = pc.binary_join_element_wise(tabla["unidad_tipo"], tabla["unidad"], SEPARADOR_CLAVE)
+        partes = [tabla["unidad_tipo"], tabla["unidad"], tabla["rxcui_pa"]]
     else:
-        clave = pc.binary_join_element_wise(tipo, tabla[CLAVE_PRR], SEPARADOR_CLAVE)
+        partes = [tipo, tabla[CLAVE_PRR], ""]
+    clave = pc.binary_join_element_wise(*partes, SEPARADOR_CLAVE,
+                                        null_handling="replace", null_replacement="")
     return tabla.append_column(CLAVE_PA, clave)
 
 
 def leer_senales_pa(ruta, version=None, memoria_gb=None):
-    """oro/senales_principio_activo con su clave doble unida en CLAVE_PA."""
+    """oro/senales_principio_activo con su clave triple unida en CLAVE_PA."""
     memoria_gb = memoria_gb or config.RXNORM_MEMORIA_GB
     dataset = _dataset(ruta, version)
     columnas = COLUMNAS_CLAVE_PA + COLUMNAS_SENALES

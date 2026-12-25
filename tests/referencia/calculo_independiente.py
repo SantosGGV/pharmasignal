@@ -19,8 +19,9 @@ mutación declarada en el LEEME («Mutaciones») tiene que mover al menos una ci
   sintético de `muestra/rxnorm/`, leído con pandas y cruzado por huella con `merge`,
   sin el código de src/ingesta/fuentes.
 - 1.1, paso 7 (PA5 del LEEME; D1 y D2 del dictamen previo): la tabla de oro por
-  principio activo, con la misma fórmula y la unidad (`unidad_tipo`, `unidad`):
-  el principio activo o, sin él, la grafía.
+  principio activo, con la misma fórmula y la unidad (`unidad_tipo`, `unidad`,
+  `rxcui_pa`): el principio activo con su RxCUI o, sin él, la grafía (revisión de
+  método de la 1.1: dos RxCUI con el mismo nombre son dos unidades).
 - Medidas: PRR y chi cuadrado de Evans, Waller y Davis (2001); ROR y su IC95 de
   Woolf, como en Rothman, Lanes y Sacks (2004). La corrección de las casillas es
   la de criterio.md, con el fallo conocido de d = d real − 1 (destino 1.4)
@@ -96,6 +97,7 @@ REGLAS = {
     "campo_separado": True,           # False: el nombre se busca también en las claves de prod_ai
     # 1.1: PA5 (oro por principio activo)
     "unidad_con_tipo": True,          # False: la unidad es solo el nombre (una grafía se funde con un IN igual)
+    "unidad_con_rxcui": True,         # False: sin rxcui_pa en la clave (dos IN con el mismo nombre se funden)
 }
 
 
@@ -343,11 +345,17 @@ def _plata(bronce, r, eliminados=frozenset()):
 
 
 def _unidad_pa(drug, r):
-    """PA5: unidad_tipo y unidad de cada fila (el principio activo o, sin él, la grafía)."""
+    """PA5: unidad_tipo, unidad y rxcui_pa de cada fila (el principio activo con su RxCUI o,
+    sin él, la grafía con rxcui_pa vacío). Aquí el RxCUI vacío es "" para agrupar y cruzar
+    con pandas; _oro lo devuelve como nulo."""
     d = drug.copy()
     con_pa = d["principio_activo"].notna()
     d["unidad"] = d["principio_activo"].where(con_pa, d["drugname_norm"])
     d["unidad_tipo"] = np.where(con_pa, "principio_activo", "sin_pa") if r["unidad_con_tipo"] else "sin_pa"
+    # Sin tipo, la unidad es solo el nombre: tampoco lleva RxCUI (si no, el RxCUI separaría
+    # la grafía del principio activo y la mutación no fundiría nada).
+    con_rxcui = r["unidad_con_rxcui"] and r["unidad_con_tipo"]
+    d["rxcui_pa"] = d["rxcui_pa"].where(con_pa, "").fillna("") if con_rxcui else ""
     return d
 
 
@@ -398,7 +406,10 @@ def _oro(plata, r, claves=("drugname_norm",)):
     ror_sig = ic_inf > r["ror_ic_inf_umbral"]
     filas = []
     for i in range(len(t)):
-        filas.append({**{k: t.at[i, k] for k in claves}, "pt_norm": t.at[i, "pt_norm"],
+        clave_fila_ = {k: t.at[i, k] for k in claves}
+        if clave_fila_.get("rxcui_pa") == "":
+            clave_fila_["rxcui_pa"] = None
+        filas.append({**clave_fila_, "pt_norm": t.at[i, "pt_norm"],
                       "a": float(a[i]), "b": float(b[i]), "c": float(c[i]), "d": float(dd[i]),
                       "prr": float(prr[i]), "ror": float(ror[i]), "ror_ic_inf": float(ic_inf[i]),
                       "ror_ic_sup": float(ic_sup[i]), "chi2": float(chi2[i]),
@@ -533,14 +544,15 @@ def _resumen_oro(n, filas):
 
 
 def clave_fila(f):
-    """Clave de una fila de oro: «fármaco | reacción» por grafía y «tipo: unidad | reacción»
-    por principio activo."""
+    """Clave de una fila de oro: «fármaco | reacción» por grafía y, por principio activo,
+    «tipo: unidad | reacción» sin RxCUI (sin_pa) o «tipo: unidad (rxcui) | reacción»."""
     if "drugname_norm" in f:
         return f"{f['drugname_norm']} | {f['pt_norm']}"
-    return f"{f['unidad_tipo']}: {f['unidad']} | {f['pt_norm']}"
+    rxcui = f" ({f['rxcui_pa']})" if f.get("rxcui_pa") is not None else ""
+    return f"{f['unidad_tipo']}: {f['unidad']}{rxcui} | {f['pt_norm']}"
 
 
-COLUMNAS_CLAVE_ORO = ("caso", "drugname_norm", "unidad_tipo", "unidad", "pt_norm")
+COLUMNAS_CLAVE_ORO = ("caso", "drugname_norm", "unidad_tipo", "unidad", "rxcui_pa", "pt_norm")
 
 
 def calcular(muestra=MUESTRA, **reglas):
@@ -562,7 +574,7 @@ def calcular(muestra=MUESTRA, **reglas):
     eliminados = {i for i, _ in lineas if i is not None}
     plata = _plata(bronce, r, eliminados)
     n, filas = _oro(plata, r)
-    n_pa, filas_pa = _oro(plata, r, ("unidad_tipo", "unidad"))
+    n_pa, filas_pa = _oro(plata, r, ("unidad_tipo", "unidad", "rxcui_pa"))
     return {
         "d_corregida": r["d_corregida"],
         "umbrales": {"senal": {"prr_min": float(r["prr_min"]), "casos_min": int(r["casos_min"]),
