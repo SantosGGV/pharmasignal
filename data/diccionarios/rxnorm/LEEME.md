@@ -57,18 +57,49 @@ ninguna otra cambia.
 ### Semántica de `search` en `findRxcuiByString`
 
 El cliente solo admite `search=0` (coincidencia exacta) y `search=1` (coincidencia
-normalizada de cadena: mayúsculas, orden de palabras y puntuación). `search=2`
-(mejor coincidencia, que cae a la aproximada) y `approximateTerm` están prohibidos
-por el dictamen y el cliente los rechaza antes de llegar a la red.
+normalizada de cadena). `search=1` hace más que cambiar mayúsculas, orden de palabras
+y puntuación: «transamin» no da nada con `search=0` y con `search=1` da el RxCUI 91119
+«tranylcypromine sulfate», que no es un cambio de puntuación (dictamen final de la 1.1,
+4.2). Por esa vía solo entran 46.551 filas PS (0,55 %), casi todas correctas en el
+censo (barras invertidas, «hcl», marcas extranjeras) y con dos errores en `prod_ai_norm`.
+No está prohibida; se marca con el sufijo `_norm` en `metodo` y se vigila con H6.
+`search=2` (mejor coincidencia, que cae a la aproximada) y `approximateTerm` están
+prohibidos por el dictamen y el cliente los rechaza antes de llegar a la red.
 
 Fuente: documentación oficial de RxNav, página `findRxcuiByString` (en el dominio
 lhncbc.nlm.nih.gov, ruta `/RxNav/APIs/api-RxNorm.findRxcuiByString.html`).
-**Pendiente de verificar con cita literal:** en esta sesión el acceso a ese
-dominio lo bloqueó la lista de dominios del modo autónomo (`rxnav.nlm.nih.gov`
-solo redirige a él), así que la descripción de arriba es la que se conoce de la
-documentación, no una cita comprobada hoy. Hasta verificarla, la muestra de
-precisión (H2) juzga por separado los emparejamientos que solo salen por
-`search=1` (`metodo` con sufijo `_norm`).
+**Pendiente de verificar con cita literal:** en esa sesión el acceso a ese dominio lo
+bloqueó la lista de dominios del modo autónomo (`rxnav.nlm.nih.gov` solo redirige a
+él), y el científico tampoco pudo verificarla el 25/12/2026. La semántica de arriba es
+la observada en los datos, no una cita comprobada. La precisión de los emparejamientos
+la mide el censo por clave de H2 (`medir_normalizacion.py censo`), que sustituyó a la
+muestra preregistrada; los que solo salen por `search=1` (`metodo` con sufijo `_norm`)
+se juzgan aparte.
+
+## Límites conocidos
+
+Detalle y cifras en la sección «Normalización por principio activo (1.1)» de
+`docs/criterio.md`.
+
+- **Nombre visible y `rxcui_pa`.** Un nombre de unidad no identifica la unidad: RxNorm
+  crea MIN degeneradas («IN/PIN or PIN/PIN combinations of the same base ingredient»,
+  como betametasona con su acetato) que pueden repetir nombre. La identidad es
+  `rxcui_pa`. En la versión 4 de `drug_curado` no hay nombres repetidos.
+- **Envases conjuntos sin MIN.** RxNorm no da MIN a Paxlovid, Cabenuva, Evusheld ni a
+  bamlanivimab/etesevimab: por el «todo o nada» quedan sin principio activo.
+- **Combinaciones sin MIN fuera de EE. UU.** RxNorm cubre los medicamentos
+  «available in the United States». Una combinación que solo se vende fuera queda sin
+  principio activo; el sesgo sobre España no está medido.
+- **Varios IN para la misma fracción activa** (dabigatran y dabigatran etexilate,
+  lithium y lithium carbonate…) dejan una sustancia partida en varias unidades.
+- **Sobrefusión en el IN de clase.** Conjugados, radiofármacos y DCI distintas
+  (foscarbidopa/foslevodopa, levoketoconazol…) caen en el IN del anticuerpo, el ligando
+  o la fracción activa. `oro/senales_principio_activo` no se consume hasta corregirlo
+  (guarda C6; destino, la 1.2).
+- **Combinaciones no repartidas.** Una combinación es una unidad propia (su MIN) y no
+  se reparte entre sus componentes.
+- Una unidad es una agrupación de nombres: no confirma la sustancia notificada, y una
+  señal calculada sobre ella es una hipótesis de trabajo, no una prueba de causalidad.
 
 ### Contrato de las respuestas
 
