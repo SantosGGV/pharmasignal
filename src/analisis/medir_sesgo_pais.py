@@ -22,7 +22,8 @@ sección 2):
 - Unidad: el caso, una fila de plata/demo_geo (última versión). Se comprueba que
   caseid y primaryid son únicos en la población; si no, se para (código 4).
 - Población: geo_analizable y nivel_geografico NACIONAL, como en
-  analisis_geografico.py. El booleano se filtra con pa.scalar(True).
+  analisis_geografico.py. El booleano se filtra con pa.scalar(True), y todos
+  los filtros se aplican en memoria por lote, no en el escáner (ver lotes()).
 - País: reporter_country (análisis principal) y occr_country (S5 y R11).
 - EE. UU.: solo «US». PR, GU, VI, AS y MP son domésticos (21 U.S.C. 321(a)), van
   aparte y PR es el control negativo (M2).
@@ -269,8 +270,14 @@ def entero_o_nulo(arr):
     return pc.cast(pc.if_else(ok, t, pa.scalar(None, pa.string())), pa.int64())
 
 
+COLUMNAS_POBLACION = ("geo_analizable", "nivel_geografico")
+
+
 def filtro_poblacion():
-    """geo_analizable y NACIONAL; el booleano con pa.scalar(True) (F6 de la 1.0)."""
+    """geo_analizable y NACIONAL; el booleano con pa.scalar(True) (F6 de la 1.0).
+
+    Se aplica en memoria con lotes() y COLUMNAS_POBLACION, nunca en el escáner.
+    """
     return ((pc.field("geo_analizable") == pa.scalar(True))
             & (pc.field("nivel_geografico") == pa.scalar(NACIONAL)))
 
@@ -356,11 +363,28 @@ def abrir(ruta):
     return dt.to_pyarrow_dataset(), dt.version()
 
 
-def lotes(dataset, columnas, filtro, filas_lote, tope_gb):
-    for lote in dataset.to_batches(columns=list(columnas), filter=filtro, batch_size=filas_lote):
+def lotes(dataset, columnas, filtro, filas_lote, tope_gb, columnas_filtro=()):
+    """Lotes de las columnas pedidas, con el filtro aplicado en memoria a cada lote.
+
+    El filtro no se pasa al escáner: deltalake 1.6.2 convierte las estadísticas
+    del log en garantías de cada fragmento, y Spark (Delta 4.3.1) no guarda
+    mínimo ni máximo de las columnas booleanas. La garantía queda en
+    «geo_analizable >= null» y pyarrow descarta todos los ficheros con cualquier
+    filtro sobre esa columna (0 filas con los datos reales). columnas_filtro son
+    las columnas que usa el filtro; se leen y no salen en el lote.
+    """
+    leer = list(dict.fromkeys([*columnas, *columnas_filtro]))
+    for lote in dataset.to_batches(columns=leer, batch_size=filas_lote):
         vigilar(tope_gb)
+        if filtro is not None:
+            lote = lote.filter(filtro).select(list(columnas))
         if lote.num_rows:
             yield lote
+
+
+def contar_nulos(dataset, columna, filas_lote, tope_gb):
+    """Filas con la columna nula, contadas en memoria (sin las estadísticas del log)."""
+    return int(sum(lote.column(columna).null_count for lote in lotes(dataset, [columna], None, filas_lote, tope_gb)))
 
 
 def leer_outc(dataset, filas_lote, tope_gb):
@@ -400,7 +424,7 @@ def marcas(lote, graves):
 def leer_poblacion(dataset, graves, filas_lote, tope_gb):
     columnas = ["primaryid", "caseid", "reporter_country", "occr_country", "rept_cod", "lit_ref", "trimestre"]
     partes = []
-    for lote in lotes(dataset, columnas, filtro_poblacion(), filas_lote, tope_gb):
+    for lote in lotes(dataset, columnas, filtro_poblacion(), filas_lote, tope_gb, COLUMNAS_POBLACION):
         partes.append(pa.table({
             "primaryid": lote.column("primaryid"), "caseid": lote.column("caseid"),
             "pais": lote.column("reporter_country"), "occr": pais_o_nulo(lote.column("occr_country")),
@@ -414,7 +438,8 @@ def leer_poblacion(dataset, graves, filas_lote, tope_gb):
 def leer_recodificados(dataset, graves, filas_lote, tope_gb):
     columnas = ["primaryid", "caseid", "reporter_country", "rept_cod", "trimestre"]
     partes = []
-    for lote in lotes(dataset, columnas, pc.field("geo_analizable") == pa.scalar(False), filas_lote, tope_gb):
+    for lote in lotes(dataset, columnas, pc.field("geo_analizable") == pa.scalar(False), filas_lote, tope_gb,
+                      ["geo_analizable"]):
         m = marcas(lote, graves)
         partes.append(pa.table({"caseid": lote.column("caseid"), "pais": lote.column("reporter_country"),
                                 "trimestre": lote.column("trimestre"), "g": m["g"], "e": m["e"],
@@ -430,7 +455,7 @@ def contar_analizables(dataset, filas_lote, tope_gb):
     """{(trimestre, nivel): casos} de las filas con geo_analizable."""
     total = {}
     for lote in lotes(dataset, ["trimestre", "nivel_geografico"], pc.field("geo_analizable") == pa.scalar(True),
-                      filas_lote, tope_gb):
+                      filas_lote, tope_gb, ["geo_analizable"]):
         agg = pa.Table.from_batches([lote]).group_by(["trimestre", "nivel_geografico"]).aggregate(
             [([], "count_all")])
         for f in agg.to_pylist():
@@ -470,9 +495,9 @@ def recorrer_bronce(dataset, eliminados, salen_caseids, filas_lote, tope_gb):
 def leer_ps(dataset, primaryids, filas_lote, tope_gb):
     """(primaryid, drugname_norm) distintos del sospechoso principal de los casos pedidos."""
     partes = []
-    for lote in lotes(dataset, ["primaryid", "rol", "drugname_norm"], pc.field("rol") == pa.scalar("PS"),
-                      filas_lote, tope_gb):
-        t = pa.Table.from_batches([lote]).select(["primaryid", "drugname_norm"])
+    for lote in lotes(dataset, ["primaryid", "drugname_norm"], pc.field("rol") == pa.scalar("PS"),
+                      filas_lote, tope_gb, ["rol"]):
+        t = pa.Table.from_batches([lote])
         t = t.filter(pc.is_in(t["primaryid"], value_set=primaryids))
         if t.num_rows:
             partes.append(t.group_by(["primaryid", "drugname_norm"]).aggregate([]))
@@ -550,7 +575,7 @@ def medir(rutas, base, ejecuciones=None, raiz=None, con_s3=True, filas_lote=None
     recod = leer_recodificados(datasets["demo_geo"], graves, filas_lote, tope_gb)
     analizables = contar_analizables(datasets["demo_geo"], filas_lote, tope_gb)
     filas_demo_geo = datasets["demo_geo"].count_rows()
-    nulos_analizable = datasets["demo_geo"].count_rows(filter=pc.field("geo_analizable").is_null())
+    nulos_analizable = contar_nulos(datasets["demo_geo"], "geo_analizable", filas_lote, tope_gb)
     del graves
 
     # Conteos base.

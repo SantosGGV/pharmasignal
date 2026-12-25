@@ -183,6 +183,64 @@ def test_filtro_de_poblacion_con_booleano(tmp_path):
     assert sorted(t["i"].to_pylist()) == [1, 5]
 
 
+def _log_al_estilo_spark(ruta):
+    """Quita minValues y maxValues de las columnas booleanas del log, como Spark.
+
+    Delta Lake 4.3.1 sobre Spark 4.1.1 no guarda mínimo ni máximo de un booleano
+    (solo nullCount). deltalake 1.6.2 convierte esa ausencia en la garantía
+    «columna >= null[bool]» de cada fragmento, y pyarrow simplifica contra ella
+    cualquier filtro sobre la columna a nulo: descarta todos los ficheros. Con
+    write_deltalake (delta-rs) sí hay mínimo y máximo, y el fallo no se veía.
+    """
+    from deltalake import DeltaTable
+    booleanas = [c.name for c in DeltaTable(str(ruta)).to_pyarrow_dataset().schema if pa.types.is_boolean(c.type)]
+    quitadas = 0
+    for commit in sorted((Path(ruta) / "_delta_log").glob("*.json")):
+        lineas = []
+        for linea in commit.read_text(encoding="utf-8").splitlines():
+            accion = json.loads(linea)
+            if "add" in accion and accion["add"].get("stats"):
+                stats = json.loads(accion["add"]["stats"])
+                for clave in ("minValues", "maxValues"):
+                    for c in booleanas:
+                        quitadas += stats.get(clave, {}).pop(c, None) is not None
+                accion["add"]["stats"] = json.dumps(stats)
+            lineas.append(json.dumps(accion))
+        commit.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    return quitadas
+
+
+def test_filtro_sin_min_max_de_booleanos_como_spark(tmp_path):
+    # Regresión de la medición real: con el log de Spark, el filtro en el escáner
+    # daba 0 filas. lotes() filtra en memoria y no depende de las estadísticas.
+    ruta = tmp_path / "t"
+    write_deltalake(str(ruta), pa.table({
+        "geo_analizable": pa.array([True, False, None, True, True]),
+        "nivel_geografico": ["NACIONAL", "NACIONAL", "NACIONAL", "NO_ESPECIFICADO", "NACIONAL"],
+        "i": [1, 2, 3, 4, 5]}))
+    assert _log_al_estilo_spark(ruta) == 2
+    ds, _ = m.abrir(ruta)
+    leidos = list(m.lotes(ds, ["i"], m.filtro_poblacion(), 2, 6, m.COLUMNAS_POBLACION))
+    assert sorted(i for lote in leidos for i in lote.column("i").to_pylist()) == [1, 5]
+    # Las columnas del filtro no salen del lote.
+    assert all(lote.schema.names == ["i"] for lote in leidos)
+    assert m.contar_nulos(ds, "geo_analizable", 2, 6) == 1
+
+
+def test_medir_con_logs_al_estilo_spark(tmp_path, umbral_pequeno):
+    # La misma base sintética con los logs como los escribe Spark da las mismas cifras.
+    rutas, base = _base(tmp_path)
+    for capa, tabla in m.TABLAS.values():
+        _log_al_estilo_spark(Path(rutas[capa]) / tabla)
+    r = m.medir(rutas, base, raiz=tmp_path, filas_lote=7)
+    p = r["poblacion"]
+    assert (p["casos"], p["filas_analizables"], p["filas_recodificadas"], p["geo_analizable_nulo"]) == (26, 29, 6, 0)
+    assert _p(r["principal"]["ES"]["graves"]) == (5, 6) and _p(r["principal"]["US"]["exp"]) == (2, 9)
+    assert r["cuadre_geo_perfil_paises"]["exacto"] is True
+    assert r["S3_mantel_haenszel"]["estratos_informativos"] == 2
+    assert r["A2"]["trimestres"]["2020q1"]["no_especificado"] == 1
+
+
 def test_ultima_version_con_caseversion_numerica():
     # «10» > «9» como número, no como texto; a igual versión, el trimestre más reciente.
     t = pa.table({
