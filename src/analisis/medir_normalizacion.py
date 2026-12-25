@@ -45,7 +45,16 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
     dos principios activos con el mismo nombre y distinto RxCUI son dos unidades.
   · Cobertura por principio activo en las filas PS de `drug_curado`, por
     origen (`pa_origen`) y por trimestre, frente a `[rxnorm] cobertura_min`
-    (D9 del plan: cobertura por filas PS tras deduplicar).
+    (D9 del plan: cobertura por filas PS tras deduplicar) y, aparte, por claves
+    distintas de `drugname_norm` (C3 del dictamen final).
+  · H6 en código (C3): desacuerdo entre `prod_ai` y nombre = filas PS
+    `conflicto` ÷ (`conflicto` + filas PS `prod_ai` cuyo `drugname_norm` también
+    resuelve sin ambigüedad), y los conflictos por tipo, repetidos desde el
+    diccionario de equivalencias (el mismo que leyó `curar_drug.py`). Solo
+    recuentos de filas y de pares de claves, sin grafías.
+  · Localidad entre dos versiones de `oro/senales_principio_activo` (la última y
+    la anterior por defecto), con el tamaño de cada una en unidades y
+    combinaciones.
 
 La tabla de señales se lee tal como la escribe `prr_ror.py` (docs/criterio.md,
 «Tabla 2x2 y corrección»; PRR de Evans et al. 2001, ROR de Rothman et al.
@@ -88,6 +97,10 @@ import pyarrow.compute as pc
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import config, lanzador, sello  # noqa: E402
+# El diccionario de equivalencias (1.1) importa `config` suelto: hace falta src/ en el path
+# (igual que en curar_drug.py).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ingesta.fuentes import equivalencias  # noqa: E402
 
 SALIDA_TOPE = 3
 
@@ -542,17 +555,25 @@ def cobertura_pa(ruta_drug, version=None, filas_lote=None, memoria_gb=None):
     if faltan:
         return {"estado": "sin_columnas", "faltan": faltan}
     _exigir_columnas(dataset.schema, ["rol", "trimestre"], "drug_curado")
-    agregado = None
-    for lote in dataset.to_batches(columns=["rol", "trimestre"] + COLUMNAS_PA, batch_size=filas_lote):
+    con_claves = "drugname_norm" in dataset.schema.names
+    columnas = ["rol", "trimestre"] + COLUMNAS_PA + (["drugname_norm"] if con_claves else [])
+    agregado, por_clave = None, None
+    for lote in dataset.to_batches(columns=columnas, batch_size=filas_lote):
         t = pa.Table.from_batches([lote])
         t = t.filter(pc.fill_null(pc.equal(t["rol"], "PS"), False))
         if t.num_rows:
-            t = pa.table({"trimestre": t["trimestre"],
-                          "origen": pc.fill_null(t["pa_origen"], "sin_origen"),
-                          "filas_con_pa": _entero(_con_texto(t["principio_activo"]))})
-            parcial = _agregar(t, ["trimestre", "origen"], ["filas_con_pa"])
+            origen = pc.fill_null(t["pa_origen"], "sin_origen")
+            con_pa = _entero(_con_texto(t["principio_activo"]))
+            parcial = _agregar(pa.table({"trimestre": t["trimestre"], "origen": origen,
+                                         "filas_con_pa": con_pa}), ["trimestre", "origen"], ["filas_con_pa"])
             agregado = parcial if agregado is None else _reducir(
                 [agregado, parcial], ["trimestre", "origen"], ["filas", "filas_con_pa"])
+            if con_claves:
+                parcial = _agregar(pa.table({"drugname_norm": t["drugname_norm"], "origen": origen,
+                                             "filas_con_pa": con_pa}), ["drugname_norm", "origen"],
+                                   ["filas_con_pa"])
+                por_clave = parcial if por_clave is None else _reducir(
+                    [por_clave, parcial], ["drugname_norm", "origen"], ["filas", "filas_con_pa"])
         _vigilar_memoria(memoria_gb)
     grupos = [] if agregado is None else agregado.to_pylist()
     por_origen, por_trimestre = {}, {}
@@ -578,6 +599,162 @@ def cobertura_pa(ruta_drug, version=None, filas_lote=None, memoria_gb=None):
         "por_origen": dict(sorted(por_origen.items())),
         "por_trimestre": trimestres,
         "cobertura_trimestre_min": min((t["cobertura"] for t in trimestres), default=None),
+        "claves": _cobertura_claves(por_clave) if con_claves else {"estado": "sin_columna_drugname_norm"},
+    }
+
+
+def _cobertura_claves(por_clave):
+    """Cobertura por claves distintas de `drugname_norm` en las filas PS (C3, D9).
+
+    Una clave está «cubierta del todo» si todas sus filas PS tienen principio activo y «cubierta
+    en parte» si lo tienen algunas. La cifra principal es la primera (la más estricta). También
+    cuenta las claves por origen: una clave con filas de varios orígenes cuenta en cada uno.
+    """
+    if por_clave is None or not por_clave.num_rows:
+        return {"estado": "medida", "claves_ps": 0, "claves_cubiertas_del_todo": 0,
+                "claves_cubiertas_en_parte": 0, "claves_sin_principio_activo": 0,
+                "cobertura_claves": None, "cobertura_claves_alguna_fila": None, "por_origen": {}}
+    por_origen = {}
+    for g in por_clave.group_by("origen").aggregate([("filas", "count")]).to_pylist():
+        por_origen[g["origen"]] = {"claves": g["filas_count"]}
+    claves = por_clave.group_by("drugname_norm").aggregate([("filas", "sum"), ("filas_con_pa", "sum")])
+    total = claves.num_rows
+    del_todo = _suma(pc.equal(claves["filas_sum"], claves["filas_con_pa_sum"]))
+    alguna = _suma(pc.greater(claves["filas_con_pa_sum"], 0))
+    return {"estado": "medida", "claves_ps": total, "claves_cubiertas_del_todo": del_todo,
+            "claves_cubiertas_en_parte": alguna - del_todo, "claves_sin_principio_activo": total - alguna,
+            "cobertura_claves": _proporcion(del_todo, total),
+            "cobertura_claves_alguna_fila": _proporcion(alguna, total),
+            "por_origen": dict(sorted(por_origen.items()))}
+
+
+# ── H6 y conflictos por tipo (C3) ─────────────────────────────────────────────
+
+COLUMNAS_PARES = ["rol", "drugname_norm", "prod_ai_norm", "pa_origen"]
+ORIGENES_H6 = ("conflicto", "prod_ai")
+
+# Tipos de conflicto entre el principio activo de `prod_ai` y el del nombre, de más a menos
+# específico. Se deciden con los nombres de las unidades del diccionario (IN o IN unidos
+# por « / » si es MIN), sin mirar nada más:
+TIPOS_CONFLICTO = (
+    "mismo_nombre_otro_rxcui",     # misma unidad con dos RxCUI distintos (p. ej. un IN y su PIN)
+    "in_prod_ai_en_min_nombre",    # el IN de prod_ai es un componente de la MIN del nombre
+    "in_nombre_en_min_prod_ai",    # el IN del nombre es un componente de la MIN de prod_ai
+    "min_con_componente_comun",    # las dos son MIN y comparten algún IN
+    "in_contenido_en_in",          # dos IN y el nombre de uno contiene al otro (sal, éster…)
+    "sin_relacion_aparente",       # nada de lo anterior
+)
+
+
+def tipo_conflicto(unidad_prod_ai, unidad_nombre):
+    """Tipo de un conflicto a partir de los nombres de las dos unidades (RxCUI distintos).
+
+    Función pura sobre texto. Las unidades son IN o MIN («a / b»), como en unidades.tsv.
+    """
+    sep = equivalencias.SEPARADOR_UNIDAD
+    p, n = set(unidad_prod_ai.split(sep)), set(unidad_nombre.split(sep))
+    if unidad_prod_ai == unidad_nombre:
+        return "mismo_nombre_otro_rxcui"
+    if len(p) == 1 and len(n) > 1 and p <= n:
+        return "in_prod_ai_en_min_nombre"
+    if len(n) == 1 and len(p) > 1 and n <= p:
+        return "in_nombre_en_min_prod_ai"
+    if len(p) > 1 and len(n) > 1 and p & n:
+        return "min_con_componente_comun"
+    if len(p) == 1 and len(n) == 1 and (unidad_prod_ai in unidad_nombre or unidad_nombre in unidad_prod_ai):
+        return "in_contenido_en_in"
+    return "sin_relacion_aparente"
+
+
+def _agregar_pares(ruta_drug, version, filas_lote, memoria_gb):
+    """Filas PS `conflicto` o `prod_ai` por par (drugname_norm, prod_ai_norm, pa_origen)."""
+    dataset = _dataset(ruta_drug, version)
+    faltan = sorted(set(COLUMNAS_PARES) - set(dataset.schema.names))
+    if faltan:
+        return None, faltan
+    pares = None
+    claves = ["drugname_norm", "prod_ai_norm", "pa_origen"]
+    for lote in dataset.to_batches(columns=COLUMNAS_PARES, batch_size=filas_lote):
+        t = pa.Table.from_batches([lote])
+        marca = pc.and_(pc.fill_null(pc.equal(t["rol"], "PS"), False),
+                        pc.fill_null(pc.is_in(t["pa_origen"], value_set=pa.array(ORIGENES_H6)), False))
+        t = t.filter(marca)
+        if t.num_rows:
+            parcial = _agregar(t.select(claves), claves, [])
+            pares = parcial if pares is None else _reducir([pares, parcial], claves, ["filas"])
+        _vigilar_memoria(memoria_gb)
+    if pares is None:
+        pares = pa.table({"drugname_norm": pa.array([], pa.string()), "prod_ai_norm": pa.array([], pa.string()),
+                          "pa_origen": pa.array([], pa.string()), "filas": pa.array([], pa.int64())})
+    return pares, []
+
+
+def h6_conflictos(ruta_drug, dir_equivalencias=None, version=None, filas_lote=None, memoria_gb=None):
+    """H6 (desacuerdo entre `prod_ai` y nombre) y los conflictos por tipo, desde el código.
+
+    H6 = filas PS `conflicto` ÷ (`conflicto` + filas PS `prod_ai` cuyo `drugname_norm` también
+    resuelve sin ambigüedad). Se repite la búsqueda en el diccionario de equivalencias (el que
+    leyó `curar_drug.py`, por huella y sin coincidencia aproximada) para saber qué dijo cada vía.
+    Si el diccionario no coincide con la tabla, `no_reproducidos` lo dice (lo esperado es 0).
+    Solo cuentas: ni una grafía sale en claro.
+    """
+    filas_lote = filas_lote or config.RXNORM_FILAS_LOTE
+    memoria_gb = memoria_gb or config.RXNORM_MEMORIA_GB
+    dir_equivalencias = dir_equivalencias or config.RXNORM_EQUIVALENCIAS
+    pares, faltan = _agregar_pares(ruta_drug, version, filas_lote, memoria_gb)
+    if pares is None:
+        return {"estado": "sin_columnas", "faltan": faltan}
+    filas_eq, unidades, meta = equivalencias.leer(dir_equivalencias)
+    cache = {}
+
+    def buscar(campo, clave):
+        if clave is None:
+            return None
+        if (campo, clave) not in cache:
+            cache[(campo, clave)] = filas_eq.get((equivalencias.huella(clave), campo))
+        return cache[(campo, clave)]
+
+    def resuelve(r):
+        return r is not None and r[1] != "ambiguo"
+
+    conflicto = {"filas": 0, "pares": 0}
+    doble_prod_ai = {"filas": 0, "pares": 0}
+    por_tipo = {t: {"filas": 0, "pares": 0} for t in TIPOS_CONFLICTO}
+    no_reproducidos = {"filas": 0, "pares": 0}
+    prod_ai_otro_rxcui = {"filas": 0, "pares": 0}
+    for g in pares.to_pylist():
+        filas = g["filas"]
+        rp, rn = buscar("prod_ai", g["prod_ai_norm"]), buscar("drugname_norm", g["drugname_norm"])
+        if g["pa_origen"] == "conflicto":
+            conflicto["filas"] += filas
+            conflicto["pares"] += 1
+            if not (resuelve(rp) and resuelve(rn)) or rp[0] == rn[0]:
+                no_reproducidos["filas"] += filas
+                no_reproducidos["pares"] += 1
+                continue
+            tipo = tipo_conflicto(unidades[rp[0]], unidades[rn[0]])
+            por_tipo[tipo]["filas"] += filas
+            por_tipo[tipo]["pares"] += 1
+        elif resuelve(rn):
+            doble_prod_ai["filas"] += filas
+            doble_prod_ai["pares"] += 1
+            if not resuelve(rp) or rp[0] != rn[0]:
+                prod_ai_otro_rxcui["filas"] += filas
+                prod_ai_otro_rxcui["pares"] += 1
+    base = conflicto["filas"] + doble_prod_ai["filas"]
+    return {
+        "estado": "medida",
+        "equivalencias": {"version_rxnorm": meta["version_rxnorm"], "fecha": meta["fecha"]},
+        "h6": _proporcion(conflicto["filas"], base),
+        "h6_max": config.RXNORM_H6_MAX,
+        "cumple": None if not base else conflicto["filas"] / base <= config.RXNORM_H6_MAX,
+        "filas_conflicto": conflicto["filas"],
+        "filas_con_las_dos_vias_resueltas": base,
+        "filas_prod_ai_con_nombre_resuelto": doble_prod_ai["filas"],
+        "pares_conflicto": conflicto["pares"],
+        "conflictos_por_tipo": por_tipo,
+        "no_reproducidos": no_reproducidos,
+        "prod_ai_que_no_coincide_con_el_nombre": prod_ai_otro_rxcui,
     }
 
 
@@ -589,8 +766,9 @@ def _version_vigente(ruta):
 
 
 def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, version_drug=None,
-           filas_lote=None, memoria_gb=None):
-    """Localidad de los cambios, N igual en las dos tablas de oro y cobertura por principio activo."""
+           filas_lote=None, memoria_gb=None, version_pa_antes=None, dir_equivalencias=None):
+    """Localidad de los cambios, N igual en las dos tablas de oro, cobertura por principio activo,
+    H6 con sus conflictos por tipo y localidad entre dos versiones de senales_principio_activo."""
     filas_lote = filas_lote or config.RXNORM_FILAS_LOTE
     memoria_gb = memoria_gb or config.RXNORM_MEMORIA_GB
     ruta_prr = Path(rutas["oro"]) / "senales_prr_ror"
@@ -624,6 +802,7 @@ def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, ver
         resultado["senales_principio_activo"] = {"estado": "ausente"}
         resultado["n_igual"] = {"estado": "sin_tabla_pa"}
         resultado["localidad_pa"] = {"estado": "sin_tabla_pa"}
+        resultado["localidad_pa_versiones"] = {"estado": "sin_tabla_pa"}
     else:
         v_pa = _version_vigente(ruta_pa) if version_pa is None else version_pa
         tabla_pa = leer_senales_pa(ruta_pa, v_pa, memoria_gb)
@@ -634,6 +813,23 @@ def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, ver
         resultado["n_igual"] = {"estado": "medido", "n_prr_ror": n_prr["n"], "n_principio_activo": n_pa["n"],
                                 "igual": _n_iguales(n_prr["n"], n_pa["n"])}
         resultado["localidad_pa"] = localidad(con_clave_unidad(prr, TIPO_SIN_PA), tabla_pa, CLAVE_PA, CLAVE_PA)
+        # C3: la tabla por principio activo contra su versión anterior (por defecto, la inmediata).
+        antes_pa = version_pa_antes if version_pa_antes is not None else (v_pa - 1 if v_pa >= 1 else None)
+        if antes_pa is None:
+            resultado["localidad_pa_versiones"] = {"estado": "sin_version_anterior"}
+        else:
+            previa_pa = leer_senales_pa(ruta_pa, antes_pa, memoria_gb)
+            n_previa_pa = n_de_senales(previa_pa)
+            resultado["localidad_pa_versiones"] = {
+                "estado": "medida",
+                "versiones": {"antes": antes_pa, "despues": v_pa},
+                "n": {"antes": n_previa_pa["n"], "despues": n_pa["n"],
+                      "igual": _n_iguales(n_previa_pa["n"], n_pa["n"])},
+                "resumen_antes": resumen_senales(previa_pa, CLAVE_PA),
+                "resumen_despues": resultado["senales_principio_activo"]["resumen"],
+                **localidad(previa_pa, tabla_pa, CLAVE_PA, CLAVE_PA),
+            }
+            del previa_pa
         del tabla_pa
         _vigilar_memoria(memoria_gb)
 
@@ -641,8 +837,10 @@ def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, ver
         resultado["cobertura"] = cobertura_pa(ruta_drug, version_drug, filas_lote, memoria_gb)
         resultado["cobertura"]["version_drug"] = (_version_vigente(ruta_drug) if version_drug is None
                                                   else version_drug)
+        resultado["h6"] = h6_conflictos(ruta_drug, dir_equivalencias, version_drug, filas_lote, memoria_gb)
     else:
         resultado["cobertura"] = {"estado": "sin_tabla"}
+        resultado["h6"] = {"estado": "sin_tabla"}
     return resultado
 
 
@@ -691,6 +889,21 @@ def _imprimir_efecto(r):
               f"N igual {lv['n']['igual']}, cambian es_senal {lv['es_senal']['cambian']:,}")
     print(f"N igual en las dos tablas de oro: {r['n_igual']}")
     print(f"Cobertura: {r['cobertura'].get('cobertura', r['cobertura'].get('estado'))}")
+    claves = r["cobertura"].get("claves", {})
+    if claves.get("estado") == "medida":
+        print(f"Cobertura por claves distintas: {claves['cobertura_claves']} "
+              f"({claves['claves_cubiertas_del_todo']:,} de {claves['claves_ps']:,})")
+    h6 = r["h6"]
+    if h6.get("estado") == "medida":
+        print(f"H6: {h6['h6']} (máximo {h6['h6_max']}); conflictos {h6['filas_conflicto']:,} filas; "
+              f"por tipo {{{', '.join(f'{k}: {v['filas']:,}' for k, v in h6['conflictos_por_tipo'].items())}}}; "
+              f"no reproducidos {h6['no_reproducidos']['filas']:,}")
+    lp = r["localidad_pa_versiones"]
+    if "violaciones" in lp:
+        print(f"Localidad entre versiones de senales_principio_activo {lp['versiones']}: "
+              f"violaciones {lp['violaciones']}, N igual {lp['n']['igual']}, "
+              f"unidades {lp['resumen_antes']['farmacos']:,} -> {lp['resumen_despues']['farmacos']:,}, "
+              f"combinaciones {lp['combinaciones']['antes']:,} -> {lp['combinaciones']['despues']:,}")
 
 
 def main(argv=None, candado=None, rutas=None):
@@ -705,6 +918,8 @@ def main(argv=None, candado=None, rutas=None):
     ef.add_argument("--version-antes", type=int, help="versión de senales_prr_ror «antes» (por defecto, la anterior)")
     ef.add_argument("--version-despues", type=int, help="versión de senales_prr_ror «después» (por defecto, la última)")
     ef.add_argument("--version-pa", type=int, help="versión de senales_principio_activo (por defecto, la última)")
+    ef.add_argument("--version-pa-antes", type=int,
+                    help="versión «antes» de senales_principio_activo (por defecto, la anterior)")
     args = parser.parse_args(argv)
 
     rutas = rutas or {"plata": config.RUTAS_PLATA, "oro": config.RUTAS_ORO,
@@ -735,7 +950,7 @@ def main(argv=None, candado=None, rutas=None):
             datos["tablas"] = {"plata/drug_curado": procedencia(ruta_drug, args.version_drug)}
         else:
             medida = efecto(rutas, args.version_antes, args.version_despues, args.version_pa,
-                            args.version_drug)
+                            args.version_drug, version_pa_antes=args.version_pa_antes)
             datos["tablas"] = {"oro/senales_prr_ror": procedencia(Path(rutas["oro"]) / "senales_prr_ror",
                                                                   medida["senales_prr_ror"]["version"])}
             if medida["senales_principio_activo"].get("estado") == "medida":

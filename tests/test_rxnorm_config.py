@@ -106,7 +106,7 @@ def test_la_variable_vacia_no_sobreescribe(monkeypatch):
 @pytest.mark.parametrize("clave", [
     "url_base", "peticiones_por_segundo", "reintentos", "timeout_s", "max_bytes_respuesta",
     "cache", "equivalencias", "huella_hex", "fichero_max_kb", "cobertura_min",
-    "memoria_gb", "filas_lote", "palabras_forma",
+    "h6_max", "memoria_gb", "filas_lote", "palabras_forma",
 ])
 def test_falta_una_clave(clave):
     sec = _seccion()
@@ -127,6 +127,7 @@ def test_falta_una_clave(clave):
     ("huella_hex", "16"),
     ("fichero_max_kb", 1000.0),
     ("cobertura_min", 1),
+    ("h6_max", 1),
     ("memoria_gb", "6"),
     ("filas_lote", 1e6),
     ("palabras_forma", "tablet"),
@@ -150,6 +151,8 @@ def test_tipo_no_valido(clave, valor):
     ("filas_lote", 0),
     ("cobertura_min", 0.0),
     ("cobertura_min", 1.5),
+    ("h6_max", 0.0),
+    ("h6_max", 1.5),
     ("huella_hex", 4),
     ("huella_hex", 65),
     ("url_base", "http://rxnav.nlm.nih.gov/REST"),

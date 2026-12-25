@@ -16,6 +16,7 @@ from deltalake import write_deltalake
 
 from src import config, lanzador
 from src.analisis import medir_normalizacion as mn
+from ingesta.fuentes import equivalencias  # src/ queda en el path al importar el módulo medido
 
 
 # ── Datos de juguete ──────────────────────────────────────────────────────────
@@ -478,3 +479,193 @@ def test_main_tabla_que_no_existe(tmp_path, candado):
     rutas = {"plata": str(tmp_path / "plata"), "oro": str(tmp_path / "oro"),
              "comparaciones": str(tmp_path / "c")}
     assert mn.main(["linea_base"], candado=candado, rutas=rutas) == lanzador.SALIDA_USO
+
+
+# ── Cobertura por claves distintas (C3) ───────────────────────────────────────
+
+def test_cobertura_por_claves_distintas(tmp_path):
+    # PS: qqa (3 filas, todas con principio activo), qqb (2 filas, solo una), qqc (1 fila, ninguna),
+    # qqd (1 fila, con). Más una fila SS de qqe que no cuenta.
+    filas = [("PS", "qqa", None, "2020q1")] * 3 + [("PS", "qqb", None, "2020q1")] * 2 + [
+        ("PS", "qqc", None, "2020q1"), ("PS", "qqd", None, "2020q2"), ("SS", "qqe", None, "2020q2")]
+    pa_cols = [("x", "prod_ai"), ("x", "prod_ai"), ("x", "nombre"), ("x", "prod_ai"), (None, "sin_pa"),
+               (None, "sin_pa"), ("y", "nombre"), ("z", "prod_ai")]
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), tabla_drug(filas, con_pa=pa_cols))
+    c = mn.cobertura_pa(ruta, filas_lote=3, memoria_gb=100)["claves"]
+    assert c["estado"] == "medida" and c["claves_ps"] == 4
+    assert c["claves_cubiertas_del_todo"] == 2           # qqa y qqd
+    assert c["claves_cubiertas_en_parte"] == 1           # qqb
+    assert c["claves_sin_principio_activo"] == 1         # qqc
+    assert c["cobertura_claves"] == pytest.approx(2 / 4)
+    assert c["cobertura_claves_alguna_fila"] == pytest.approx(3 / 4)
+    # qqa cuenta en prod_ai y en nombre; qqb, en prod_ai y en sin_pa; qqc, en sin_pa; qqd, en nombre.
+    assert c["por_origen"] == {"nombre": {"claves": 2}, "prod_ai": {"claves": 2}, "sin_pa": {"claves": 2}}
+
+
+# ── Tipos de conflicto y H6 (C3) ──────────────────────────────────────────────
+
+@pytest.mark.parametrize("prod_ai, nombre, esperado", [
+    ("qqa", "qqa", "mismo_nombre_otro_rxcui"),
+    ("qqa", "qqa / qqb", "in_prod_ai_en_min_nombre"),
+    ("qqa / qqb", "qqb", "in_nombre_en_min_prod_ai"),
+    ("qqa / qqb", "qqb / qqc", "min_con_componente_comun"),
+    ("qqa / qqb", "qqa / qqb", "mismo_nombre_otro_rxcui"),
+    ("qqc", "qqc sodium", "in_contenido_en_in"),
+    ("qqc sodium", "qqc", "in_contenido_en_in"),
+    ("qqa", "qqz", "sin_relacion_aparente"),
+    ("qqa / qqb", "qqc / qqd", "sin_relacion_aparente"),
+    ("qqa", "qqc / qqd", "sin_relacion_aparente"),
+])
+def test_tipo_de_conflicto(prod_ai, nombre, esperado):
+    assert mn.tipo_conflicto(prod_ai, nombre) == esperado
+    assert esperado in mn.TIPOS_CONFLICTO
+
+
+EQ_FILAS = [
+    # (clave, campo, rxcui_pa, metodo)
+    ("qqa", "prod_ai", "1", "prod_ai"),
+    ("qqmix", "prod_ai", "3", "prod_ai"),
+    ("qqc", "prod_ai", "7", "prod_ai"),
+    ("qqd", "prod_ai", "9", "prod_ai"),
+    ("qqe", "prod_ai", "1", "prod_ai"),
+    ("qqnom1", "drugname_norm", "1", "nombre"),
+    ("qqnom2", "drugname_norm", "0", "ambiguo"),
+    ("qqnom4", "drugname_norm", "3", "nombre"),
+    ("qqnom5", "drugname_norm", "1", "nombre"),
+    ("qqnom6", "drugname_norm", "8", "nombre"),
+    ("qqnom7", "drugname_norm", "9", "nombre"),
+    ("qqnom8", "drugname_norm", "7", "nombre"),
+]
+EQ_UNIDADES = {"1": ["qqa"], "3": ["qqa", "qqb"], "7": ["qqc"], "8": ["qqc sodium"], "9": ["qqd"]}
+
+# (rol, drugname_norm, prod_ai_norm, pa_origen, filas)
+FILAS_H6 = [
+    ("PS", "qqnom1", "qqa", "prod_ai", 10),      # las dos vías resueltas y de acuerdo
+    ("PS", "qqnom2", "qqa", "prod_ai", 5),       # nombre ambiguo: no cuenta en el denominador
+    ("PS", "qqnom3", "qqa", "prod_ai", 4),       # nombre fuera del diccionario: no cuenta
+    ("PS", "qqnom8", "qqe", "prod_ai", 6),       # nombre resuelto a otro RxCUI que prod_ai (7 frente a 1)
+    ("PS", "qqnom4", "qqa", "conflicto", 2),     # IN de prod_ai en la MIN del nombre
+    ("PS", "qqnom5", "qqmix", "conflicto", 1),   # IN del nombre en la MIN de prod_ai
+    ("PS", "qqnom6", "qqc", "conflicto", 3),     # IN dentro de otro IN
+    ("PS", "qqnom7", "qqd", "conflicto", 1),     # mismo RxCUI: el diccionario no reproduce el conflicto
+    ("SS", "qqnom4", "qqa", "conflicto", 50),    # no es PS
+    ("PS", "qqnom1", "qqa", "nombre", 70),       # otro origen
+]
+
+
+def drug_h6(tmp_path, filas=FILAS_H6, con_columnas=True):
+    detalle = []
+    for rol, nom, prod, origen, n in filas:
+        detalle += [(rol, nom, prod, origen)] * n
+    columnas = {"primaryid": [str(i) for i in range(len(detalle))],
+                "rol": [f[0] for f in detalle], "drugname_norm": [f[1] for f in detalle],
+                "prod_ai_norm": [f[2] for f in detalle], "pa_origen": [f[3] for f in detalle],
+                "principio_activo": ["x"] * len(detalle), "trimestre": ["2020q1"] * len(detalle)}
+    if not con_columnas:
+        del columnas["prod_ai_norm"]
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), pa.table({k: pa.array(v, pa.string()) for k, v in columnas.items()}))
+    return ruta
+
+
+@pytest.fixture
+def diccionario(tmp_path):
+    destino = tmp_path / "equivalencias"
+    equivalencias.escribir(destino, EQ_FILAS, EQ_UNIDADES, "version_ficticia", "2026-12-25")
+    return str(destino)
+
+
+def test_h6_y_conflictos_por_tipo(tmp_path, diccionario):
+    ruta = drug_h6(tmp_path)
+    r = mn.h6_conflictos(ruta, diccionario, filas_lote=7, memoria_gb=100)
+    assert r["estado"] == "medida"
+    assert r["equivalencias"] == {"version_rxnorm": "version_ficticia", "fecha": "2026-12-25"}
+    # conflicto PS: 2 + 1 + 3 + 1 = 7. Con las dos vías resueltas y prod_ai: 10 + 6.
+    assert r["filas_conflicto"] == 7 and r["pares_conflicto"] == 4
+    assert r["filas_prod_ai_con_nombre_resuelto"] == 16
+    assert r["filas_con_las_dos_vias_resueltas"] == 23
+    assert r["h6"] == pytest.approx(7 / 23)
+    assert r["h6_max"] == config.RXNORM_H6_MAX
+    assert r["cumple"] is False          # 30,4 % frente a un máximo del 2 %
+    por_tipo = r["conflictos_por_tipo"]
+    assert set(por_tipo) == set(mn.TIPOS_CONFLICTO)
+    assert por_tipo["in_prod_ai_en_min_nombre"] == {"filas": 2, "pares": 1}
+    assert por_tipo["in_nombre_en_min_prod_ai"] == {"filas": 1, "pares": 1}
+    assert por_tipo["in_contenido_en_in"] == {"filas": 3, "pares": 1}
+    assert sum(t["filas"] for t in por_tipo.values()) == 6
+    assert r["no_reproducidos"] == {"filas": 1, "pares": 1}
+    assert r["prod_ai_que_no_coincide_con_el_nombre"] == {"filas": 6, "pares": 1}
+
+
+def test_h6_cumple_con_pocos_conflictos(tmp_path, diccionario):
+    filas = [("PS", "qqnom1", "qqa", "prod_ai", 99), ("PS", "qqnom4", "qqa", "conflicto", 1)]
+    r = mn.h6_conflictos(drug_h6(tmp_path, filas), diccionario, memoria_gb=100)
+    assert r["h6"] == pytest.approx(0.01) and r["cumple"] is True
+
+
+def test_h6_sin_filas_no_divide_por_cero(tmp_path, diccionario):
+    filas = [("PS", "qqnom1", "qqa", "nombre", 3)]
+    r = mn.h6_conflictos(drug_h6(tmp_path, filas), diccionario, memoria_gb=100)
+    assert r["h6"] is None and r["cumple"] is None and r["filas_conflicto"] == 0
+
+
+def test_h6_sin_columnas(tmp_path, diccionario):
+    r = mn.h6_conflictos(drug_h6(tmp_path, con_columnas=False), diccionario, memoria_gb=100)
+    assert r == {"estado": "sin_columnas", "faltan": ["prod_ai_norm"]}
+
+
+def test_h6_en_el_efecto_y_sin_grafias(tmp_path, diccionario, candado):
+    ruta = drug_h6(tmp_path)
+    oro = tmp_path / "oro"
+    write_deltalake(str(oro / "senales_prr_ror"), tabla_senales(ANTES))
+    r = mn.efecto({"plata": str(ruta.parent), "oro": str(oro)}, filas_lote=100, memoria_gb=100,
+                  dir_equivalencias=diccionario)
+    assert r["h6"]["estado"] == "medida" and r["h6"]["filas_conflicto"] == 7
+    assert r["cobertura"]["claves"]["estado"] == "medida"
+    assert "qq" not in json.dumps(r).lower()
+
+
+# ── Localidad entre versiones de senales_principio_activo (C3) ────────────────
+
+def test_localidad_entre_versiones_de_la_tabla_por_principio_activo(capas):
+    ruta_pa = pathlib.Path(capas["oro"]) / "senales_principio_activo"
+    write_deltalake(str(ruta_pa), tabla_senales_pa(ANTES, {"qqalfa": "principio_activo",
+                                                           "qqalfa ": "principio_activo"}))
+    write_deltalake(str(ruta_pa), tabla_senales_pa(DESPUES, {"qqalfa": "principio_activo"}), mode="overwrite")
+    r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
+    lp = r["localidad_pa_versiones"]
+    assert lp["estado"] == "medida" and lp["versiones"] == {"antes": 0, "despues": 1}
+    assert lp["n"]["igual"] is True and lp["violaciones"] == 0
+    # Antes, «qqalfa» y «qqalfa » eran dos unidades con el mismo RxCUI de prueba: una sola clave
+    # triple distinta por nombre; después queda una. Las combinaciones pasan de 4 a 3.
+    assert lp["resumen_antes"]["farmacos"] == 3 and lp["resumen_despues"]["farmacos"] == 2
+    assert lp["combinaciones"]["antes"] == 4 and lp["combinaciones"]["despues"] == 3
+
+
+def test_localidad_entre_versiones_detecta_una_violacion(capas):
+    ruta_pa = pathlib.Path(capas["oro"]) / "senales_principio_activo"
+    base = [fila_senal("qqalfa", "R1", 3, 5, 9, 20, False), fila_senal("qqbeta", "R1", 3, 3, 9, 20, True)]
+    tocada = [fila_senal("qqalfa", "R1", 3, 5, 9, 20, False), fila_senal("qqbeta", "R1", 4, 3, 9, 20, True)]
+    tipos = {"qqalfa": "principio_activo", "qqbeta": "principio_activo"}
+    write_deltalake(str(ruta_pa), tabla_senales_pa(base, tipos))
+    # Cambia a de una combinación sin que cambie el volumen de su fármaco ni de su reacción: violación.
+    write_deltalake(str(ruta_pa), tabla_senales_pa(tocada, tipos), mode="overwrite")
+    lp = mn.efecto(capas, filas_lote=2, memoria_gb=100)["localidad_pa_versiones"]
+    assert lp["combinaciones"]["cambian"] == 1
+
+
+def test_localidad_pa_con_una_sola_version_o_elegida(capas):
+    ruta_pa = pathlib.Path(capas["oro"]) / "senales_principio_activo"
+    write_deltalake(str(ruta_pa), tabla_senales_pa(DESPUES))
+    assert mn.efecto(capas, filas_lote=2, memoria_gb=100)["localidad_pa_versiones"] == {
+        "estado": "sin_version_anterior"}
+    write_deltalake(str(ruta_pa), tabla_senales_pa(DESPUES[:2]), mode="overwrite")
+    lp = mn.efecto(capas, filas_lote=2, memoria_gb=100, version_pa_antes=0)["localidad_pa_versiones"]
+    assert lp["versiones"] == {"antes": 0, "despues": 1} and lp["combinaciones"]["solo_antes"] == 1
+
+
+def test_sin_tabla_pa_tampoco_hay_localidad_entre_versiones(capas):
+    r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
+    assert r["localidad_pa_versiones"] == {"estado": "sin_tabla_pa"}
+    assert r["h6"]["estado"] == "sin_columnas"

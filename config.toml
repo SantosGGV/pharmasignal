@@ -352,6 +352,9 @@ clave_max_caracteres = 200
 # Cobertura mínima (proporción de notificaciones con el fármaco principal
 # emparejado) para dar por buena una versión de las equivalencias.
 cobertura_min = 0.95
+# Desacuerdo máximo entre prod_ai y el nombre (H6 del plan de la 1.1): proporción de filas
+# PS «conflicto» entre las que tienen las dos vías resueltas. Lo mide medir_normalizacion.py.
+h6_max = 0.02
 # Memoria máxima, en GB, y filas por lote de la lectura sin Spark.
 memoria_gb = 6
 filas_lote = 1000000

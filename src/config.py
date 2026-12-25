@@ -259,6 +259,7 @@ def _validar_rxnorm(sec):
         "huella_hex": int,
         "fichero_max_kb": int,
         "cobertura_min": float,
+        "h6_max": float,
         "memoria_gb": (int, float),
         "filas_lote": int,
     }
@@ -276,6 +277,8 @@ def _validar_rxnorm(sec):
         raise ValueError("config.toml: «reintentos» de [rxnorm] no puede ser negativo")
     if not 0 < sec["cobertura_min"] <= 1:
         raise ValueError("config.toml: «cobertura_min» de [rxnorm] tiene que estar entre 0 (excluido) y 1")
+    if not 0 < sec["h6_max"] <= 1:
+        raise ValueError("config.toml: «h6_max» de [rxnorm] tiene que estar entre 0 (excluido) y 1")
     # La huella es un trozo de un sha256 (64 caracteres hexadecimales).
     if not 8 <= sec["huella_hex"] <= 64:
         raise ValueError("config.toml: «huella_hex» de [rxnorm] tiene que estar entre 8 y 64")
@@ -314,5 +317,6 @@ RXNORM_HUELLA_HEX = _cfg["rxnorm"]["huella_hex"]
 RXNORM_FICHERO_MAX_KB = _cfg["rxnorm"]["fichero_max_kb"]
 RXNORM_PALABRAS_FORMA = list(_cfg["rxnorm"]["palabras_forma"])
 RXNORM_COBERTURA_MIN = _cfg["rxnorm"]["cobertura_min"]
+RXNORM_H6_MAX = _cfg["rxnorm"]["h6_max"]
 RXNORM_MEMORIA_GB = _cfg["rxnorm"]["memoria_gb"]
 RXNORM_FILAS_LOTE = _cfg["rxnorm"]["filas_lote"]
