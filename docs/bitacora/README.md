@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-25 | 1.1 (cierre) | Cierre de la tarea 1.1: condiciones C1 a C8 hechas, guarda de consumo de `senales_principio_activo` con su prueba, límites en `criterio.md` y cifras de los tres escalones; lista para integrar | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) (sección «Cierre de la tarea 1.1») |
 | 2026-12-25 | 1.1 (C5) | Censo de H2 con cota principal de 99,567 % (cumple C5, sin veto) con la hoja revisada por el científico; variante (b) confirmada (ADR 0099); `carbidopa / levodopa` (11,20 % de filas de otra sustancia) documentada como fallo conocido; C6 a C8 y cierre pendientes | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) (sección «Estado para retomar») |
 | 2026-12-16 | 1.1 | Normalización por principio activo con RxNorm (nivel A, sin cerrar): cobertura PS 95,93 % en datos reales, `senales_principio_activo` v3 con 691.713 combinaciones (separada por RxCUI, bada507); 1404 pruebas en verde (antes 1028); dictamen final aprueba con condiciones C1–C8 que bloquean la integración | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) |
 | 2026-12-20 | 0.16 | Motivo `sigue`: una sesión llena a mitad de tarea se relanza en vez de parar como atasco, con límite de 2 sesiones seguidas sin commits nuevos; dos parches para aplicar a mano (ADR 0097) | [2026-12-20_0.16-sigue.md](2026-12-20_0.16-sigue.md) |

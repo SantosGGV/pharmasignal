@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Guarda de consumo de `oro/senales_principio_activo` (1.1, C6): `tests/test_guarda_senales_principio_activo.py` falla si `src/app/` nombra la tabla; `docs/criterio.md` recoge las unidades contaminadas y los límites del diccionario de RxNorm (7792a28) (1.1).
+- Cierre de la tarea 1.1 (normalización por principio activo): cobertura PS del 98,93 % y `senales_principio_activo` con 673.229 combinaciones en la versión 4; la interfaz sigue con `senales_prr_ror`. Una señal no es causalidad y una tasa de notificación no es una incidencia (1.1).
 - Censo de H2 de la normalización por principio activo (1.1, C5): `medir_normalizacion.py censo`, con unión por (`primaryid`, `drug_seq`) y ordinal dentro de la clave repetida (variante b), revisión de la hoja y cotas por clase de error con `--cotas`; sección `[rxnorm]` con `palabras_sal`, `censo_volumen_min` y `h2_cota_min` (e52e268, fae95b7). Decisión 0099 (ADR de la variante b) (1.1).
 - Anexo del científico con la revisión de la hoja del censo y sus veredictos, en `docs/ciencia/` (3d29fd9) (1.1).
 - Normalización por principio activo (1.1, sin cerrar): cliente de RxNav con caché y equivalencias versionadas (b4a8efd); columnas `principio_activo`, `pa_origen` y `rxcui_pa` en la curación de medicamentos (146e662); y la tabla `senales_principio_activo` en oro, con la misma función de desproporción que `senales_prr_ror` (`src/analisis/desproporcion.py`, 8645982).
