@@ -1,21 +1,26 @@
 rxcui_pa	unidad
 1000082	alcaftadine
+1000711	betamethasone / salicylic acid
 1001434	caffeine / magnesium salicylate
 1001472	dutasteride / tamsulosin
 1002293	formoterol / mometasone
 10030	stannous fluoride
 1005921	ulipristal
+1006887	acetaminophen / doxylamine / phenylephrine
 1006889	dimethicone / menthol / pramoxine
 1006917	estrogens, conjugated (USP) / medroxyprogesterone
+1006925	monofluorophosphate / sodium fluoride
 1006975	sulfamerazine / trimethoprim
 1007039	betamethasone
 1007046	calcium chloride / glucose / lactate / magnesium chloride / sodium chloride
 1007054	allantoin / camphor / menthol
 1007064	glycerin / hypromellose / polyethylene glycol 400
+1007096	cetylpyridinium / sodium fluoride
 1007122	capsaicin / menthol
 1007135	dyclonine / menthol
 1007180	lysine / potassium bicarbonate / potassium chloride
 1007215	sheep sorrel pollen extract / yellow dock pollen extract
+1007255	benzyl alcohol / lidocaine
 1007257	phenylephrine / prednisolone
 1007265	nitric oxide / nitrogen
 1007329	ibuprofen / phenylephrine
@@ -28,51 +33,77 @@ rxcui_pa	unidad
 1007413	sodium fluoride / xylitol
 1007530	calcium chloride / magnesium chloride / potassium chloride / sodium acetate / sodium chloride / sodium citrate
 1007534	measles virus vaccine live, Enders' attenuated Edmonston strain / mumps virus vaccine live, Jeryl Lynn strain / rubella virus vaccine live (Wistar RA 27-3 strain)
+1007538	calcium chloride / glucose / lactate / potassium chloride / sodium chloride
+1007540	glycerin / naphazoline / zinc sulfate
 1007544	ascorbic acid / polyethylene glycol 3350 / potassium chloride / sodium ascorbate / sodium chloride / sodium sulfate
 1007560	alendronate / cholecalciferol
 1007587	acetaminophen / chlorpheniramine / dextromethorphan
 1007608	belladonna alkaloids / phenobarbital
 1007612	calcium chloride / potassium chloride / sodium chloride
+1007628	dexamethasone / dobesilic acid / lidocaine
+1007637	phenylephrine / witch hazel
 1007640	human-bovine reassortant rotavirus strain G1 vaccine / human-bovine reassortant rotavirus strain G2 vaccine / human-bovine reassortant rotavirus strain G3 vaccine / human-bovine reassortant rotavirus strain G4 vaccine / human-bovine reassortant rotavirus strain P1A[8] vaccine
 1007672	menthol / trolamine salicylate
+1007709	benzocaine / chlorhexidine
 1007715	estradiol / estriol
 1007721	calcium chloride / magnesium chloride / potassium chloride / sodium acetate / sodium chloride
 1007733	mineral oil / mineral oil, light
+1007750	glycerin / hypromellose / polyethylene glycol 400 / tetrahydrozoline / zinc sulfate
+1007756	glycerin / hypromellose / polyethylene glycol 400 / tetrahydrozoline
 1007761	efavirenz / emtricitabine / tenofovir disoproxil
 1007769	bismuth subcitrate / metronidazole / tetracycline
+1007798	mineral oil / petrolatum / phenylephrine
 1007802	dextran 70 / glycerin / hypromellose
+1007803	methenamine / salicylic acid
 1007804	acyclovir / hydrocortisone
+1007805	mineral oil / pramoxine / zinc oxide
 1007809	magnesium sulfate / potassium sulfate / sodium sulfate
 1007814	cyproterone / ethinyl estradiol
 1007815	acetaminophen / caffeine / salicylic acid
 1007828	benzocaine / zinc chloride
 1007902	corn starch / kaolin / zinc oxide
 1007909	naloxone / tilidine
+1008007	dimethicone / pramoxine
 1008010	potassium phosphate / sodium phosphate, dibasic / sodium phosphate, monobasic
+1008092	brompheniramine / dextromethorphan / phenylephrine
+1008093	carboxymethylcellulose / hypromellose
 1008101	p-hydroxyamphetamine / tropicamide
 1008145	emtricitabine / tenofovir disoproxil
+1008224	dibasic potassium phosphate / potassium phosphate
 1008274	isopropyl alcohol / povidone-iodine
 1008286	glycerin / phenol
 1008288	belladonna extract, USP / opium
+1008299	L1 protein, human papillomavirus type 16 vaccine / L1 protein, human papillomavirus type 18 vaccine
 1008340	docusate / sennosides, USP
+1008343	lactate / urea
+1008364	benzalkonium / ethanol
+1008375	benzethonium / lidocaine
+1008377	calcium chloride / lactate / potassium chloride / sodium chloride
 1008495	Neisseria meningitidis serogroup A oligosaccharide diphtheria CRM197 protein conjugate vaccine / Neisseria meningitidis serogroup C oligosaccharide diphtheria CRM197 protein conjugate vaccine / Neisseria meningitidis serogroup W-135 oligosaccharide diphtheria CRM197 protein conjugate vaccine / Neisseria meningitidis serogroup Y oligosaccharide diphtheria CRM197 protein conjugate vaccine
 1008501	insulin isophane / insulin, regular, human
 1008507	Agkistrodon piscivorus antivenin / Crotalus adamanteus antivenin / Crotalus atrox antivenin / Crotalus scutulatus antivenin
 1008512	dimethicone / petrolatum
 1008516	iodine povacrylex / isopropyl alcohol
 1008530	glycerin / polysorbate 80
+1008535	glycerin / petrolatum / phenylephrine / pramoxine
+1008565	lactate / salicylic acid
+1008571	polyvinyl alcohol / povidone / tetrahydrozoline
 1008621	potassium nitrate / sodium fluoride
 1008635	dextromethorphan / doxylamine / phenylephrine
+1008636	folic acid / pyridoxine / vitamin B12
 1008639	naphazoline / polyethylene glycol 300
 1008699	magnesium chloride / potassium chloride / sodium acetate / sodium chloride / sodium gluconate
 1008701	acetaminophen / dextromethorphan / doxylamine / phenylephrine
+1008715	cocoa butter / phenylephrine / shark liver oil
 1008769	benzoyl peroxide / salicylic acid
 1008785	Streptococcus pneumoniae type 1 capsular polysaccharide antigen / Streptococcus pneumoniae type 10A capsular polysaccharide antigen / Streptococcus pneumoniae type 11A capsular polysaccharide antigen / Streptococcus pneumoniae type 12F capsular polysaccharide antigen / Streptococcus pneumoniae type 14 capsular polysaccharide antigen / Streptococcus pneumoniae type 15B capsular polysaccharide antigen / Streptococcus pneumoniae type 17F capsular polysaccharide antigen / Streptococcus pneumoniae type 18C capsular polysaccharide antigen / Streptococcus pneumoniae type 19A capsular polysaccharide antigen / Streptococcus pneumoniae type 19F capsular polysaccharide antigen / Streptococcus pneumoniae type 2 capsular polysaccharide antigen / Streptococcus pneumoniae type 20 capsular polysaccharide antigen / Streptococcus pneumoniae type 22F capsular polysaccharide antigen / Streptococcus pneumoniae type 23F capsular polysaccharide antigen / Streptococcus pneumoniae type 3 capsular polysaccharide antigen / Streptococcus pneumoniae type 33F capsular polysaccharide antigen / Streptococcus pneumoniae type 4 capsular polysaccharide antigen / Streptococcus pneumoniae type 5 capsular polysaccharide antigen / Streptococcus pneumoniae type 6B capsular polysaccharide antigen / Streptococcus pneumoniae type 7F capsular polysaccharide antigen / Streptococcus pneumoniae type 8 capsular polysaccharide antigen / Streptococcus pneumoniae type 9N capsular polysaccharide antigen / Streptococcus pneumoniae type 9V capsular polysaccharide antigen
 1008789	efavirenz / lamivudine / tenofovir disoproxil
 1008801	amlodipine / hydrochlorothiazide / olmesartan
+1008802	acetaminophen / dextromethorphan / diphenhydramine / phenylephrine
 1008803	Streptococcus pneumoniae serotype 1 capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 14 capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 18C capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 19A capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 19F capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 23F capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 3 capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 4 capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 5 capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 6A capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 6B capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 7F capsular antigen diphtheria CRM197 protein conjugate vaccine / Streptococcus pneumoniae serotype 9V capsular antigen diphtheria CRM197 protein conjugate vaccine
 1008807	emodepside / praziquantel
 1008811	benzoate / phenylacetate
+1008813	dextran 70 / polyethylene glycol 400 / povidone / tetrahydrozoline
 1008815	sulfamethazine / trimethoprim
 1008818	lidocaine / menthol
 1008837	hepatitis A vaccine (inactivated) strain HM175 / hepatitis B surface antigen vaccine
@@ -82,10 +113,12 @@ rxcui_pa	unidad
 1008898	polyethylene glycol 400 / tetrahydrozoline
 1008905	chromic chloride / copper sulfate / manganese sulfate / zinc sulfate
 1008908	althiazide / spironolactone
+1008971	monofluorophosphate / potassium nitrate
 1008982	alanine / arginine / aspartate / glutamate / glycine / histidine / isoleucine / leucine / lysine / methionine / phenylalanine / proline / serine / threonine / tryptophan / tyrosine / valine
 1009	antithrombin III
 1009015	amlodipine / olmesartan
 1009072	glucose / magnesium chloride / potassium chloride / sodium acetate / sodium chloride
+1009110	chlorhexidine / ethanol
 1009113	potassium phosphate / sodium phosphate, monobasic
 1009142	loteprednol etabonate / tobramycin
 1009148	ampicillin / sulbactam
@@ -149,7 +182,9 @@ rxcui_pa	unidad
 10502	thioridazine
 10510	thiothixene
 10528	thrombin
+1053102	aspirin / dextromethorphan / phenylephrine
 1053120	aspirin / dextromethorphan / doxylamine / phenylephrine
+1053132	hypromellose / naphazoline / polysorbate 80 / zinc sulfate
 1056	aprotinin
 10565	thyroglobulin
 105655	ferrous glycine sulfate
@@ -172,6 +207,7 @@ rxcui_pa	unidad
 106955	hydrocortisone / pramoxine
 106964	hydrocortisone / lidocaine
 106967	hydrocortisone / miconazole
+106986	hydrocortisone / oxytetracycline
 106991	lidocaine / methylprednisolone
 107011	nystatin / triamcinolone
 10734	tranylcypromine
@@ -201,6 +237,7 @@ rxcui_pa	unidad
 10829	trimethoprim
 10831	sulfamethoxazole / trimethoprim
 10834	trimipramine
+10849	triprolidine
 1085787	butylscopolamine
 10865	tromethamine
 1086769	vilazodone
@@ -211,8 +248,12 @@ rxcui_pa	unidad
 1091836	roflumilast
 1092437	belimumab
 1094833	ipilimumab
+1094890	lidocaine / menthol / methyl salicylate
+1098361	naphazoline / polysorbate 80
 1098413	vandetanib
+1098639	hypromellose / tetrahydrozoline / zinc sulfate
 1099660	xylazine
+110	oxyquinoline
 1100065	famotidine / ibuprofen
 1100072	abiraterone
 11002	urea
@@ -222,6 +263,7 @@ rxcui_pa	unidad
 1102270	rilpivirine
 1111	arsenic
 1111103	fidaxomicin
+1111420	aspirin / chlorpheniramine / dextromethorphan / phenylephrine
 11121	vanadium
 11124	vancomycin
 1112973	belatacept
@@ -244,6 +286,7 @@ rxcui_pa	unidad
 11251	vitamin B complex
 11253	vitamin D
 11258	vitamin K
+11274	von Willebrand factor
 11289	warfarin
 11295	water
 113608	fusidate
@@ -279,6 +322,7 @@ rxcui_pa	unidad
 117055	alemtuzumab
 117466	tenofovir
 118886	verteporfin
+1190599	dexbrompheniramine / dextromethorphan / pseudoephedrine
 1191	aspirin
 1193326	ruxolitinib
 119565	tolterodine
@@ -295,6 +339,7 @@ rxcui_pa	unidad
 1232409	piperonyl butoxide / pyrethrum extract
 1235015	allantoin / colloidal oatmeal
 1235143	azilsartan / chlorthalidone
+1241470	carboxymethylcellulose / glycerin / polysorbate 80
 1242127	glucarpidase
 1242806	ingenol mebutate
 1242987	vismodegib
@@ -355,6 +400,7 @@ rxcui_pa	unidad
 1310216	black widow spider preparation
 1310458	Lachesis muta venom
 1310461	Naja naja venom
+1310502	chlorpheniramine / ibuprofen / phenylephrine
 1310520	teriflunomide
 1310594	polyethylene glycol 4000
 1311067	barium
@@ -397,6 +443,7 @@ rxcui_pa	unidad
 1362699	indium
 1362737	fluorodeoxyglucose F18
 1362740	4-phenylenediamine
+1362927	dodecyl sulfate
 1363268	cabozantinib
 1363352	hydroxyethyl starch 130-0.4
 1363429	alpha-arbutin
@@ -432,6 +479,7 @@ rxcui_pa	unidad
 1378	benzalkonium
 138099	gemifloxacin
 1388	lindane
+1390	benzethonium
 139462	moxifloxacin
 139778	tegaserod
 139825	insulin detemir
@@ -447,13 +495,16 @@ rxcui_pa	unidad
 141626	colesevelam
 141704	everolimus
 1418	benzoyl peroxide
+1420991	allantoin / diphenhydramine
 1421151	gadoterate meglumine
 1421450	brimonidine / brinzolamide
 1421648	gamma-interferon
 1422	benzphetamine
 1422085	atorvastatin / ezetimibe
 142218	benzoate / caffeine
+1423306	dextromethorphan / pyrilamine
 1424	benztropine
+1424888	fluticasone / vilanterol
 1424910	high-density polyethylene
 1424911	dabrafenib
 1425099	trametinib
@@ -548,6 +599,7 @@ rxcui_pa	unidad
 1546438	glycopyrronium
 1546446	omacetaxine
 1546450	radium
+1546458	picosulfurate
 1546887	abacavir / dolutegravir / lamivudine
 1547099	suvorexant
 1547220	eliglustat
@@ -565,12 +617,15 @@ rxcui_pa	unidad
 1591922	ledipasvir
 1591942	ledipasvir / sofosbuvir
 1592254	pirfenidone
+1592257	levomefolate
 1592737	nintedanib
 1593109	acetaminophen / aspirin / diphenhydramine
 1593128	meningococcal group B vaccine
 1594675	ferric citrate
+1595248	hyaluronate / lidocaine
 1596	bisacodyl
 1596450	gentamicin
+1596454	betamethasone / clotrimazole / gentamicin
 1597093	L1 protein, human papillomavirus type 11 vaccine / L1 protein, human papillomavirus type 16 vaccine / L1 protein, human papillomavirus type 18 vaccine / L1 protein, human papillomavirus type 31 vaccine / L1 protein, human papillomavirus type 33 vaccine / L1 protein, human papillomavirus type 45 vaccine / L1 protein, human papillomavirus type 52 vaccine / L1 protein, human papillomavirus type 58 vaccine / L1 protein, human papillomavirus type 6 vaccine
 1597258	blinatumomab
 1597378	ombitasvir / paritaprevir / ritonavir
@@ -618,6 +673,7 @@ rxcui_pa	unidad
 1659191	sonidegib
 166283	lidocaine / prilocaine
 1664314	empagliflozin / metformin
+1664630	acetaminophen / dextromethorphan / diphenhydramine / guaifenesin / phenylephrine
 1665222	uridine triacetate
 1665496	rolapitant
 1665509	flibanserin
@@ -671,6 +727,7 @@ rxcui_pa	unidad
 1736006	isopropanolamine
 1737729	picaridin
 1739745	brivaracetam
+1743368	acetaminophen / chlorpheniramine / dextromethorphan / guaifenesin / phenylephrine
 1745099	ixekizumab
 1746889	reslizumab
 1746906	obiltoxaximab
@@ -684,6 +741,7 @@ rxcui_pa	unidad
 1767	brompheniramine
 17767	amlodipine
 1788846	hemp
+1790638	formoterol / glycopyrronium
 1791685	pimavanserin
 1792385	ciprofloxacin / fluocinolone
 1792776	atezolizumab
@@ -716,6 +774,7 @@ rxcui_pa	unidad
 1863556	nusinersen
 1865198	benzyl alcohol / zinc chloride
 1865953	crisaborole
+1870197	betamethasone / gentamicin
 1872251	brodalumab
 1872441	telotristat ethyl
 1873752	plecanatide
@@ -776,6 +835,7 @@ rxcui_pa	unidad
 194279	palivizumab
 1942950	inotuzumab ozogamicin
 194337	vorinostat
+1945038	fluticasone / umeclidinium / vilanterol
 1945077	copanlisib
 1945217	meropenem / vaborbactam
 1946825	abemaciclib
@@ -896,10 +956,12 @@ rxcui_pa	unidad
 2099704	talazoparib
 2099940	Capsicum extract / menthol
 2099995	baloxavir marboxil
+2100014	glycerin / lidocaine / petrolatum / phenylephrine
 21009	chromic chloride
 2101	carisoprodol
 2101271	Crotalidae immune F(ab')2
 2102775	revefenacin
+2102927	levomenthol / lidocaine
 2103164	lorlatinib
 2103294	ficusin
 2104332	cenegermin
@@ -936,6 +998,7 @@ rxcui_pa	unidad
 21406	ubidecarenone
 214130	acetaminophen / butalbital / caffeine
 214137	acetaminophen / caffeine / pyrilamine
+214156	acetaminophen / pamabrom / pyrilamine
 214160	aspirin / butalbital / caffeine / codeine
 214178	acetaminophen / butalbital
 214179	acetaminophen / chlorpheniramine
@@ -945,15 +1008,18 @@ rxcui_pa	unidad
 214183	acetaminophen / oxycodone
 214186	acetaminophen / phenylephrine
 214187	acetaminophen / pseudoephedrine
+214196	acrivastine / pseudoephedrine
 214199	albuterol / ipratropium
 214212	amiloride / hydrochlorothiazide
 214223	amlodipine / benazepril
 214250	aspirin / caffeine
 214251	aspirin / carisoprodol
 214254	aspirin / meprobamate
+214256	aspirin / oxycodone
 214261	atropine / difenoxin
 214287	benazepril / hydrochlorothiazide
 214288	bendroflumethiazide / nadolol
+214298	benzocaine / dextromethorphan
 214317	bisoprolol / hydrochlorothiazide
 214324	brompheniramine / phenylephrine
 214326	brompheniramine / pseudoephedrine
@@ -961,7 +1027,10 @@ rxcui_pa	unidad
 214342	calcium acetate
 214347	calcium carbonate / magnesium hydroxide
 214354	candesartan
+214367	casanthranol / docusate
+214390	chlorpheniramine / dextromethorphan
 214392	chlorpheniramine / hydrocodone
+214393	chlorpheniramine / phenylephrine
 214395	chlorpheniramine / pseudoephedrine
 214427	citric acid / potassium citrate
 214442	codeine / guaifenesin
@@ -972,8 +1041,10 @@ rxcui_pa	unidad
 214470	denileukin diftitox
 214488	dextromethorphan / guaifenesin
 214491	dextromethorphan / promethazine
+214494	dextromethorphan / guaifenesin / phenylephrine
 214502	diclofenac / misoprostol
 214536	enalapril / hydrochlorothiazide
+214538	ephedrine / guaifenesin
 214547	epinephrine / prilocaine
 214549	estrogens, esterified (USP)
 214551	estradiol / norethindrone
@@ -984,6 +1055,7 @@ rxcui_pa	unidad
 214559	ethinyl estradiol / norgestimate
 214565	fexofenadine / pseudoephedrine
 214582	glatiramer
+214597	guaifenesin / phenylephrine
 214599	guaifenesin / pseudoephedrine
 214614	homatropine / hydrocodone
 214617	hydrochlorothiazide / irbesartan
@@ -998,6 +1070,7 @@ rxcui_pa	unidad
 214671	lamivudine / zidovudine
 214681	loperamide / simethicone
 214682	loratadine / pseudoephedrine
+214699	meperidine / promethazine
 214721	naloxone / pentazocine
 214769	phenylephrine / promethazine
 214792	potassium chloride / sodium chloride
@@ -1016,6 +1089,8 @@ rxcui_pa	unidad
 2168435	Cannabis sativa susp. indica top extract
 2169285	alpelisib
 2170226	onasemnogene abeparvovec
+2173661	acetaminophen / dextromethorphan / phenylephrine / triprolidine
+2173666	acetaminophen / dextromethorphan / triprolidine
 2174090	polatuzumab vedotin
 2176	cefaclor
 217626	hydrocortisone / iodoquinol
@@ -1098,6 +1173,7 @@ rxcui_pa	unidad
 2283229	bempedoic acid / ezetimibe
 2284718	remdesivir
 228476	gatifloxacin
+2286	cetylpyridinium
 2286252	osilodrostat
 228783	frovatriptan
 228790	dutasteride
@@ -1129,6 +1205,7 @@ rxcui_pa	unidad
 2358	chlorhexidine
 2359268	pemigatinib
 2360231	sacituzumab
+2360902	polyethylene glycol 400 / tetrahydrozoline / zinc sulfate
 2361285	tucatinib
 2362165	capmatinib
 2362167	opicapone
@@ -1141,6 +1218,7 @@ rxcui_pa	unidad
 23678	dromostanolone
 23684	drotaverin
 2369389	ripretinib
+2369637	benzalkonium / benzocaine / menthol / zinc chloride
 2370147	selpercatinib
 237027	loteprednol
 237099	alpha tocopherol
@@ -1183,6 +1261,7 @@ rxcui_pa	unidad
 2418	cholecalciferol
 2447	cholestyramine resin
 24605	etodolac
+2461538	atoltivimab / maftivimab / odesivimab
 2463114	bamlanivimab
 2465242	casirivimab
 2465249	imdevimab
@@ -1227,6 +1306,7 @@ rxcui_pa	unidad
 25138	fluorescein
 25255	formoterol
 2531288	fosdenopterin
+2531301	naphazoline / povidone / propylene glycol
 2531369	melphalan flufenamide
 253146	amphetamine / dextroamphetamine
 253182	insulin, regular, human
@@ -1333,6 +1413,7 @@ rxcui_pa	unidad
 2598	clonazepam
 2599	clonidine
 2599518	brincidofovir
+2600046	diclofenac / lidocaine
 2600867	mavacamten
 260101	oseltamivir
 2601723	tirzepatide
@@ -1512,6 +1593,7 @@ rxcui_pa	unidad
 2705378	vimseltinib
 2705551	mirdametinib
 2708333	concizumab
+27084	homatropine
 2709	colistin
 2709212	gepotidacin
 2709439	fitusiran
@@ -1600,6 +1682,7 @@ rxcui_pa	unidad
 284636	hydrochlorothiazide / telmisartan
 284637	hylan G-F 20
 284640	lopinavir / ritonavir
+284641	naproxen / pseudoephedrine
 285129	glyburide / metformin
 285208	Arnica montana extract
 285219	Apis mellifera preparation
@@ -1638,6 +1721,7 @@ rxcui_pa	unidad
 30121	moclobemide
 30125	modafinil
 3013	cyproheptadine
+30131	moexipril
 3014	cyproterone
 301542	rosuvastatin
 3022	cysteamine
@@ -1758,6 +1842,8 @@ rxcui_pa	unidad
 34311	potassium hydroxide
 34316	potassium nitrate
 34322	potassium phosphate
+34345	pralidoxime
+34347	pramoxine
 34369	prednicarbate
 3443	diltiazem
 3444	dimenhydrinate
@@ -1868,6 +1954,7 @@ rxcui_pa	unidad
 388499	indapamide / perindopril
 38866	trolamine salicylate
 38876	tropatepine
+389103	epinephrine / mepivacaine
 389132	budesonide / formoterol
 389190	fibrinogen / thrombin
 38967	tulobuterol
@@ -1894,6 +1981,7 @@ rxcui_pa	unidad
 400008	insulin glulisine, human
 40001	zopiclone
 40048	carboplatin
+400674	dexbrompheniramine / pseudoephedrine
 40114	guanfacine
 40138	iloprost
 401713	carglumic acid
@@ -2011,13 +2099,18 @@ rxcui_pa	unidad
 465711	ciprofloxacin / hydrocortisone
 466426	benzocaine / menthol
 466427	benzocaine / resorcinol
+466453	brompheniramine / dextromethorphan / phenylpropanolamine
+466486	dextromethorphan / phenylephrine
 466489	codeine / guaifenesin / pseudoephedrine
 466514	chlorpheniramine / hydrocodone / pseudoephedrine
+466522	diphenhydramine / zinc acetate
 466524	acetaminophen / dextromethorphan / doxylamine / pseudoephedrine
 466530	acetic acid / hydrocortisone
 466537	menthol / methyl salicylate
+466540	bacitracin / neomycin / polymyxin B / pramoxine
 466541	neomycin / polymyxin B
 466549	aspirin / caffeine / orphenadrine
+466569	acetaminophen / dextromethorphan / pseudoephedrine
 466584	acetaminophen / aspirin / caffeine
 466600	camphor / menthol
 466977	tegafur / uracil
@@ -2090,6 +2183,7 @@ rxcui_pa	unidad
 52364	magnesium salicylate
 52582	mesalamine
 52769	milrinone
+52885	monofluorophosphate
 5293	hexachlorophene
 5321	hexylresorcinol
 5333	histamine
@@ -2223,11 +2317,13 @@ rxcui_pa	unidad
 617772	acetaminophen / pheniramine / phenylephrine
 617777	omeprazole / sodium bicarbonate
 61805	nitisinone
+618060	thioctate
 618278	azelate
 618371	pentetate
 618425	nalidixate
 6185	labetalol
 618564	trichloroacetate
+618597	eicosapentaenoate
 619693	peramivir
 619749	benserazide / levodopa
 620	amantadine
@@ -2255,6 +2351,7 @@ rxcui_pa	unidad
 6378	levorphanol
 6384	gonadorelin
 6387	lidocaine
+639194	acetaminophen / propoxyphene
 6398	lincomycin
 640062	regadenoson
 641	amikacin
@@ -2266,6 +2363,7 @@ rxcui_pa	unidad
 6448	lithium
 644895	diphenhydramine / ibuprofen
 645114	miconazole / petrolatum / zinc oxide
+645247	dextromethorphan / menthol
 645422	ammonium chloride / caffeine
 645555	bacitracin / polymyxin B
 6466	lomustine
@@ -2349,6 +2447,7 @@ rxcui_pa	unidad
 6883	methylergonovine
 689	aminophylline
 689313	fructose / glucose / phosphoric acid
+689325	gentamicin / prednisolone
 689389	chlorpheniramine / dextromethorphan / phenylephrine
 689436	glycerin / propylene glycol
 689524	aspirin / citric acid / sodium bicarbonate
@@ -2361,16 +2460,23 @@ rxcui_pa	unidad
 689582	acetaminophen / chlorpheniramine / dextromethorphan / pseudoephedrine
 689583	acetaminophen / chlorpheniramine / phenylephrine
 689606	atropine / hyoscyamine / phenobarbital / scopolamine
+689623	bacitracin / hydrocortisone / neomycin / polymyxin B
 689765	acetaminophen / chlorpheniramine / pseudoephedrine
+689775	acetaminophen / dextromethorphan / guaifenesin
+689776	acetaminophen / dextromethorphan / guaifenesin / phenylephrine
 689785	acetaminophen / diphenhydramine / phenylephrine
+689802	acetaminophen / pseudoephedrine / triprolidine
 689841	citric acid / potassium citrate / sodium citrate
 689953	polyethylene glycol 400 / propylene glycol
 689958	polyvinyl alcohol / povidone
 690060	benoxinate / fluorescein
 690077	benzalkonium / lidocaine
 6901	methylphenidate
+690105	colistin / hydrocortisone / neomycin / thonzonium
+690133	hypromellose / naphazoline
 690161	prednisolone / sulfacetamide
 6902	methylprednisolone
+690247	benzocaine / butamben / tetracaine
 690312	cyclopentolate / phenylephrine
 69036	rufinamide
 6904	methyltestosterone
@@ -2381,6 +2487,7 @@ rxcui_pa	unidad
 690740	sulfacetamide / sulfur
 690808	brompheniramine / dextromethorphan / pseudoephedrine
 691005	calcium carbonate / famotidine / magnesium hydroxide
+691122	menthol / pramoxine
 691178	Eucalyptus oil / camphor / menthol
 691188	camphor / menthol / methyl salicylate
 69120	tiotropium
@@ -2410,6 +2517,7 @@ rxcui_pa	unidad
 7004	mitotane
 7005	mitoxantrone
 700810	lisdexamfetamine
+700826	levonordefrin / mepivacaine
 70167	lenograstim
 7019	molindone
 70223	aldesleukin
@@ -2448,10 +2556,13 @@ rxcui_pa	unidad
 7243	naltrexone
 72435	anakinra
 7244	nandrolone
+7247	naphazoline
 725	amphetamine
+725123	carboxymethylcellulose / glycerin
 7258	naproxen
 72625	duloxetine
 7268	natamycin
+728498	dexchlorpheniramine / phenylephrine
 7285	nefopam
 72937	tolcapone
 729455	amlodipine / valsartan
@@ -2558,6 +2669,7 @@ rxcui_pa	unidad
 8013	pentoxifylline
 802519	aliskiren / hydrochlorothiazide
 802624	gadoxetate
+802646	metformin / repaglinide
 8047	pergolide
 805452	romiplostim
 805573	rotavirus vaccine, live attenuated, G1P[8] human 89-12 strain
@@ -2574,6 +2686,7 @@ rxcui_pa	unidad
 8149	phenoxybenzamine
 8150	phenprocoumon
 815024	estradiol / progesterone
+815166	dextromethorphan / doxylamine
 8152	phentermine
 815276	polyethylene glycol 3350 / potassium chloride / sodium bicarbonate / sodium chloride / sodium sulfate
 8153	phentolamine
@@ -2585,19 +2698,25 @@ rxcui_pa	unidad
 817400	estrogens / testosterone
 817466	acetaminophen / thiocolchicoside
 817496	hydrochlorothiazide / olmesartan
+8175	phenylpropanolamine
 817579	acetaminophen / codeine
 817886	sodium phosphate, dibasic / sodium phosphate, monobasic
+817911	acetaminophen / caffeine / phenylephrine
 817958	aspirin / calcium carbonate
 818102	acetaminophen / ibuprofen
 818284	hydrochlorothiazide / ramipril
 8183	phenytoin
+818496	aspirin / chlorpheniramine / phenylephrine
 81864	alitretinoin
 818771	citric acid / potassium bicarbonate / sodium bicarbonate
+819002	acetaminophen / diphenhydramine / guaifenesin / phenylephrine
 819300	golimumab
+819516	acetaminophen / diclofenac
 8196	phloroglucinol
 819911	besifloxacin
 82003	docusate
 820299	citric acid / sodium bicarbonate
+820778	glucose / lidocaine
 82088	Plantago seed
 82122	levofloxacin
 8214	lecithin
@@ -2674,6 +2793,7 @@ rxcui_pa	unidad
 8570	polyvinyl alcohol
 85762	ritonavir
 857974	saxagliptin
+858027	glycerin / naphazoline
 8588	potassium
 8591	potassium chloride
 859393	adapalene / benzoyl peroxide
@@ -2687,6 +2807,7 @@ rxcui_pa	unidad
 863035	bepotastine
 8638	prednisolone
 8640	prednisone
+866331	morphine / naltrexone
 866645	titanium dioxide / zinc oxide
 867218	dogfennel pollen extract
 867311	live oak pollen extract
@@ -2739,6 +2860,7 @@ rxcui_pa	unidad
 89778	ecothiopate
 89781	belladonna extract, USP
 89821	witch hazel
+8984	pyrantel
 898492	collagenase Clostridium histolyticum
 8987	pyrazinamide
 89886	rabies immune globulin, human

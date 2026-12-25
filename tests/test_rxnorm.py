@@ -185,6 +185,67 @@ def test_producto_combinado_se_resuelve_a_su_min(rx):
     assert r["ingredientes"] == {"1": "aspirin", "2": "caffeine"}
 
 
+# --- PIN y MIN (dictamen final de la 1.1, 4.1 y C2) -----------------------------
+def _con_pin(rx, n_min):
+    """Un PIN («aspirin sodium») con un IN y `n_min` combinaciones MIN relacionadas, más una marca."""
+    rx.c["20"] = ("aspirin sodium", "PIN", "N")
+    rx.n[("aspirin sodium", 0)] = ["20"]
+    rx.r[("20", "IN")] = ["1"]
+    ids = []
+    for i in range(n_min):
+        id_min = str(100 + i)
+        rx.c[id_min] = (f"aspirin / otro{i}", "MIN", "N")
+        rx.r[(id_min, "IN")] = ["1", "2"]
+        ids.append(id_min)
+    rx.r[("20", "MIN")] = ids
+
+
+def test_pin_con_catorce_min_se_resuelve_a_su_in(rx):
+    _con_pin(rx, 14)
+    for campo in ("drugname_norm", "prod_ai"):
+        r = res(rx, "aspirin sodium", campo)
+        assert (r["estado"], r["rxcui_pa"]) == ("ok", "1")
+        assert r["ingredientes"] == {"1": "aspirin"}
+    # Pide lo mismo que antes (IN y MIN en una petición): la caché de RxNav sirve para regenerar sin red.
+    assert rxnorm.Resolutor(rx)._principio("20") == ("ok", "1", {"1": "aspirin"})
+
+
+def test_pin_sin_min_y_con_un_min_da_su_in(rx):
+    for n_min in (0, 1):
+        rx2 = RxNavFalso(*catalogo())
+        _con_pin(rx2, n_min)
+        assert res(rx2, "aspirin sodium", "drugname_norm")["rxcui_pa"] == "1"
+
+
+def test_pin_con_dos_in_es_ambiguo_y_sin_in_queda_sin_mapear(rx):
+    _con_pin(rx, 3)
+    rx.r[("20", "IN")] = ["1", "2"]
+    assert res(rx, "aspirin sodium", "drugname_norm")["estado"] == "ambiguo"
+    rx.r[("20", "IN")] = []
+    assert res(rx, "aspirin sodium", "drugname_norm")["estado"] == "sin_pa"
+
+
+def test_pin_no_vigente_queda_sin_mapear(rx):
+    _con_pin(rx, 2)
+    rx.c["20"] = ("aspirin sodium", "PIN", "O")
+    assert res(rx, "aspirin sodium", "drugname_norm")["estado"] == "sin_pa"
+
+
+def test_marca_con_un_min_da_el_min_y_con_dos_es_ambiguo(rx):
+    # El control de MIN se queda para los productos: una marca con un MIN da el MIN...
+    rx.c["30"] = ("Aspirex", "BN", "N")
+    rx.n[("aspirex", 0)] = ["30"]
+    rx.r[("30", "IN")] = ["1", "2"]
+    rx.r[("30", "MIN")] = ["4"]
+    r = res(rx, "aspirex", "drugname_norm")
+    assert (r["estado"], r["rxcui_pa"]) == ("ok", "4")
+    # ...y con dos MIN es ambiguo.
+    rx.c["31"] = ("aspirin / caffeine / otro", "MIN", "N")
+    rx.r[("31", "IN")] = ["1", "2", "3"]
+    rx.r[("30", "MIN")] = ["4", "31"]
+    assert res(rx, "aspirex", "drugname_norm")["estado"] == "ambiguo"
+
+
 def test_sin_forma_solo_si_el_exacto_falla(rx):
     rx.n[("aspirin tablet", 0)] = []
     r = res(rx, "aspirin tablet", "drugname_norm")
@@ -398,3 +459,18 @@ def test_main_solo_candidatos_no_usa_red(tmp_path, capsys, monkeypatch):
     assert "Filas PS: 4" in salida
     assert "combinaciones: 3" in salida
     assert "claves a resolver:" in salida
+
+
+def test_main_pasa_la_version_esperada_y_para_si_no_coincide(tmp_path, monkeypatch):
+    _mini_drug_curado(tmp_path / "drug_curado")
+    falso = RxNavFalso(*catalogo(), version="07-Dec-2026")
+    monkeypatch.setattr(rxnav, "Cliente", lambda: falso)
+    args = ["--drug-curado", str(tmp_path / "drug_curado"), "--salida", str(tmp_path / "eq")]
+    # Otra versión: se para antes de pedir nada y no escribe el diccionario.
+    with pytest.raises(rxnav.ErrorRxNav):
+        rxnorm.main(args + ["--version-esperada", "01-Jan-2027"])
+    assert falso.consultas == [] and not (tmp_path / "eq").exists()
+    # La misma versión: sigue y escribe el diccionario con esa versión.
+    falso.peticiones = falso.aciertos_cache = 0
+    assert rxnorm.main(args + ["--version-esperada", "07-Dec-2026"]) == 0
+    assert equivalencias.verificar(tmp_path / "eq")["version_rxnorm"] == "07-Dec-2026"

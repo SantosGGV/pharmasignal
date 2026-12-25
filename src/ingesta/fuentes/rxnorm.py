@@ -14,7 +14,9 @@ Cascada cerrada (dictamen previo de la 1.1, D3), con el primer paso que resuelve
 Sin búsqueda aproximada. Un nombre con más de un principio activo es ambiguo y
 queda sin mapear; si prod_ai y el nombre discrepan, gana prod_ai y se marca
 «conflicto». Los términos de RxNorm se resuelven a IN (o MIN) solo por las
-relaciones que da RxNorm; nada de heurística propia.
+relaciones que da RxNorm; nada de heurística propia. Un PIN (ingrediente con sal o éster)
+se resuelve a su IN sin mirar los MIN: son las combinaciones en que aparece su ingrediente.
+Para una marca o un producto, en cambio, más de un MIN o un MIN con otros ingredientes es ambiguo.
 
 Un principio activo agrupado no dice nada de causalidad, y una combinación no se
 reparte entre sus componentes (limitación declarada en docs/criterio.md).
@@ -38,6 +40,8 @@ AMBIGUO = "ambiguo"
 SIN_PA = "sin_pa"
 # Un ambiguo se guarda en el diccionario con rxcui_pa 0 (RxNorm no lo usa) y método «ambiguo».
 RXCUI_AMBIGUO = "0"
+# Término de RxNorm de un ingrediente con sal o éster («metformin hydrochloride»): se resuelve a su IN.
+TTY_PIN = "PIN"
 METODO_AMBIGUO = "ambiguo"
 
 _RE_ESPACIOS = re.compile(r"\s+")
@@ -124,6 +128,14 @@ class Resolutor:
         mins = dict(rel.get("MIN", []))
         if props["tty"] == "MIN":
             return (OK, rxcui, ins) if ins else (SIN_PA, None, {})
+        if props["tty"] == TTY_PIN:
+            # Un PIN (p. ej. «metformin hydrochloride») va a su IN por las relaciones de RxNorm. Los MIN
+            # que le salgan son las combinaciones en que aparece su ingrediente, no del nombre: no se
+            # miran (dictamen final de la 1.1, 4.1 y C2). Con más de un IN, ambiguo.
+            if len(ins) == 1:
+                ((id_in, nombre),) = ins.items()
+                return OK, id_in, {id_in: nombre}
+            return (AMBIGUO if ins else SIN_PA), None, {}
         if len(mins) > 1:
             return AMBIGUO, None, {}
         if len(mins) == 1:
@@ -378,6 +390,8 @@ def main(argv=None):
     ap.add_argument("--drug-curado", required=True, help="carpeta Delta de plata/drug_curado")
     ap.add_argument("--salida", default=None, help="carpeta del diccionario (por defecto, la de config)")
     ap.add_argument("--solo-candidatos", action="store_true", help="solo cuenta los candidatos")
+    ap.add_argument("--version-esperada", default=None,
+                    help="versión de RxNorm que tiene que servir RxNav (si no, se para antes de pedir nada)")
     args = ap.parse_args(argv)
 
     filas = filas_ps(args.drug_curado)
@@ -394,7 +408,7 @@ def main(argv=None):
             print(f"  {i:,}/{total:,} ({time.monotonic() - inicio:.0f} s, peticiones {cliente.peticiones:,}, "
                   f"caché {cliente.aciertos_cache:,})", flush=True)
 
-    descarga = descargar(cliente, lista, progreso=progreso)
+    descarga = descargar(cliente, lista, version_esperada=args.version_esperada, progreso=progreso)
     salida = args.salida if args.salida is not None else config.RXNORM_EQUIVALENCIAS
     construir(salida, descarga, date.today().isoformat())
     tabla = equivalencias.leer(salida)[0]

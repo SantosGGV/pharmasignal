@@ -45,6 +45,15 @@ sin mapear. El campo `metodo` de cada fila es `prod_ai`, `nombre` o
 `nombre_sin_forma`, con el sufijo `_norm` si solo lo encontró la búsqueda
 normalizada de cadena.
 
+Un término PIN de RxNorm (ingrediente con sal o éster, como «metformin hydrochloride»)
+se resuelve a su IN por las relaciones de RxNorm sin mirar los MIN que tenga
+relacionados: son las combinaciones en que aparece su ingrediente, no son del nombre
+(dictamen final de la 1.1, 4.1 y C2). Con más de un IN es ambiguo. El control de MIN
+(más de un MIN, o un MIN con otros ingredientes, es ambiguo) se queda para los términos
+de producto (marcas, SCD, SBD y envases). Se regeneró el 25/12/2026 con la caché de
+RxNorm 07-Dec-2026: 851 claves que eran ambiguas pasan a tener principio activo y
+ninguna otra cambia.
+
 ### Semántica de `search` en `findRxcuiByString`
 
 El cliente solo admite `search=0` (coincidencia exacta) y `search=1` (coincidencia
