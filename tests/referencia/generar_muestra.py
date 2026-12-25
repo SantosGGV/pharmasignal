@@ -37,6 +37,10 @@ FAERS ASCII: dos trimestres (2025q2 y 2025q3) con las siete tablas.
   formato de data/diccionarios/rxnorm/ (huella sha256 de la clave, 16 hex). Los
   principios activos y sus RxCUI (99000x) son inventados.
 
+- Desde el dictamen final de la 1.1 (condición C1, R5 revisada): nueve nombres con cola de
+  signos (NOMBRES_R5) van como fármaco concomitante de otros tantos reportes de relleno, así
+  que N, PS y las casillas no cambian.
+
 Uso: python tests/referencia/generar_muestra.py [--tablas]
 """
 
@@ -192,6 +196,22 @@ CASOS_PA = [
     ("C2", "REACCION PA CUATRO", [("PS", "FARMACO COLISION", "")]),
     ("C3", "REACCION PA CUATRO", [("PS", "FARMACO DESCONOCIDO SIETE", "PRINCIPIO CUATRO")]),
     ("C4", "REACCION PA CUATRO", [("PS", "FARMACO DESCONOCIDO OCHO", "PRINCIPIO CUATRO")]),
+]
+
+# 1.1, R5 revisada (dictamen final de la 1.1, 5a, condición C1): nombres con una cola que la
+# regla 1.1 anterior quitaba entera y ahora se conserva en parte. Van como fármaco C de nueve
+# reportes de relleno: no tocan N, ni PS, ni ninguna casilla. El nombre ya normalizado es el
+# de calcular_esperado.py y calculo_independiente.py (dos oráculos, sin el código del pipeline).
+NOMBRES_R5 = [
+    "FARMACO R5 GEL, 0.1%",                  # «%» tras dígito: se conserva
+    "FARMACO R5 0.05 %",                     # «%» tras dígito con un espacio en medio
+    "FARMACO R5 [MESALAZINA]",               # cierre con su apertura
+    "FARMACO R5 INJ. 50MG ^NK^",             # «^» de cierre con otro «^» antes
+    "FARMACO R5 [MESALAZINA].",              # se conserva el cierre y se quita el punto
+    "FARMACO R5 CIERRE]",                    # cierre sin apertura: se quita
+    "FARMACO R5 SOLO%",                      # «%» sin dígito: se quita
+    "FARMACO R5 TAB 5MG TAB)",               # «)» no se protege: se quita
+    "FARMACO R5 BONDIL?",                    # signo cualquiera: se quita
 ]
 
 # Diccionario sintético de equivalencias: (clave, campo, rxcui_pa, metodo). La clave es
@@ -377,6 +397,10 @@ def construir():
     # Roles I y UNK en tres reportes más.
     for j, (rol, nombre) in enumerate((("I", "FARMACO CHI"), ("X", "FARMACO PSI"), ("", "FARMACO PSI"))):
         relleno[(inicio + j) % n_relleno].farmacos.append((rol, nombre))
+    inicio += 3
+    # 1.1, R5 revisada: un fármaco concomitante con cada cola de NOMBRES_R5 en nueve reportes más.
+    for j, nombre in enumerate(NOMBRES_R5):
+        relleno[(inicio + j) % n_relleno].farmacos.append(("C", nombre))
 
     # 1.0: casos que la FDA eliminó. Ninguno entra en N (sus pares rodean a ALFA, BETA y
     # GAMMA y moverían sus casillas si no se quitaran). Se crean al final para no mover

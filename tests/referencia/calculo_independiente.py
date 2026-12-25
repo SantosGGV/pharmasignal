@@ -164,6 +164,29 @@ def _hash(fila):
     return hashlib.sha256("$".join(valores).encode("ascii")).hexdigest()
 
 
+APERTURAS = {"]": "[", "}": "{", "^": "^"}
+
+
+def _sin_cola(texto):
+    """R5 revisada (dictamen final de la 1.1, 5a): sin la cola de signos, salvo lo protegido.
+
+    La cola es el tramo final sin letras ni números (`[\\W_]+$`). Dentro de ella se conserva
+    todo hasta el último carácter protegido, que es un «%» con un dígito antes (con espacios
+    en medio o sin ellos) o un «]», «}» o «^» de cierre cuya apertura («[», «{» u otro «^»)
+    está antes en el nombre. Sin ninguno protegido, la cola entera se quita."""
+    cola = re.search(r"[\W_]+$", texto)
+    if cola is None:
+        return texto
+    corte = cola.start()
+    for pos in range(cola.start(), len(texto)):
+        antes, c = texto[:pos], texto[pos]
+        if c == "%" and re.search(r"\d\s*$", antes) is not None:
+            corte = pos + 1
+        elif c in APERTURAS and APERTURAS[c] in antes:
+            corte = pos + 1
+    return texto[:corte]
+
+
 def _drugname_norm(serie, r):
     """R2-R6 (1.1) sobre una serie: el primer «(» sin cerrar es la coincidencia más a la
     izquierda de `\\s*\\([^)]*$`, y no se corta si el nombre entero es «espacios, «(» y
@@ -175,8 +198,11 @@ def _drugname_norm(serie, r):
         solo = nombre.str.fullmatch(r"\s*\([^)]*").fillna(False).astype(bool)
         nombre = nombre.where(solo, nombre.str.replace(r"\s*\([^)]*$", "", n=1, regex=True))
     nombre = nombre.str.lower().str.strip(" ")
-    cola = r"[\W_]+$" if r["cola_no_alfanumerica"] else r"[.,;]+$"
-    nombre = nombre.str.replace(cola, "", regex=True).str.replace(r"\s+", " ", regex=True)
+    if r["cola_no_alfanumerica"]:
+        nombre = nombre.map(_sin_cola, na_action="ignore")
+    else:
+        nombre = nombre.str.replace(r"[.,;]+$", "", regex=True)
+    nombre = nombre.str.replace(r"\s+", " ", regex=True)
     return nombre.str.strip(" ") if r["recorte_final"] else nombre
 
 

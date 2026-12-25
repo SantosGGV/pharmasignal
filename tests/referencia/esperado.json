@@ -37,15 +37,15 @@
    ]
   },
   "drug": {
-   "filas": 1058,
+   "filas": 1067,
    "por_trimestre": [
     [
      "2025q2",
-     528
+     533
     ],
     [
      "2025q3",
-     530
+     534
     ]
    ]
   },
@@ -368,22 +368,22 @@
    "event_dt_parsed_nulos": 416
   },
   "drug_curado": {
-   "filas": 1044,
+   "filas": 1053,
    "primaryid_distintos": 1033,
    "por_trimestre": [
     [
      "2025q2",
-     519
+     524
     ],
     [
      "2025q3",
-     525
+     529
     ]
    ],
    "rol": [
     [
      "C",
-     2
+     11
     ],
     [
      "I",
@@ -402,7 +402,7 @@
      2
     ]
    ],
-   "drugname_norm_distintos": 899,
+   "drugname_norm_distintos": 907,
    "drugname_norm": [
     [
      "farmaco acompanante",
@@ -549,6 +549,38 @@
      2
     ],
     [
+     "farmaco r5 0.05 %",
+     1
+    ],
+    [
+     "farmaco r5 [mesalazina]",
+     2
+    ],
+    [
+     "farmaco r5 bondil",
+     1
+    ],
+    [
+     "farmaco r5 cierre",
+     1
+    ],
+    [
+     "farmaco r5 gel, 0.1%",
+     1
+    ],
+    [
+     "farmaco r5 inj. 50mg ^nk^",
+     1
+    ],
+    [
+     "farmaco r5 solo",
+     1
+    ],
+    [
+     "farmaco r5 tab 5mg tab",
+     1
+    ],
+    [
      "farmaco rho",
      4
     ],
@@ -576,7 +608,7 @@
    "prod_ai_norm": [
     [
      null,
-     1031
+     1040
     ],
     [
      "principio cuatro",
@@ -610,7 +642,7 @@
    "rxcui_pa": [
     [
      null,
-     1027
+     1036
     ],
     [
      "990001",
@@ -636,7 +668,7 @@
    "principio_activo": [
     [
      null,
-     1027
+     1036
     ],
     [
      "farmaco colision",
@@ -678,7 +710,7 @@
     ],
     [
      "sin_pa",
-     1025
+     1034
     ]
    ],
    "pa_casos": [

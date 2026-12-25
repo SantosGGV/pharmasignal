@@ -277,16 +277,24 @@ def test_esperado_aplica_el_dictamen_de_la_1_1():
     e = _esperado()
     drug = e["plata"]["drug_curado"]
     # R2, R5 y R6: las variantes de ALFA son una sola clave, sin espacio, guion ni paréntesis
-    # abierto al final; ningún drugname_norm acaba en algo que no es letra ni número.
+    # abierto al final; ningún drugname_norm acaba en algo que no es letra ni número, salvo lo que
+    # protege R5 revisada (dictamen final de la 1.1, 5a): un «%» tras un dígito o un cierre con
+    # su apertura antes. Los nueve nombres de NOMBRES_R5 (generar_muestra.py) lo ejercitan.
     nombres = [v for v, _ in drug["drugname_norm"]]
-    assert not [x for x in nombres if x != x.strip(" ") or not x[-1].isalnum()]
+    assert not [x for x in nombres if x != x.strip(" ") or not x[-1].isalnum()
+                and not (x[-1] == "%" and x[:-1].rstrip(" ")[-1:].isdigit())
+                and not (x[-1] in "]}^" and {"]": "[", "}": "{", "^": "^"}[x[-1]] in x[:-1])]
+    assert {v: n for v, n in drug["drugname_norm"] if v.startswith("farmaco r5")} == {
+        "farmaco r5 0.05 %": 1, "farmaco r5 [mesalazina]": 2, "farmaco r5 bondil": 1,
+        "farmaco r5 cierre": 1, "farmaco r5 gel, 0.1%": 1, "farmaco r5 inj. 50mg ^nk^": 1,
+        "farmaco r5 solo": 1, "farmaco r5 tab 5mg tab": 1}
     assert [n for v, n in drug["drugname_norm"] if v.startswith("farmaco alfa")] == [18]
     alfa = next(f for f in e["oro"]["senales_prr_ror"]["filas"] if f["caso"] == "S1")
     assert (alfa["a"], alfa["b"], alfa["c"]) == (13.5, 4.5, 1.5)
     # PA1-PA4: todos los orígenes del dictamen están en la muestra, y solo ellos.
     assert [v for v, _ in drug["pa_origen"]] == sorted(esp.ORIGENES)
     assert dict(map(tuple, drug["pa_origen"])) == {"ambiguo": 2, "conflicto": 1, "nombre": 6,
-                                                  "nombre_sin_forma": 1, "prod_ai": 9, "sin_pa": 1025}
+                                                  "nombre_sin_forma": 1, "prod_ai": 9, "sin_pa": 1034}
     # Sin principio activo, rxcui_pa y principio_activo nulos; con él, los dos informados.
     con_pa = sum(n for v, n in drug["pa_origen"] if v not in ("ambiguo", "sin_pa"))
     assert drug["rxcui_pa"][0] == [None, drug["filas"] - con_pa]
@@ -314,9 +322,26 @@ NOMBRES_A_MANO = [
     ("FARMACO X (A) (B", "farmaco x"),                # R2: el cerrado primero, luego el abierto
     ("FARMACO X (A (B) C", "farmaco x c"),            # R2: «(A (B)» es un paréntesis cerrado
     ("FARMACO X) Y", "farmaco x) y"),                 # R5: solo la cola
-    ("FARMACO 5%", "farmaco 5"),                      # R5: cualquier signo final
+    ("FARMACO 5%", "farmaco 5%"),                     # R5 revisada: el «%» tras un dígito se conserva
+    ("FARMACO X%", "farmaco x"),                      # R5: un «%» sin dígito antes se quita
     ("FARMACO_", "farmaco"),                          # R5: el guion bajo no es letra ni número
     ("FARMACO  X\t Y ;", "farmaco x y"),              # R6: tramos de espacios en el interior
+    # R5 revisada (dictamen final de la 1.1, 5a): lo protegido se conserva y el resto de la cola se quita.
+    ("adapalene gel, 0.1%", "adapalene gel, 0.1%"),
+    ("x 0.05 %", "x 0.05 %"),                         # con un espacio entre el dígito y el «%»
+    ("salofalk [mesalazine]", "salofalk [mesalazine]"),
+    ("carboplatin inj. 50mg ^nk^", "carboplatin inj. 50mg ^nk^"),
+    ("x [y].", "x [y]"),                              # se conserva el cierre y se quita el punto
+    ("x]", "x"),                                      # cierre sin apertura
+    ("x%", "x"),
+    ("warfarin 5mg tab)", "warfarin 5mg tab"),
+    ("bondil?", "bondil"),
+    ("x {y}", "x {y}"), ("x {y", "x {y"), ("x }", "x"),
+    ("x 5%]", "x 5%"),                                # el «]» sin «[» antes se quita, el «%» tras dígito no
+    ("[x 5%]", "[x 5%]"),
+    ("x 5%%", "x 5%"),                                # solo el primer «%» sigue a un dígito
+    ("x ^y", "x ^y"),                                 # el «^» abierto acaba en letra: no hay cola
+    ("x ^", "x"),                                     # un «^» sin otro antes se quita
     ("-(", None),                                     # solo signos: vacío (lo descarta R7)
     (".", None), ("(10 MG).", None), ("   ", None),
 ]
@@ -483,12 +508,12 @@ MUTACIONES = [
     ("r5_puntuacion_1_0", {"cola_no_alfanumerica": False}, FILAS + (ALFA, "a"), 13.5, 12.5),
     ("r6_sin_recorte_final", {"recorte_final": False}, FILAS + (ALFA, "a"), 13.5, 12.5),
     # 1.1: R8 y la cascada PA1-PA4 (D2, D3 y D4).
-    ("prod_ai_sin_ordenar", {"prod_ai_ordenar": False}, PA_ORIGEN + ('"sin_pa"',), 1025, 1026),
+    ("prod_ai_sin_ordenar", {"prod_ai_ordenar": False}, PA_ORIGEN + ('"sin_pa"',), 1034, 1035),
     ("prod_ai_con_comillas", {"prod_ai_comillas": False}, PA_ORIGEN + ('"nombre"',), 6, 7),
-    ("prod_ai_sin_tope", {"prod_ai_max": None}, ("plata", "drug_curado", "prod_ai_norm", "null"), 1031, 1030),
+    ("prod_ai_sin_tope", {"prod_ai_max": None}, ("plata", "drug_curado", "prod_ai_norm", "null"), 1040, 1039),
     ("nombre_antes_que_prod_ai", {"nombre_primero": True},
      ("plata", "drug_curado", "principio_activo", '"principio dos"'), 3, 4),
-    ("combinacion_por_partes", {"combinacion_todo_o_nada": False}, PA_ORIGEN + ('"sin_pa"',), 1025, 1024),
+    ("combinacion_por_partes", {"combinacion_todo_o_nada": False}, PA_ORIGEN + ('"sin_pa"',), 1034, 1033),
     ("ambiguo_como_sin_pa", {"marcar_ambiguo": False}, PA_ORIGEN + ('"ambiguo"',), 2, None),
     ("ambiguo_corta_la_cascada", {"ambiguo_sigue": False}, PA_ORIGEN + ('"ambiguo"',), 2, 3),
     ("conflicto_sin_marcar", {"marcar_conflicto": False}, PA_ORIGEN + ('"conflicto"',), 1, None),

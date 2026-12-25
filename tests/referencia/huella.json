@@ -319,87 +319,87 @@
   "data/bronce/drug": {
    "columnas": {
     "caseid": {
-     "hash": "de28c3e1b70d5ce5",
+     "hash": "1e2fdc519270af8c",
      "nulos": 0
     },
     "cum_dose_chr": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "cum_dose_unit": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "dechal": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "dose_amt": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "dose_form": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "dose_freq": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "dose_unit": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "dose_vbm": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "drug_seq": {
-     "hash": "3f5731d219e6bebf",
+     "hash": "fcef27263bcdba05",
      "nulos": 0
     },
     "drugname": {
-     "hash": "a5df9b696f67daf2",
+     "hash": "4cf856be5c68760f",
      "nulos": 1
     },
     "exp_dt": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "lot_num": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "nda_num": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "primaryid": {
-     "hash": "5d512c37ada3ceed",
+     "hash": "93080ec49c47195a",
      "nulos": 0
     },
     "prod_ai": {
-     "hash": "545042a0e491f7d9",
-     "nulos": 1043
+     "hash": "e4438a265e305496",
+     "nulos": 1052
     },
     "rechal": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "role_cod": {
-     "hash": "6233a8ee92bb9563",
+     "hash": "65178a87ea6bc86b",
      "nulos": 1
     },
     "route": {
-     "hash": "e14510a011d4ceca",
-     "nulos": 1058
+     "hash": "713858258b732b87",
+     "nulos": 1067
     },
     "trimestre": {
-     "hash": "525fe116b563146e",
+     "hash": "0be4add56b5d4c90",
      "nulos": 0
     },
     "val_vbm": {
-     "hash": "b02171486d3498db",
+     "hash": "25bf687df52a3d11",
      "nulos": 1
     }
    },
@@ -510,9 +510,9 @@
      true
     ]
    ],
-   "filas": 1058,
-   "hash_filas": "42818b05a2c2599a",
-   "hash_filas_sin_float": "42818b05a2c2599a"
+   "filas": 1067,
+   "hash_filas": "c56edc776f42777b",
+   "hash_filas_sin_float": "c56edc776f42777b"
   },
   "data/bronce/indi": {
    "columnas": {
@@ -1704,111 +1704,111 @@
   "data/plata/drug_curado": {
    "columnas": {
     "caseid": {
-     "hash": "e01ae1079b5b415d",
+     "hash": "2021f97776be9404",
      "nulos": 0
     },
     "cum_dose_chr": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "cum_dose_unit": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "dechal": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "dose_amt": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "dose_form": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "dose_freq": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "dose_unit": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "dose_vbm": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "drug_seq": {
-     "hash": "a4d33f7ed4a1866b",
+     "hash": "626b34d2f68881b1",
      "nulos": 0
     },
     "drugname": {
-     "hash": "a6526d0677d57c8d",
+     "hash": "4d6b285b64d617aa",
      "nulos": 0
     },
     "drugname_norm": {
-     "hash": "57642bf68e7c4838",
+     "hash": "0eb43ec6baa5d7e7",
      "nulos": 0
     },
     "exp_dt": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "lot_num": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "nda_num": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "pa_origen": {
-     "hash": "11e7fae2ae5b96a8",
+     "hash": "13210d819c7353ee",
      "nulos": 0
     },
     "primaryid": {
-     "hash": "3f4aadcdd06c3adc",
+     "hash": "7501905abf0f8549",
      "nulos": 0
     },
     "principio_activo": {
-     "hash": "16e66652b92abbeb",
-     "nulos": 1027
+     "hash": "a6d9add832c918a8",
+     "nulos": 1036
     },
     "prod_ai": {
-     "hash": "ad479a7bee7f2eb3",
-     "nulos": 1029
+     "hash": "3d3ae201681d8b70",
+     "nulos": 1038
     },
     "prod_ai_norm": {
-     "hash": "f55a66bae77d2b01",
-     "nulos": 1031
+     "hash": "854dae40611b87be",
+     "nulos": 1040
     },
     "rechal": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "rol": {
-     "hash": "953d789cd61349e0",
+     "hash": "98215a362dc37ce8",
      "nulos": 0
     },
     "role_cod": {
-     "hash": "6a1ca0a843fbdd75",
+     "hash": "6d0082419bac107d",
      "nulos": 1
     },
     "route": {
-     "hash": "3a3c687b1bc205a4",
-     "nulos": 1044
+     "hash": "ca2fb00095606261",
+     "nulos": 1053
     },
     "rxcui_pa": {
-     "hash": "de6e5622ea3636c6",
-     "nulos": 1027
+     "hash": "6e619da863d49383",
+     "nulos": 1036
     },
     "trimestre": {
-     "hash": "c67654c757058245",
+     "hash": "7ffb21860cffba67",
      "nulos": 0
     },
     "val_vbm": {
-     "hash": "4b9404419b4e6878",
+     "hash": "c131fb7723440cae",
      "nulos": 0
     }
    },
@@ -1949,9 +1949,9 @@
      true
     ]
    ],
-   "filas": 1044,
-   "hash_filas": "68f0b279530aba80",
-   "hash_filas_sin_float": "68f0b279530aba80"
+   "filas": 1053,
+   "hash_filas": "6dbe588070535a6d",
+   "hash_filas_sin_float": "6dbe588070535a6d"
   },
   "data/plata/indi_curado": {
    "columnas": {

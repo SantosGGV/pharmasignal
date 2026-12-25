@@ -61,6 +61,7 @@ import hashlib
 import json
 import re
 import sys
+import unicodedata
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path
@@ -244,13 +245,33 @@ def rol(s):
     return s if s in ("PS", "SS", "C", "I") else "UNK"
 
 
+_ESPACIOS_R5 = " \t\n\x0b\x0c\r"
+_APERTURA_R5 = {"]": "[", "}": "{", "^": "^"}
+
+
+def _protegido(s, i):
+    """R5 revisada (dictamen final de la 1.1, 5a): ¿el carácter s[i] de la cola se conserva?
+
+    Un «%» precedido de un dígito, con o sin espacios en medio, o un «]», «}» o «^» de
+    cierre cuya apertura («[», «{» u otro «^») aparece antes en el nombre."""
+    c = s[i]
+    if c == "%":
+        j = i - 1
+        while j >= 0 and s[j] in _ESPACIOS_R5:
+            j -= 1
+        return j >= 0 and unicodedata.category(s[j]).startswith("N")
+    return c in _APERTURA_R5 and _APERTURA_R5[c] in s[:i]
+
+
 def drugname_norm(nombre):
     """R2-R6 de la 1.1, en el orden del dictamen previo de la 1.1 (D7). None si el nombre es nulo.
 
     R2: cada paréntesis cerrado con su contenido y los espacios que lo preceden; después,
     desde el primer «(» que no tiene «)» detrás hasta el final, con los espacios que lo
     preceden, solo si queda texto antes. R3 y R4: minúsculas y recorte. R5: la cola de
-    caracteres que no son letra ni número (`[^\\p{L}\\p{N}]+$`, espacios incluidos). R6:
+    caracteres que no son letra ni número (`[^\\p{L}\\p{N}]+$`, espacios incluidos), que se
+    detiene en un carácter protegido (`_protegido`: «%» tras un dígito y cierres con su
+    apertura antes; dictamen final de la 1.1, 5a). R6:
     cada tramo de espacios pasa a uno y se recorta otra vez.
     """
     if nombre is None:
@@ -261,7 +282,7 @@ def drugname_norm(nombre):
         s = s[:abierto.start()]
     s = s.lower().strip(" ")                               # R3 y R4 (trim: solo el espacio ASCII)
     fin = len(s)
-    while fin > 0 and not s[fin - 1].isalnum():            # R5: \p{L} y \p{N}
+    while fin > 0 and not s[fin - 1].isalnum() and not _protegido(s, fin - 1):  # R5: \p{L} y \p{N}
         fin -= 1
     return _recortar(_colapsar(s[:fin]))                   # R6, con el recorte final
 

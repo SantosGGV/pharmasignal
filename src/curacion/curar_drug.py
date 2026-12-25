@@ -22,8 +22,9 @@ tipográficos, espacios, puntuación). Se aplica:
 - Eliminación de puntuación final (puntos, comas, guiones).
 - Eliminación contenido entre paréntesis para quedarse con el nombre principal del fármaco.
 - Los registros sin nombre de fármaco se descartan.
-- 1.1: se quita también el paréntesis sin cerrar (solo si queda texto antes), toda la cola
-de signos que no son letra ni número y se recorta de nuevo tras colapsar los espacios.
+- 1.1: se quita también el paréntesis sin cerrar (solo si queda texto antes), la cola
+de signos que no son letra ni número (menos un «%» tras un dígito y un cierre «]», «}» o «^»
+con su apertura antes en el nombre) y se recorta de nuevo tras colapsar los espacios.
 
 4. Principio activo (1.1):
 Se añade prod_ai_norm (prod_ai en minúsculas, sin comillas de borde, por componentes
@@ -110,19 +111,35 @@ drug_rol.groupBy("rol").count().orderBy("rol").show()
 # Paso 1b (1.1): un paréntesis sin cerrar se quita hasta el final, solo si queda texto antes
 # (con «(50 MG» a secas no hay nombre al que quedarse y no se toca).
 # Paso 2: convertimos a minúsculas y eliminamos espacios extremos.
-# Paso 3: eliminamos la cola de signos (lo que no es letra ni número, 1.1).
+# Paso 3: eliminamos la cola de signos (lo que no es letra ni número, 1.1). La cola se
+# detiene en el último carácter protegido (dictamen final de la 1.1, 5a): un «%» precedido de
+# un dígito (con o sin espacios en medio) y un «]», «}» o «^» de cierre cuya apertura («[»,
+# «{» u otro «^») aparece antes en el nombre. Lo que va detrás de ese carácter se quita.
 # Paso 4: eliminamos espacios múltiples internos.
 # Paso 5 (1.1): recortamos otra vez, para que un tabulador inicial no deje un espacio.
 sin_cerrados = regexp_replace(col("drugname"), r'\s*\(.*?\)', '')
 sin_abierto = when(
     sin_cerrados.rlike(r'^\s*\([^)]*$'), sin_cerrados
 ).otherwise(regexp_replace(sin_cerrados, r'\s*\([^)]*$', ''))
+# Hasta el último carácter protegido de la cola, si lo hay. Un patrón por cada protegido: cada
+# uno toma el prefijo más largo que termina en su carácter y deja detrás solo signos. Los
+# prefijos son del mismo nombre, así que el mayor en orden de texto es el más largo, y la
+# cadena vacía de un patrón sin coincidencia pierde siempre.
+COLA = r'[^\p{L}\p{N}]*$'
+HASTA_PROTEGIDO = [
+    r'(?s)^(.*\[.*\])' + COLA,
+    r'(?s)^(.*\{.*\})' + COLA,
+    r'(?s)^(.*\^.*\^)' + COLA,
+    r'(?s)^(.*\p{N}\s*%)' + COLA,
+]
+base_nombre = col("drugname_norm")
+conservado = F.greatest(*[F.regexp_extract(base_nombre, p, 1) for p in HASTA_PROTEGIDO])
 drug_norm = drug_rol \
+    .withColumn("drugname_norm", trim(lower(sin_abierto))) \
     .withColumn("drugname_norm",
-        regexp_replace(
-            trim(lower(sin_abierto)),
-            r'[^\p{L}\p{N}]+$', ''
-        )
+        when(
+            base_nombre.rlike(r'[^\p{L}\p{N}]$') & (conservado != ""), conservado
+        ).otherwise(regexp_replace(base_nombre, r'[^\p{L}\p{N}]+$', ''))
     ) \
     .withColumn("drugname_norm",
         trim(regexp_replace(col("drugname_norm"), r'\s+', ' '))
