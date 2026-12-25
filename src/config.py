@@ -262,6 +262,8 @@ def _validar_rxnorm(sec):
         "h6_max": float,
         "memoria_gb": (int, float),
         "filas_lote": int,
+        "censo_volumen_min": float,
+        "h2_cota_min": float,
     }
     for clave, tipo in esperados.items():
         if clave not in sec:
@@ -288,13 +290,19 @@ def _validar_rxnorm(sec):
     for clave in ("cache", "equivalencias"):
         if not sec[clave].strip():
             raise ValueError(f"config.toml: «{clave}» de [rxnorm] no puede estar vacío")
-    palabras = sec.get("palabras_forma")
-    if not isinstance(palabras, list) or not palabras or not all(isinstance(p, str) and p for p in palabras):
-        raise TypeError("config.toml: «palabras_forma» de [rxnorm] tiene que ser una lista de textos no vacía")
-    if any(p != p.strip().lower() or " " in p for p in palabras):
-        raise ValueError("config.toml: cada palabra de «palabras_forma» tiene que ir en minúsculas, sin espacios")
-    if len(set(palabras)) != len(palabras):
-        raise ValueError("config.toml: «palabras_forma» de [rxnorm] tiene palabras repetidas")
+    for clave in ("censo_volumen_min", "h2_cota_min"):
+        if not 0 < sec[clave] <= 1:
+            raise ValueError(f"config.toml: «{clave}» de [rxnorm] tiene que estar entre 0 (excluido) y 1")
+    for clave in ("palabras_forma", "palabras_sal"):
+        palabras = sec.get(clave)
+        if palabras is None:
+            raise KeyError(f"config.toml: falta «{clave}» en [rxnorm]")
+        if not isinstance(palabras, list) or not palabras or not all(isinstance(p, str) and p for p in palabras):
+            raise TypeError(f"config.toml: «{clave}» de [rxnorm] tiene que ser una lista de textos no vacía")
+        if any(p != p.strip().lower() or " " in p for p in palabras):
+            raise ValueError(f"config.toml: cada palabra de «{clave}» tiene que ir en minúsculas, sin espacios")
+        if len(set(palabras)) != len(palabras):
+            raise ValueError(f"config.toml: «{clave}» de [rxnorm] tiene palabras repetidas")
 
 
 _validar_rxnorm(_cfg["rxnorm"])
@@ -320,3 +328,8 @@ RXNORM_COBERTURA_MIN = _cfg["rxnorm"]["cobertura_min"]
 RXNORM_H6_MAX = _cfg["rxnorm"]["h6_max"]
 RXNORM_MEMORIA_GB = _cfg["rxnorm"]["memoria_gb"]
 RXNORM_FILAS_LOTE = _cfg["rxnorm"]["filas_lote"]
+# Censo de H2 tras C2 (condición C5 de la 1.1): palabras de sal de la regla trivial, volumen
+# mínimo clasificado y cota mínima de H2.
+RXNORM_PALABRAS_SAL = list(_cfg["rxnorm"]["palabras_sal"])
+RXNORM_CENSO_VOLUMEN_MIN = _cfg["rxnorm"]["censo_volumen_min"]
+RXNORM_H2_COTA_MIN = _cfg["rxnorm"]["h2_cota_min"]

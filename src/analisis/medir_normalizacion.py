@@ -9,6 +9,12 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
     python src/analisis/medir_normalizacion.py linea_base [--version-drug V] [--salida F]
     python src/analisis/medir_normalizacion.py efecto [--version-antes V] [--version-despues V]
                                                       [--version-pa V] [--salida F]
+    python src/analisis/medir_normalizacion.py censo [--version-antes V] [--version-despues V]
+                                                     [--sobrescribir] [--salida F]
+    python src/analisis/medir_normalizacion.py censo --cotas HOJA --previo-principal N
+                                                     --previo-estricto N --previo-sin-revisar N
+                                                     [--version-antes V] [--version-despues V]
+                                                     [--salida F]
 
 Órdenes:
 
@@ -55,6 +61,20 @@ solo escribe agregados: ninguna grafía de fármaco sale en claro.
   · Localidad entre dos versiones de `oro/senales_principio_activo` (la última y
     la anterior por defecto), con el tamaño de cada una en unidades y
     combinaciones.
+- censo: censo de H2 tras C2 (condición C5; especificación en la §4 de
+  docs/ciencia/2026-12-25_1.1-anexo-c4.md). Une fila a fila, por trimestres y por
+  (`primaryid`, `drug_seq`), las filas PS de dos versiones de `plata/drug_curado`
+  (por defecto, la vigente y la anterior) y clasifica cada fila: `igual`,
+  `misma_pa_otra_via`, `ganada`, `cambia_pa` o `perdida`, y aparte `conflicto_nuevo`.
+  Si la clave no es única o los dos conjuntos de filas PS no coinciden, sale con 2.
+  Escribe, fuera de Git (en [rutas] comparaciones de la base), la hoja de trabajo del
+  científico (`…_censo_h2_c5_hoja.tsv`, con grafías que ya están en la plata), las
+  transiciones con el antes (`…_transiciones.tsv`, sin grafías: la hoja no lleva el antes,
+  para que la revisión sea ciega en parte) y un JSON solo con agregados
+  (`…_censo_h2_c5_volumen.json`). No pisa una hoja que ya exista salvo con --sobrescribir.
+  Con --cotas lee la hoja revisada, comprueba que es de estas versiones y escribe
+  `…_censo_h2_c5.json` (solo agregados) con las cotas inferiores de H2 frente a
+  `[rxnorm] h2_cota_min`.
 
 La tabla de señales se lee tal como la escribe `prr_ror.py` (docs/criterio.md,
 «Tabla 2x2 y corrección»; PRR de Evans et al. 2001, ROR de Rothman et al.
@@ -79,9 +99,12 @@ memoria superado, 75 candado ocupado.
 """
 
 import argparse
+import csv
 import datetime
+import hashlib
 import json
 import os
+import re
 import resource
 import string
 import sys
@@ -93,6 +116,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.dataset as ds
 
 # Raíz del repositorio en el sys.path para importar la configuración común.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -844,6 +868,557 @@ def efecto(rutas, version_antes=None, version_despues=None, version_pa=None, ver
     return resultado
 
 
+# ── Censo de H2 tras C2 (condición C5) ────────────────────────────────────────
+#
+# Especificación: docs/ciencia/2026-12-25_1.1-anexo-c4.md, §4 (pasos 1, 2, 3 y 5; el 4, la
+# revisión, es del científico). H2 es la precisión de la asignación de principio activo,
+# ponderada por filas PS, con el criterio de la §3 del dictamen final de la 1.1. Las
+# palabras de sal siguen la definición de fracción activa de 21 CFR 314.3: una sal, un éster
+# que no cambia la fracción activa o un hidrato no cambian la sustancia.
+
+CLASES = ("igual", "misma_pa_otra_via", "ganada", "cambia_pa", "perdida")
+CLASE_CONFLICTO_NUEVO = "conflicto_nuevo"
+CLASES_VOLUMEN = ("ganada", "cambia_pa")          # las del corte de [rxnorm] censo_volumen_min
+CLASES_HOJA = CLASES_VOLUMEN + (CLASE_CONFLICTO_NUEVO, "perdida")
+ORIGEN_CONFLICTO = "conflicto"
+# Orígenes en los que la unidad llegó por prod_ai: en la hoja, drugname_norm va vacía.
+ORIGENES_POR_PROD_AI = ("prod_ai", ORIGEN_CONFLICTO)
+SEPARADOR_PROD_AI = "\\"
+COLUMNAS_CENSO = ["primaryid", "drug_seq", "rxcui_pa", "pa_origen", "prod_ai_norm", "drugname_norm"]
+COLUMNAS_HOJA = ["id", "clase", "pa_origen", "prod_ai_norm", "drugname_norm", "rxcui_pa", "unidad",
+                 "rxcui_nombre", "unidad_nombre", "componentes_clave", "componentes_unidad", "trivial",
+                 "revisar", "filas_ps", "pct_acumulado", "veredicto", "clase_error"]
+COLUMNAS_TRANSICIONES = ["id", "rxcui_pa_antes", "pa_origen_antes", "filas_ps"]
+VEREDICTOS = ("correcto", "error_principal", "error_estricto", "dudoso")
+VEREDICTOS_PRINCIPAL = ("error_principal", "dudoso")   # lo dudoso cuenta como error en los dos criterios
+VEREDICTO_ESTRICTO = "error_estricto"                 # error solo en el criterio estricto
+SI, NO = "sí", "no"
+RE_ETIQUETA_ERROR = re.compile(r"^[a-z][a-z0-9_]*$")
+RE_HEX = re.compile(r"^[0-9a-f]+$")
+
+
+def regla_trivial(clave, unidad, por_nombre, palabras_sal=None):
+    """Regla trivial del censo (anexo C4, §4, paso 2; preregistrada antes de la hoja).
+
+    Devuelve (componentes de la clave, componentes de la unidad, trivial). Sin clave o sin
+    unidad, la cuenta que falta es None y no es trivial.
+
+    - Clave de nombre (`por_nombre`): trivial solo si es igual a la unidad (sin distinguir
+      mayúsculas). No se cuentan sus componentes (None).
+    - Clave `prod_ai`: trivial si (1) tiene tantos componentes como la unidad (separados por
+      «\\» en la clave y por « / » en la unidad) y (2) al quitar de cada componente las
+      palabras enteras de `[rxnorm] palabras_sal`, sus componentes coinciden con los de la
+      unidad, sin distinguir mayúsculas ni orden. Un componente que se queda vacío (por
+      ejemplo, «potassium chloride») no coincide: se revisa.
+    """
+    palabras = set(config.RXNORM_PALABRAS_SAL if palabras_sal is None else palabras_sal)
+    comp_unidad = None
+    if unidad:
+        comp_unidad = [" ".join(c.lower().split()) for c in unidad.split(equivalencias.SEPARADOR_UNIDAD)]
+    n_unidad = None if comp_unidad is None else len(comp_unidad)
+    if por_nombre:
+        return None, n_unidad, bool(clave) and bool(unidad) and clave.lower() == unidad.lower()
+    if not clave:
+        return None, n_unidad, False
+    comp_clave = clave.split(SEPARADOR_PROD_AI)
+    if comp_unidad is None or len(comp_clave) != n_unidad:
+        return len(comp_clave), n_unidad, False
+    limpios = [" ".join(p for p in c.lower().split() if p not in palabras) for c in comp_clave]
+    trivial = all(limpios) and sorted(limpios) == sorted(comp_unidad)
+    return len(comp_clave), n_unidad, trivial
+
+
+def corte_revision(volumenes, triviales, volumen_min):
+    """Qué claves no triviales hay que revisar para clasificar `volumen_min` del volumen.
+
+    Lo clasificado empieza en el volumen trivial y suma las claves no triviales de mayor a menor
+    volumen hasta llegar a ⌈volumen_min · total⌉ (fracciones exactas, sin coma flotante). Si la
+    última clave necesaria empata en volumen con otras, entran todas: el corte no depende del
+    orden entre empates. Devuelve una lista de booleanos en el orden de entrada.
+    """
+    revisar = [False] * len(volumenes)
+    total = sum(volumenes)
+    if not total:
+        return revisar
+    objetivo = ceil(Fraction(str(volumen_min)) * total)
+    clasificado = sum(v for v, t in zip(volumenes, triviales) if t)
+    orden = sorted((i for i, t in enumerate(triviales) if not t), key=lambda i: -volumenes[i])
+    corte = None
+    for i in orden:
+        if corte is not None:
+            if volumenes[i] != corte:
+                break
+            revisar[i] = True
+            continue
+        if clasificado >= objetivo:
+            break
+        revisar[i] = True
+        clasificado += volumenes[i]
+        if clasificado >= objetivo:
+            corte = volumenes[i]
+    return revisar
+
+
+def _objetivo(total, volumen_min):
+    return ceil(Fraction(str(volumen_min)) * total)
+
+
+def _sello_version(ruta, version):
+    """Sello del commit que escribió una versión concreta de una tabla (None si no lo tiene)."""
+    from deltalake import DeltaTable
+    for commit in DeltaTable(str(ruta), without_files=True).history():
+        if commit.get("version") == version:
+            s = sello.desde_texto(commit.get("userMetadata"))
+            if s is None:
+                return None
+            return {"ejecucion": s.get("ejecucion"), "commit": s.get("commit"), "sucio": s.get("sucio"),
+                    "trimestres": s.get("trimestres"), "equivalencias": s.get("equivalencias")}
+    return None
+
+
+def _trimestres_ps(dataset, filas_lote, memoria_gb):
+    """Trimestres con filas PS (None al final si hay filas PS sin trimestre)."""
+    vistos = set()
+    for lote in dataset.to_batches(columns=["trimestre"], filter=ds.field("rol") == "PS",
+                                   batch_size=filas_lote):
+        vistos.update(pc.unique(lote.column(0)).to_pylist())
+        _vigilar_memoria(memoria_gb)
+    return sorted(t for t in vistos if t is not None) + ([None] if None in vistos else [])
+
+
+def _leer_ps(dataset, trimestre, filas_lote, memoria_gb):
+    """Filas PS de un trimestre con las columnas del censo."""
+    f_trim = ds.field("trimestre").is_null() if trimestre is None else ds.field("trimestre") == trimestre
+    tabla = dataset.to_table(columns=COLUMNAS_CENSO, filter=(ds.field("rol") == "PS") & f_trim,
+                             batch_size=filas_lote)
+    _vigilar_memoria(memoria_gb)
+    return tabla
+
+
+def _clave_fila(tabla, version, trimestre):
+    """Clave de fila «primaryid␟drug_seq»; sale con ErrorDeUso si falta o no es única."""
+    nulos = _suma(pc.is_null(tabla["primaryid"])) + _suma(pc.is_null(tabla["drug_seq"]))
+    if nulos:
+        raise ErrorDeUso(f"hay {nulos} filas PS sin primaryid o sin drug_seq en la versión {version} "
+                         f"de drug_curado (trimestre {trimestre})")
+    clave = pc.binary_join_element_wise(tabla["primaryid"], tabla["drug_seq"], SEPARADOR_CLAVE)
+    distintas = pc.count_distinct(clave).as_py() if len(clave) else 0
+    if distintas != len(clave):
+        raise ErrorDeUso(f"la clave (primaryid, drug_seq) no es única en las filas PS de la versión "
+                         f"{version} de drug_curado (trimestre {trimestre}: {len(clave) - distintas} "
+                         f"repetidas)")
+    return clave
+
+
+def _vacio(texto):
+    return pc.fill_null(texto, "")
+
+
+def clases_transicion(rx_antes, origen_antes, rx_despues, origen_despues):
+    """Clase de cada fila y marca `conflicto_nuevo` (anexo C4, §4, paso 1).
+
+    - igual: mismo `rxcui_pa` y mismo `pa_origen`;
+    - misma_pa_otra_via: mismo `rxcui_pa` y otro origen (sin principio activo en las dos
+      versiones cuenta como el mismo `rxcui_pa`: de `ambiguo` a `sin_pa` cae aquí);
+    - ganada: sin principio activo antes y con él después;
+    - cambia_pa: con principio activo en las dos, pero otro `rxcui_pa`;
+    - perdida: con principio activo antes y sin él después.
+    `conflicto_nuevo`: `conflicto` después y no antes.
+    """
+    rx_a, rx_d = _vacio(rx_antes), _vacio(rx_despues)
+    o_a, o_d = _vacio(origen_antes), _vacio(origen_despues)
+    con_a, con_d = pc.not_equal(rx_a, ""), pc.not_equal(rx_d, "")
+    clase = pc.if_else(
+        pc.equal(rx_a, rx_d),
+        pc.if_else(pc.equal(o_a, o_d), "igual", "misma_pa_otra_via"),
+        pc.if_else(pc.invert(con_a), "ganada", pc.if_else(pc.invert(con_d), "perdida", "cambia_pa")))
+    nuevo = pc.and_(pc.equal(o_d, ORIGEN_CONFLICTO), pc.not_equal(o_a, ORIGEN_CONFLICTO))
+    return clase, nuevo, con_d
+
+
+COLUMNAS_DETALLE = ["clase", "prod_ai_norm", "drugname_norm", "rxcui_pa", "pa_origen",
+                    "rxcui_pa_antes", "pa_origen_antes"]
+
+
+def _transiciones_trimestre(antes, despues, versiones, trimestre):
+    """Une las dos versiones de un trimestre fila a fila y agrega lo que necesita el censo."""
+    ka = _clave_fila(antes, versiones[0], trimestre)
+    kd = _clave_fila(despues, versiones[1], trimestre)
+    a = pa.table({"_k": ka, "rxcui_pa_antes": antes["rxcui_pa"], "pa_origen_antes": antes["pa_origen"],
+                  "_a": pa.array(np.ones(antes.num_rows, dtype=bool))})
+    d = pa.table({"_k": kd, "rxcui_pa": despues["rxcui_pa"], "pa_origen": despues["pa_origen"],
+                  "prod_ai_norm": despues["prod_ai_norm"], "drugname_norm": despues["drugname_norm"],
+                  "_d": pa.array(np.ones(despues.num_rows, dtype=bool))})
+    j = a.join(d, keys="_k", join_type="full outer")
+    solo_antes, solo_despues = _suma(pc.is_null(j["_d"])), _suma(pc.is_null(j["_a"]))
+    if solo_antes or solo_despues:
+        raise ErrorDeUso(f"los conjuntos de filas PS de las versiones {versiones[0]} y {versiones[1]} de "
+                         f"drug_curado no coinciden (trimestre {trimestre}: {solo_antes} solo en la "
+                         f"{versiones[0]} y {solo_despues} solo en la {versiones[1]})")
+    clase, nuevo, con_d = clases_transicion(j["rxcui_pa_antes"], j["pa_origen_antes"], j["rxcui_pa"],
+                                            j["pa_origen"])
+    o_a, o_d = _vacio(j["pa_origen_antes"]), _vacio(j["pa_origen"])
+    por_origen = _agregar(pa.table({"clase": clase, "origen_antes": o_a, "origen_despues": o_d}),
+                          ["clase", "origen_antes", "origen_despues"], [])
+    nombre = _vacio(j["drugname_norm"])
+    comunes = {"prod_ai_norm": _vacio(j["prod_ai_norm"]), "rxcui_pa": _vacio(j["rxcui_pa"]), "pa_origen": o_d,
+               "rxcui_pa_antes": _vacio(j["rxcui_pa_antes"]), "pa_origen_antes": o_a}
+    # Hoja: la clave de nombre solo si la unidad no llegó por prod_ai; en los conflictos nuevos,
+    # el nombre siempre (es la otra mitad del par que se revisa).
+    por_prod_ai = pc.is_in(o_d, value_set=pa.array(ORIGENES_POR_PROD_AI))
+    en_hoja = pa.table({"clase": clase, **comunes, "drugname_norm": pc.if_else(por_prod_ai, "", nombre)})
+    en_hoja = en_hoja.filter(pc.is_in(clase, value_set=pa.array(("ganada", "cambia_pa", "perdida"))))
+    conflictos = pa.table({"clase": pa.array([CLASE_CONFLICTO_NUEVO] * j.num_rows, pa.string()), **comunes,
+                           "drugname_norm": nombre}).filter(nuevo)
+    detalle = _agregar(pa.concat_tables([en_hoja.select(COLUMNAS_DETALLE), conflictos.select(COLUMNAS_DETALLE)]),
+                       COLUMNAS_DETALLE, [])
+    return {"por_origen": por_origen, "detalle": detalle, "claves": kd, "filas": j.num_rows,
+            "con_pa": _suma(con_d), "conflicto_nuevo": _suma(nuevo)}
+
+
+def _id_hoja(tupla):
+    """Huella de 16 hex (los de [rxnorm] huella_hex) de la tupla de la hoja."""
+    return hashlib.sha256(SEPARADOR_CLAVE.join(tupla).encode("utf-8")).hexdigest()[:config.RXNORM_HUELLA_HEX]
+
+
+def _construir_hoja(detalle, unidades, filas_eq, volumen_min):
+    """Hoja de trabajo (paso 3) y transiciones con el antes, a partir del detalle agregado."""
+    grupos, transiciones = {}, {}
+    for g in detalle.to_pylist():
+        tupla = (g["clase"], g["prod_ai_norm"], g["drugname_norm"], g["rxcui_pa"])
+        grupo = grupos.setdefault(tupla, {"filas": 0, "origenes": set()})
+        grupo["filas"] += g["filas"]
+        grupo["origenes"].add(g["pa_origen"])
+        k = (_id_hoja(tupla), g["rxcui_pa_antes"], g["pa_origen_antes"])
+        transiciones[k] = transiciones.get(k, 0) + g["filas"]
+
+    filas = []
+    for (clase, prod, nombre, rx), grupo in grupos.items():
+        unidad = unidades.get(rx, "") if rx else ""
+        rx_nombre = unidad_nombre = ""
+        if clase == CLASE_CONFLICTO_NUEVO and nombre:
+            r = filas_eq.get((equivalencias.huella(nombre), "drugname_norm"))
+            if r is not None and r[1] != "ambiguo":
+                rx_nombre, unidad_nombre = r[0], unidades.get(r[0], "")
+        if clase == "perdida":
+            n_clave, n_unidad, trivial = None, None, False
+        else:
+            por_nombre = bool(nombre) and clase in CLASES_VOLUMEN
+            n_clave, n_unidad, trivial = regla_trivial(nombre if por_nombre else prod, unidad or None, por_nombre)
+        filas.append({
+            "id": _id_hoja((clase, prod, nombre, rx)), "clase": clase,
+            "pa_origen": ",".join(sorted(grupo["origenes"])), "prod_ai_norm": prod, "drugname_norm": nombre,
+            "rxcui_pa": rx, "unidad": unidad, "rxcui_nombre": rx_nombre, "unidad_nombre": unidad_nombre,
+            "componentes_clave": "" if n_clave is None else n_clave,
+            "componentes_unidad": "" if n_unidad is None else n_unidad,
+            "trivial": SI if trivial else NO, "revisar": "", "filas_ps": grupo["filas"], "pct_acumulado": "",
+            "veredicto": "", "clase_error": "",
+        })
+
+    def ordenadas(clases):
+        return sorted((f for f in filas if f["clase"] in clases), key=lambda f: (-f["filas_ps"], f["id"]))
+
+    gc = ordenadas(CLASES_VOLUMEN)
+    total = sum(f["filas_ps"] for f in gc)
+    acumulado = 0
+    for f, revisar in zip(gc, corte_revision([f["filas_ps"] for f in gc], [f["trivial"] == SI for f in gc],
+                                             volumen_min)):
+        acumulado += f["filas_ps"]
+        f["pct_acumulado"] = 100 * acumulado / total
+        f["revisar"] = SI if revisar else NO
+    conflictos = ordenadas((CLASE_CONFLICTO_NUEVO,))
+    for f in conflictos:
+        f["revisar"] = SI                      # todos los pares, sea cual sea su volumen
+    hoja = gc + conflictos + ordenadas(("perdida",))
+    trans = [{"id": i, "rxcui_pa_antes": rx, "pa_origen_antes": o, "filas_ps": n}
+             for (i, rx, o), n in sorted(transiciones.items())]
+    return hoja, trans
+
+
+def _resumen_hoja(hoja, volumen_min):
+    por_clase = {c: {"claves": 0, "filas_ps": 0} for c in CLASES_HOJA}
+    for f in hoja:
+        por_clase[f["clase"]]["claves"] += 1
+        por_clase[f["clase"]]["filas_ps"] += f["filas_ps"]
+    gc = [f for f in hoja if f["clase"] in CLASES_VOLUMEN]
+    volumen = sum(f["filas_ps"] for f in gc)
+    trivial = sum(f["filas_ps"] for f in gc if f["trivial"] == SI)
+    a_revisar = [f for f in gc if f["revisar"] == SI]
+    return {"filas": len(hoja), "por_clase": por_clase,
+            "ganada_cambia_pa": {"volumen": volumen, "trivial": trivial, "no_trivial": volumen - trivial,
+                                 "a_revisar": sum(f["filas_ps"] for f in a_revisar),
+                                 "claves_a_revisar": len(a_revisar),
+                                 "claves_no_triviales": sum(1 for f in gc if f["trivial"] != SI),
+                                 "objetivo": _objetivo(volumen, volumen_min) if volumen else 0,
+                                 "volumen_min": volumen_min}}
+
+
+def _sha256_fichero(ruta):
+    return hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+
+
+def censo(ruta_drug, dir_equivalencias=None, version_antes=None, version_despues=None, filas_lote=None,
+          memoria_gb=None, volumen_min=None):
+    """Pasos 1 a 3 del censo de C5: transiciones, regla trivial y hoja de trabajo.
+
+    Une por trimestres y fila a fila, por (`primaryid`, `drug_seq`), las filas PS de dos
+    versiones de drug_curado (por defecto, la vigente y la anterior). Si la clave no es única
+    (en un trimestre o entre trimestres) o los dos conjuntos de filas PS no coinciden, ErrorDeUso
+    (código 2). Si el sello de la versión «después» dice qué diccionario de equivalencias usó y no
+    es el de `dir_equivalencias`, también: los nombres de las unidades no serían los suyos.
+
+    Devuelve {"resumen": agregados sin grafías, "hoja": filas de la hoja, "transiciones": el antes
+    de cada fila de la hoja (sin grafías)}.
+    """
+    filas_lote = filas_lote or config.RXNORM_FILAS_LOTE
+    memoria_gb = memoria_gb or config.RXNORM_MEMORIA_GB
+    dir_equivalencias = dir_equivalencias or config.RXNORM_EQUIVALENCIAS
+    volumen_min = config.RXNORM_CENSO_VOLUMEN_MIN if volumen_min is None else volumen_min
+    ruta_drug = Path(ruta_drug)
+    if not (ruta_drug / "_delta_log").is_dir():
+        raise ErrorDeUso("no existe la tabla Delta plata/drug_curado")
+    despues = _version_vigente(ruta_drug) if version_despues is None else version_despues
+    antes = despues - 1 if version_antes is None else version_antes
+    if antes < 0:
+        raise ErrorDeUso("drug_curado no tiene versión anterior con la que comparar")
+    if antes == despues:
+        raise ErrorDeUso("las dos versiones de drug_curado son la misma")
+
+    filas_eq, unidades, meta = equivalencias.leer(dir_equivalencias)
+    sha_eq = _sha256_fichero(Path(dir_equivalencias) / equivalencias.NOMBRE_META)
+    sellos = {"antes": _sello_version(ruta_drug, antes), "despues": _sello_version(ruta_drug, despues)}
+    eq_sello = (sellos["despues"] or {}).get("equivalencias") or {}
+    coincide = None if not eq_sello.get("sha256") else eq_sello["sha256"] == sha_eq
+    if coincide is False:
+        raise ErrorDeUso(f"el diccionario de equivalencias no es el que usó la versión {despues} de "
+                         "drug_curado (sha256 de meta.json distinto del de su sello)")
+
+    ds_antes, ds_despues = _dataset(ruta_drug, antes), _dataset(ruta_drug, despues)
+    for dataset, v in ((ds_antes, antes), (ds_despues, despues)):
+        _exigir_columnas(dataset.schema, COLUMNAS_CENSO + ["rol", "trimestre"], f"drug_curado v{v}")
+    trimestres = sorted(set(_trimestres_ps(ds_antes, filas_lote, memoria_gb))
+                        | set(_trimestres_ps(ds_despues, filas_lote, memoria_gb)),
+                        key=lambda t: (t is None, t or ""))
+    por_origen = detalle = None
+    claves, totales = [], {"filas": 0, "con_pa": 0, "conflicto_nuevo": 0}
+    for t in trimestres:
+        r = _transiciones_trimestre(_leer_ps(ds_antes, t, filas_lote, memoria_gb),
+                                    _leer_ps(ds_despues, t, filas_lote, memoria_gb), (antes, despues), t)
+        por_origen = r["por_origen"] if por_origen is None else _reducir(
+            [por_origen, r["por_origen"]], ["clase", "origen_antes", "origen_despues"], ["filas"])
+        detalle = r["detalle"] if detalle is None else _reducir([detalle, r["detalle"]], COLUMNAS_DETALLE,
+                                                                ["filas"])
+        claves.append(r["claves"])
+        for k in totales:
+            totales[k] += r[k]
+        _vigilar_memoria(memoria_gb)
+    # La clave tiene que ser única también entre trimestres.
+    if claves:
+        todas = pa.chunked_array(claves, type=pa.string())
+        repetidas = len(todas) - pc.count_distinct(todas).as_py()
+        if repetidas:
+            raise ErrorDeUso(f"la clave (primaryid, drug_seq) no es única en las filas PS de drug_curado: "
+                             f"{repetidas} repetidas entre trimestres")
+    del claves
+    if detalle is None:
+        detalle = pa.table({c: pa.array([], pa.string()) for c in COLUMNAS_DETALLE}).append_column(
+            "filas", pa.array([], pa.int64()))
+    hoja, trans = _construir_hoja(detalle, unidades, filas_eq, volumen_min)
+    _vigilar_memoria(memoria_gb)
+
+    grupos = [] if por_origen is None else por_origen.to_pylist()
+    por_clase = {c: 0 for c in CLASES}
+    for g in grupos:
+        por_clase[g["clase"]] += g["filas"]
+    resumen = {
+        "tablas": {"plata/drug_curado": {"antes": {"version_leida": antes, "sello": sellos["antes"]},
+                                         "despues": {"version_leida": despues, "sello": sellos["despues"]}}},
+        "equivalencias": {"version_rxnorm": meta["version_rxnorm"], "fecha": meta["fecha"], "sha256": sha_eq,
+                          "coincide_con_sello": coincide},
+        "transiciones": {
+            "filas_ps": totales["filas"], "filas_con_pa_despues": totales["con_pa"], "por_clase": por_clase,
+            "conflicto_nuevo": totales["conflicto_nuevo"], "trimestres": len(trimestres),
+            "por_origen": sorted(({"clase": g["clase"], "origen_antes": g["origen_antes"],
+                                   "origen_despues": g["origen_despues"], "filas": g["filas"]} for g in grupos),
+                                 key=lambda g: (CLASES.index(g["clase"]), g["origen_antes"], g["origen_despues"])),
+        },
+        "hoja": _resumen_hoja(hoja, volumen_min),
+    }
+    return {"resumen": resumen, "hoja": hoja, "transiciones": trans}
+
+
+# Hoja y transiciones en TSV (fuera de Git)
+
+def _escribir_tsv(filas, columnas, ruta):
+    """TSV atómico (temporal y renombrado), UTF-8, «\\n» y comillas solo si hacen falta."""
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    temporal = ruta.with_name(f".{ruta.name}.tmp")
+    with open(temporal, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=columnas, delimiter="\t", lineterminator="\n", extrasaction="raise")
+        w.writeheader()
+        for fila in filas:
+            w.writerow({k: repr(v) if isinstance(v, float) else v for k, v in fila.items()})
+    os.replace(temporal, ruta)
+
+
+def escribir_hoja(hoja, ruta):
+    _escribir_tsv(hoja, COLUMNAS_HOJA, ruta)
+
+
+def escribir_transiciones(trans, ruta):
+    _escribir_tsv(trans, COLUMNAS_TRANSICIONES, ruta)
+
+
+def leer_hoja(ruta):
+    """Lee una hoja (revisada o no) con los tipos con los que se escribió.
+
+    Es entrada que edita una persona: faltan columnas → ErrorDeUso; un número mal escrito,
+    también. Las columnas de más (notas del revisor) se ignoran.
+    """
+    try:
+        with open(ruta, encoding="utf-8", newline="") as f:
+            lector = csv.DictReader(f, delimiter="\t")
+            faltan = sorted(set(COLUMNAS_HOJA) - set(lector.fieldnames or []))
+            if faltan:
+                raise ErrorDeUso(f"a la hoja le faltan columnas: {', '.join(faltan)}")
+            hoja = []
+            for fila in lector:
+                g = {c: (fila[c] or "").strip() if c in ("veredicto", "clase_error") else (fila[c] or "")
+                     for c in COLUMNAS_HOJA}
+                g["filas_ps"] = int(g["filas_ps"])
+                for c in ("componentes_clave", "componentes_unidad"):
+                    g[c] = int(g[c]) if g[c] != "" else ""
+                g["pct_acumulado"] = float(g["pct_acumulado"]) if g["pct_acumulado"] != "" else ""
+                hoja.append(g)
+    except OSError as e:
+        raise ErrorDeUso(f"no se puede leer la hoja: {type(e).__name__}") from e
+    except ValueError as e:
+        raise ErrorDeUso("la hoja tiene un número mal escrito en filas_ps, componentes o pct_acumulado") from e
+    return hoja
+
+
+# Paso 5 · cotas
+
+def _grafias(hoja):
+    """Grafías de la hoja (claves, sus componentes y unidades), en minúsculas y con un espacio."""
+    textos = set()
+    for f in hoja:
+        for c in ("prod_ai_norm", "drugname_norm", "unidad", "unidad_nombre"):
+            v = " ".join(str(f[c]).lower().split())
+            if v:
+                textos.add(v)
+                textos.update(" ".join(p.split()) for p in v.split(SEPARADOR_PROD_AI) if p.strip())
+                textos.update(p.strip() for p in v.split(equivalencias.SEPARADOR_UNIDAD.strip()) if p.strip())
+    return textos
+
+
+def _comprobar_revisada(hoja, revisada):
+    """Comprueba que la hoja revisada es esta hoja y que sus veredictos y etiquetas valen."""
+    por_id = {}
+    for f in revisada:
+        i = str(f.get("id", ""))
+        if not (RE_HEX.match(i) and len(i) == config.RXNORM_HUELLA_HEX):
+            raise ErrorDeUso("la hoja revisada tiene un id malformado")
+        if i in por_id:
+            raise ErrorDeUso("la hoja revisada tiene ids repetidos")
+        por_id[i] = f
+    esperada = {f["id"]: f for f in hoja}
+    if set(por_id) != set(esperada):
+        raise ErrorDeUso(f"la hoja revisada no es la de estas versiones: {len(set(esperada) - set(por_id))} ids "
+                         f"faltan y {len(set(por_id) - set(esperada))} sobran")
+    grafias = _grafias(hoja)
+    for i, f in por_id.items():
+        if f.get("clase") != esperada[i]["clase"] or int(f.get("filas_ps")) != esperada[i]["filas_ps"]:
+            raise ErrorDeUso("la hoja revisada no es la de estas versiones: cambia la clase o el volumen de un id")
+        v, etiqueta = (f.get("veredicto") or "").strip(), (f.get("clase_error") or "").strip()
+        if v and v not in VEREDICTOS:
+            raise ErrorDeUso(f"veredicto fuera de la lista ({', '.join(VEREDICTOS)}) en el id {i}")
+        if etiqueta and not RE_ETIQUETA_ERROR.match(etiqueta):
+            raise ErrorDeUso(f"clase_error del id {i} no es una etiqueta (minúsculas, cifras y «_»)")
+        # Las etiquetas van al JSON: no pueden llevar ninguna grafía de la hoja.
+        palabras = f" {etiqueta.replace('_', ' ')} "
+        if etiqueta and any(f" {g} " in palabras for g in grafias):
+            raise ErrorDeUso(f"clase_error del id {i} lleva una grafía de la hoja: usa una etiqueta de clase")
+    return por_id
+
+
+def cotas(resultado, revisada, previo_principal, previo_estricto, previo_sin_revisar, volumen_min=None,
+          cota_min=None):
+    """Paso 5: volumen clasificado, errores y cotas inferiores de H2 (solo agregados).
+
+    - Clasificado = trivial + revisado en `ganada` ∪ `cambia_pa`; un veredicto puesto a una clave
+      trivial manda sobre la regla. Lo no trivial sin veredicto queda sin revisar.
+    - `conflicto_nuevo`: todos los pares se revisan; los que no, cuentan como sin revisar.
+    - Errores de C5 en `ganada`, `cambia_pa` y `conflicto_nuevo`: principal = `error_principal` +
+      `dudoso` (lo dudoso cuenta como error en los dos criterios); estricto = `error_estricto`
+      (solo en el criterio estricto). Una fila que es a la vez `cambia_pa` o `ganada` y
+      `conflicto_nuevo` puede contar dos veces, que es lo conservador. `perdida` no tiene
+      principio activo después: se cuenta, no entra en la cota.
+    - Cota principal = 1 − (errores previos + sin revisar previos + errores de C5 + sin revisar
+      de C5) ÷ filas PS con principio activo en la versión «después». La estricta suma además
+      los errores estrictos, previos y de C5. Los errores previos se arrastran enteros.
+    """
+    volumen_min = config.RXNORM_CENSO_VOLUMEN_MIN if volumen_min is None else volumen_min
+    cota_min = config.RXNORM_H2_COTA_MIN if cota_min is None else cota_min
+    for nombre, valor in (("previo_principal", previo_principal), ("previo_estricto", previo_estricto),
+                          ("previo_sin_revisar", previo_sin_revisar)):
+        if isinstance(valor, bool) or not isinstance(valor, int) or valor < 0:
+            raise ErrorDeUso(f"{nombre} tiene que ser un entero no negativo")
+    hoja = resultado["hoja"]
+    por_id = _comprobar_revisada(hoja, revisada)
+
+    vol = {"ganada_cambia_pa": 0, "trivial": 0, "revisado": 0, "sin_revisar": 0}
+    errores = {"principal": 0, "estricto": 0, "por_clase": {}, "por_veredicto": {v: 0 for v in VEREDICTOS}}
+    conflictos = {"pares": 0, "revisados": 0, "filas_ps": 0}
+    sin_revisar_conflictos = 0
+    perdida = {"claves": 0, "filas_ps": 0}
+    for f in hoja:
+        n, clase = f["filas_ps"], f["clase"]
+        v = (por_id[f["id"]].get("veredicto") or "").strip()
+        etiqueta = (por_id[f["id"]].get("clase_error") or "").strip() or "sin_clase"
+        if clase == "perdida":
+            perdida["claves"] += 1
+            perdida["filas_ps"] += n
+            continue
+        if clase in CLASES_VOLUMEN:
+            vol["ganada_cambia_pa"] += n
+            vol["revisado" if v else ("trivial" if f["trivial"] == SI else "sin_revisar")] += n
+        else:
+            conflictos["pares"] += 1
+            conflictos["filas_ps"] += n
+            conflictos["revisados"] += 1 if v else 0
+            sin_revisar_conflictos += 0 if v else n
+        if v:
+            errores["por_veredicto"][v] += n
+        if v in VEREDICTOS_PRINCIPAL or v == VEREDICTO_ESTRICTO:
+            errores["principal" if v in VEREDICTOS_PRINCIPAL else "estricto"] += n
+            c = errores["por_clase"].setdefault(etiqueta, {"filas_ps": 0, "claves": 0})
+            c["filas_ps"] += n
+            c["claves"] += 1
+    total = vol["ganada_cambia_pa"]
+    vol["clasificado"] = vol["trivial"] + vol["revisado"]
+    vol["proporcion_clasificada"] = _proporcion(vol["clasificado"], total)
+    sin_revisar = vol["sin_revisar"] + sin_revisar_conflictos
+    den = resultado["resumen"]["transiciones"]["filas_con_pa_despues"]
+    principal = previo_principal + previo_sin_revisar + errores["principal"] + sin_revisar
+    estricta = principal + previo_estricto + errores["estricto"]
+    cota_p = 1 - principal / den if den else None
+    cota_e = 1 - estricta / den if den else None
+    cumple_volumen = vol["clasificado"] >= (_objetivo(total, volumen_min) if total else 0)
+    cumple_cota = None if cota_p is None else cota_p >= cota_min
+    return {
+        "volumen": vol, "objetivo": _objetivo(total, volumen_min) if total else 0, "volumen_min": volumen_min,
+        "conflictos_nuevos": conflictos, "perdida": perdida, "errores": errores, "sin_revisar": sin_revisar,
+        "previos": {"principal": previo_principal, "estricto": previo_estricto, "sin_revisar": previo_sin_revisar},
+        "denominador": den, "errores_principal_total": principal, "errores_estricta_total": estricta,
+        "cota_principal": cota_p, "cota_estricta": cota_e, "h2_cota_min": cota_min,
+        "cumple_volumen": cumple_volumen, "conflictos_revisados": conflictos["revisados"] == conflictos["pares"],
+        "cumple_cota": cumple_cota, "veto": None if cumple_cota is None else not cumple_cota,
+        "cumple_c5": bool(cumple_volumen and conflictos["revisados"] == conflictos["pares"] and cumple_cota),
+    }
+
+
 # ── Trazabilidad y salida ─────────────────────────────────────────────────────
 
 def procedencia(ruta, version):
@@ -906,26 +1481,106 @@ def _imprimir_efecto(r):
               f"combinaciones {lp['combinaciones']['antes']:,} -> {lp['combinaciones']['despues']:,}")
 
 
+def _imprimir_censo(r, ficheros):
+    t, h = r["transiciones"], r["hoja"]
+    print(f"Filas PS: {t['filas_ps']:,} en {t['trimestres']} trimestres; con principio activo después: "
+          f"{t['filas_con_pa_despues']:,}")
+    print("Por clase: " + ", ".join(f"{c} {n:,}" for c, n in t["por_clase"].items())
+          + f"; conflicto_nuevo {t['conflicto_nuevo']:,}")
+    print("Hoja: " + ", ".join(f"{c} {v['claves']:,} claves y {v['filas_ps']:,} filas"
+                               for c, v in h["por_clase"].items()))
+    gc = h["ganada_cambia_pa"]
+    print(f"ganada ∪ cambia_pa: {gc['volumen']:,} filas; triviales {gc['trivial']:,}; no triviales "
+          f"{gc['no_trivial']:,} ({gc['claves_no_triviales']:,} claves); a revisar para el "
+          f"{gc['volumen_min']:.0%}: {gc['a_revisar']:,} filas en {gc['claves_a_revisar']:,} claves")
+    for nombre, f in ficheros.items():
+        print(f"{nombre}: {f['nombre']} ({f['filas']:,} filas)")
+
+
+def _imprimir_cotas(c):
+    v = c["volumen"]
+    print(f"Clasificado: {v['clasificado']:,} de {v['ganada_cambia_pa']:,} ({(v['proporcion_clasificada'] or 0):.4%}); "
+          f"conflictos nuevos revisados {c['conflictos_nuevos']['revisados']} de {c['conflictos_nuevos']['pares']}")
+    print(f"Errores C5: principal {c['errores']['principal']:,}, solo estricto {c['errores']['estricto']:,}; "
+          f"sin revisar {c['sin_revisar']:,}; perdida {c['perdida']['filas_ps']:,} filas")
+    print(f"Cota principal {c['cota_principal']}; estricta {c['cota_estricta']}; mínimo {c['h2_cota_min']}; "
+          f"cumple C5: {c['cumple_c5']}")
+
+
+def _censo_main(args, rutas, datos):
+    """Orden censo: sin --cotas, hoja, transiciones y JSON de volumen; con --cotas, el JSON de cotas."""
+    fecha = datos["fecha"]
+    comp = Path(rutas["comparaciones"])
+    ruta_hoja = comp / f"{fecha}_censo_h2_c5_hoja.tsv"
+    ruta_trans = comp / f"{fecha}_censo_h2_c5_transiciones.tsv"
+    if not args.cotas and not args.sobrescribir and (ruta_hoja.exists() or ruta_trans.exists()):
+        raise ErrorDeUso(f"ya existe {ruta_hoja.name} o {ruta_trans.name} (puede estar a medio revisar); "
+                         "usa --sobrescribir para rehacerla")
+    ruta_drug = Path(rutas["plata"]) / "drug_curado"
+    r = censo(ruta_drug, config.RXNORM_EQUIVALENCIAS, args.version_antes, args.version_despues)
+    datos["parametros"].update({"censo_volumen_min": config.RXNORM_CENSO_VOLUMEN_MIN,
+                                "h2_cota_min": config.RXNORM_H2_COTA_MIN,
+                                "palabras_sal": len(config.RXNORM_PALABRAS_SAL),
+                                "palabras_sal_sha256": hashlib.sha256(
+                                    "\n".join(config.RXNORM_PALABRAS_SAL).encode("utf-8")).hexdigest()})
+    datos.update(r["resumen"])
+    if args.cotas:
+        ruta_revisada = Path(args.cotas)
+        datos["cotas"] = cotas(r, leer_hoja(ruta_revisada), args.previo_principal, args.previo_estricto,
+                               args.previo_sin_revisar)
+        datos["ficheros"] = {"hoja_revisada": {"sha256": _sha256_fichero(ruta_revisada),
+                                               "filas": len(r["hoja"])}}
+        return lambda: (_imprimir_censo(r["resumen"], {}), _imprimir_cotas(datos["cotas"]))
+    escribir_hoja(r["hoja"], ruta_hoja)
+    escribir_transiciones(r["transiciones"], ruta_trans)
+    datos["ficheros"] = {
+        "hoja": {"nombre": ruta_hoja.name, "sha256": _sha256_fichero(ruta_hoja), "filas": len(r["hoja"])},
+        "transiciones": {"nombre": ruta_trans.name, "sha256": _sha256_fichero(ruta_trans),
+                         "filas": len(r["transiciones"])},
+    }
+    return lambda: _imprimir_censo(r["resumen"], datos["ficheros"])
+
+
 def main(argv=None, candado=None, rutas=None):
     parser = argparse.ArgumentParser(prog="python src/analisis/medir_normalizacion.py",
                                      description="Medición de la normalización de nombres de fármaco (1.1).")
     ordenes = parser.add_subparsers(dest="orden", required=True)
     lb = ordenes.add_parser("linea_base", help="M1–M4 sobre drug_curado")
     ef = ordenes.add_parser("efecto", help="localidad, N y cobertura")
+    ce = ordenes.add_parser("censo", help="censo de H2 tras C2 (C5): hoja de trabajo y, con --cotas, cotas")
     for sub in (lb, ef):
         sub.add_argument("--version-drug", type=int, help="versión Delta de plata/drug_curado")
+    for sub in (lb, ef, ce):
         sub.add_argument("--salida", help="JSON de salida (por defecto, en [rutas] comparaciones)")
     ef.add_argument("--version-antes", type=int, help="versión de senales_prr_ror «antes» (por defecto, la anterior)")
     ef.add_argument("--version-despues", type=int, help="versión de senales_prr_ror «después» (por defecto, la última)")
     ef.add_argument("--version-pa", type=int, help="versión de senales_principio_activo (por defecto, la última)")
     ef.add_argument("--version-pa-antes", type=int,
                     help="versión «antes» de senales_principio_activo (por defecto, la anterior)")
+    ce.add_argument("--version-antes", type=int, help="versión «antes» de drug_curado (por defecto, la anterior)")
+    ce.add_argument("--version-despues", type=int, help="versión «después» de drug_curado (por defecto, la última)")
+    ce.add_argument("--sobrescribir", action="store_true", help="rehace la hoja de hoy aunque ya exista")
+    ce.add_argument("--cotas", help="hoja revisada por el científico: calcula las cotas de H2")
+    ce.add_argument("--previo-principal", type=int, help="errores principales del censo previo (§3 del dictamen)")
+    ce.add_argument("--previo-estricto", type=int, help="errores solo estrictos del censo previo")
+    ce.add_argument("--previo-sin-revisar", type=int, help="filas sin revisar del censo previo")
     args = parser.parse_args(argv)
+
+    if args.orden == "censo" and args.cotas:
+        previos = (args.previo_principal, args.previo_estricto, args.previo_sin_revisar)
+        if any(p is None or p < 0 for p in previos):
+            print("Error: --cotas pide --previo-principal, --previo-estricto y --previo-sin-revisar "
+                  "(enteros no negativos)", file=sys.stderr)
+            return lanzador.SALIDA_USO
 
     rutas = rutas or {"plata": config.RUTAS_PLATA, "oro": config.RUTAS_ORO,
                       "comparaciones": config.RUTAS_COMPARACIONES}
-    salida = Path(args.salida) if args.salida else (
-        Path(rutas["comparaciones"]) / f"{datetime.date.today().isoformat()}_normalizacion_{args.orden}.json")
+    hoy = datetime.date.today().isoformat()
+    if args.orden == "censo":
+        defecto = f"{hoy}_censo_h2_c5.json" if args.cotas else f"{hoy}_censo_h2_c5_volumen.json"
+    else:
+        defecto = f"{hoy}_normalizacion_{args.orden}.json"
+    salida = Path(args.salida) if args.salida else Path(rutas["comparaciones"]) / defecto
     ruta_drug = Path(rutas["plata"]) / "drug_curado"
 
     candado = config.LANZADOR_CANDADO if candado is None else candado
@@ -941,10 +1596,18 @@ def main(argv=None, candado=None, rutas=None):
     try:
         lanzador.anotar_candado(fd, f"pid={os.getpid()} medir_normalizacion")
         commit, sucio = sello.estado_git(config.RAIZ_REPO)
-        datos = {"orden": args.orden, "fecha": datetime.date.today().isoformat(),
+        datos = {"orden": args.orden, "fecha": hoy,
                  "codigo": {"commit": commit, "sucio": sucio}, "aviso": AVISO,
                  "parametros": {"filas_lote": config.RXNORM_FILAS_LOTE, "memoria_gb": config.RXNORM_MEMORIA_GB,
                                 "niveles": niveles(), "cobertura_min": config.RXNORM_COBERTURA_MIN}}
+        if args.orden == "censo":
+            imprimir = _censo_main(args, rutas, datos)
+            datos["pico_memoria_gb"] = round(pico_memoria_gb(), 3)
+            datos["segundos"] = round(time.monotonic() - inicio, 1)
+            escribir_json(datos, salida)
+            imprimir()
+            print(f"Pico de memoria: {datos['pico_memoria_gb']:.2f} GB; {datos['segundos']} s. JSON: {salida.name}")
+            return 0
         if args.orden == "linea_base":
             medida = linea_base(ruta_drug, args.version_drug)
             datos["tablas"] = {"plata/drug_curado": procedencia(ruta_drug, args.version_drug)}

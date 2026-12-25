@@ -669,3 +669,418 @@ def test_sin_tabla_pa_tampoco_hay_localidad_entre_versiones(capas):
     r = mn.efecto(capas, filas_lote=2, memoria_gb=100)
     assert r["localidad_pa_versiones"] == {"estado": "sin_tabla_pa"}
     assert r["h6"]["estado"] == "sin_columnas"
+
+
+# ── Censo de H2 tras C2 (condición C5; anexo C4, §4) ──────────────────────────
+#
+# Dos versiones de drug_curado de juguete (la 0 hace de «antes» y la 1 de «después») y un
+# diccionario con sus unidades. Cifras a mano en cada prueba. Las grafías llevan «qq», salvo
+# «potassium chloride», que es la clave que se queda vacía al quitar las palabras de sal.
+
+CENSO_UNIDADES = {"1": ["qqalfa"], "2": ["qqbeta"], "3": ["qqalfa", "qqgamma"], "4": ["qqdelta"],
+                  "5": ["qqepsilon"], "6": ["qqzeta"], "7": ["potassium chloride"]}
+CENSO_EQ = [
+    # El nombre del conflicto resuelve a la unidad 4: «qqdelta».
+    ("qqnomconf", "drugname_norm", "4", "nombre"),
+]
+
+# (trimestre, rol, antes (rxcui_pa, pa_origen), después (rxcui_pa, pa_origen, prod_ai_norm,
+#  drugname_norm), filas). Cada fila lleva su propio (primaryid, drug_seq).
+CENSO_FILAS = [
+    # igual: 3 + 1 (conflicto en las dos) + 1 (sin principio activo en las dos) = 5
+    ("2020q1", "PS", ("1", "prod_ai"), ("1", "prod_ai", "qqalfa sodium", "qqmarca1"), 3),
+    ("2020q2", "PS", ("1", "conflicto"), ("1", "conflicto", "qqalfa", "qqnomconf"), 1),
+    ("2020q2", "PS", (None, "sin_pa"), (None, "sin_pa", "qqnada", "qqmarca13"), 1),
+    # misma_pa_otra_via: 2 + 2 (conflicto nuevo) + 1 (de ambiguo a sin_pa) = 5
+    ("2020q1", "PS", ("2", "nombre"), ("2", "prod_ai", "qqbeta", "qqmarca2"), 2),
+    ("2020q2", "PS", ("1", "prod_ai"), ("1", "conflicto", "qqalfa", "qqnomconf"), 2),
+    ("2020q1", "PS", (None, "ambiguo"), (None, "sin_pa", "qqnada2", "qqmarca14"), 1),
+    # ganada: 5 + 4 + 2 + 1 + 3 + 2 + 1 = 18
+    ("2020q1", "PS", (None, "ambiguo"), ("1", "prod_ai", "qqalfa hydrochloride", "qqmarca3"), 5),   # sal: trivial
+    ("2020q2", "PS", (None, "sin_pa"), ("2", "prod_ai", "qqbeta etexilate", "qqmarca4"), 4),        # éster excluido
+    ("2020q1", "PS", (None, "ambiguo"), ("3", "prod_ai", "qqalfa\\qqgamma maleate", "qqmarca5"), 2),  # MIN: trivial
+    ("2020q2", "PS", (None, "ambiguo"), ("1", "prod_ai", "qqalfa\\qqomega", "qqmarca6"), 1),        # 2 frente a 1
+    ("2020q1", "PS", (None, "sin_pa"), ("4", "nombre", None, "qqmarcadelta"), 3),                   # marca
+    ("2020q2", "PS", (None, "ambiguo"), ("4", "nombre_sin_forma", "qqraro", "qqdelta"), 2),         # nombre = unidad
+    ("2020q1", "PS", (None, "ambiguo"), ("7", "prod_ai", "potassium chloride", "qqmarca15"), 1),   # se queda vacía
+    # cambia_pa: 3
+    ("2020q2", "PS", ("1", "nombre"), ("5", "prod_ai", "qqepsilon", "qqmarca9"), 3),
+    # perdida: 1
+    ("2020q1", "PS", ("6", "prod_ai"), (None, "sin_pa", "qqzeta x", "qqmarca10"), 1),
+    # Otros roles: no cuentan.
+    ("2020q1", "SS", (None, "ambiguo"), ("1", "prod_ai", "qqalfa hydrochloride", "qqmarca3"), 7),
+    ("2020q2", "C", ("6", "prod_ai"), (None, "sin_pa", "qqzeta x", "qqmarca10"), 2),
+]
+CENSO_PS = 32               # 5 + 5 + 18 + 3 + 1
+CENSO_CON_PA_DESPUES = 29   # todas menos las 2 sin principio activo de igual/misma y la perdida
+
+
+def _tablas_censo(filas):
+    antes, despues = [], []
+    for i, (trim, rol, a, d, n) in enumerate(filas):
+        for j in range(n):
+            base = {"primaryid": f"{100 + i}", "drug_seq": f"{j + 1}", "rol": rol, "trimestre": trim}
+            antes.append({**base, "rxcui_pa": a[0], "pa_origen": a[1], "prod_ai_norm": d[2],
+                          "drugname_norm": d[3], "principio_activo": None})
+            despues.append({**base, "rxcui_pa": d[0], "pa_origen": d[1], "prod_ai_norm": d[2],
+                            "drugname_norm": d[3], "principio_activo": None})
+    esquema = pa.schema([(n, pa.string()) for n in antes[0]])
+    return pa.Table.from_pylist(antes, schema=esquema), pa.Table.from_pylist(despues, schema=esquema)
+
+
+@pytest.fixture
+def censo_capas(tmp_path):
+    antes, despues = _tablas_censo(CENSO_FILAS)
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), antes)
+    write_deltalake(str(ruta), despues, mode="overwrite")
+    eq = tmp_path / "equivalencias"
+    equivalencias.escribir(eq, CENSO_EQ, CENSO_UNIDADES, "version_ficticia", "2026-12-25")
+    return {"plata": str(tmp_path / "plata"), "oro": str(tmp_path / "oro"),
+            "comparaciones": str(tmp_path / "comparaciones"), "equivalencias": str(eq)}
+
+
+def _censo(capas, **kw):
+    return mn.censo(pathlib.Path(capas["plata"]) / "drug_curado", capas["equivalencias"],
+                    version_antes=0, version_despues=1, filas_lote=kw.pop("filas_lote", 3),
+                    memoria_gb=100, **kw)
+
+
+# Paso 2 · regla trivial (función pura)
+
+@pytest.mark.parametrize("clave, unidad, por_nombre, esperado", [
+    ("qqalfa sodium", "qqalfa", False, (1, 1, True)),                 # una sal: sí
+    ("QQALFA Sodium", "qqalfa", False, (1, 1, True)),                 # sin distinguir mayúsculas
+    ("qqalfa monohydrate hydrochloride", "qqalfa", False, (1, 1, True)),
+    ("qqalfa etexilate", "qqalfa", False, (1, 1, False)),             # éster excluido: no
+    ("qqalfa acetonide", "qqalfa", False, (1, 1, False)),             # acetonide: no
+    ("qqalfasodium", "qqalfa", False, (1, 1, False)),                 # solo palabras enteras
+    ("qqalfa\\qqbeta", "qqalfa", False, (2, 1, False)),               # distinto número de componentes
+    ("qqalfa sodium\\qqbeta", "qqalfa / qqbeta", False, (2, 2, True)),
+    ("qqbeta\\qqalfa hcl", "qqalfa / qqbeta", False, (2, 2, True)),   # el orden no importa
+    ("qqalfa sodium\\qqalfa", "qqalfa / qqbeta", False, (2, 2, False)),
+    ("potassium chloride", "potassium chloride", False, (1, 1, False)),  # se queda vacía: se revisa
+    ("qqalfa", "qqalfa", False, (1, 1, True)),
+    ("qqmarca", "qqalfa", True, (None, 1, False)),                    # una marca: no
+    ("qqalfa", "qqalfa", True, (None, 1, True)),                      # nombre igual a la unidad
+    ("qqalfa sodium", "qqalfa", True, (None, 1, False)),              # al nombre no se le quita la sal
+])
+def test_regla_trivial(clave, unidad, por_nombre, esperado):
+    assert mn.regla_trivial(clave, unidad, por_nombre) == esperado
+
+
+def test_regla_trivial_sin_unidad_o_sin_clave():
+    assert mn.regla_trivial(None, "qqalfa", False) == (None, 1, False)
+    assert mn.regla_trivial("qqalfa", None, False) == (1, None, False)
+
+
+# Corte del 99 % (función pura)
+
+@pytest.mark.parametrize("volumenes, triviales, minimo, esperado", [
+    # Objetivo 75 de 100: 40 trivial + 30 = 70; +10 = 80 llega, y los dos 10 empatados también.
+    ([40, 30, 10, 10, 10], [True, False, False, False, False], 0.75, [False, True, True, True, True]),
+    # Objetivo 70: 40 + 30 = 70 llega justo (≥); nada más.
+    ([40, 30, 10, 10, 10], [True, False, False, False, False], 0.70, [False, True, False, False, False]),
+    # Lo trivial ya llega: no se revisa nada.
+    ([90, 5, 5], [True, False, False], 0.90, [False, False, False]),
+    # El orden de entrada no importa: se ordena de mayor a menor volumen.
+    ([10, 40, 10, 30, 10], [False, True, False, False, False], 0.75, [True, False, True, True, True]),
+    # El 99 % de 21 son 20,79: hacen falta las 21 filas.
+    ([5, 4, 3, 3, 2, 2, 1, 1], [True, False, False, True, True, True, False, False], 0.99,
+     [False, True, True, False, False, False, True, True]),
+    # Sin volumen.
+    ([], [], 0.99, []),
+])
+def test_corte_de_revision_con_empates(volumenes, triviales, minimo, esperado):
+    assert mn.corte_revision(volumenes, triviales, minimo) == esperado
+
+
+def test_corte_sin_error_de_coma_flotante():
+    # 0,07 · 100 = 7,000000000000001 en coma flotante: con fracciones, basta la fila de 7.
+    assert mn.corte_revision([7] + [1] * 93, [False] * 94, 0.07) == [True] + [False] * 93
+
+
+# Paso 1 · transiciones
+
+def test_censo_clases_a_mano(censo_capas):
+    r = _censo(censo_capas)["resumen"]
+    t = r["transiciones"]
+    assert t["filas_ps"] == CENSO_PS
+    assert t["filas_con_pa_despues"] == CENSO_CON_PA_DESPUES
+    assert t["por_clase"] == {"igual": 5, "misma_pa_otra_via": 5, "ganada": 18, "cambia_pa": 3,
+                              "perdida": 1}
+    assert t["conflicto_nuevo"] == 2
+    assert t["trimestres"] == 2
+    # De ambiguo a sin_pa es «misma_pa_otra_via» (sin principio activo en las dos).
+    filas = {(f["clase"], f["origen_antes"], f["origen_despues"]): f["filas"] for f in t["por_origen"]}
+    assert filas[("misma_pa_otra_via", "ambiguo", "sin_pa")] == 1
+    assert filas[("ganada", "ambiguo", "prod_ai")] == 5 + 2 + 1 + 1
+    assert sum(filas.values()) == CENSO_PS
+
+
+@pytest.mark.parametrize("filas_lote", [1, 4, 1000])
+def test_censo_no_depende_del_lote(censo_capas, filas_lote):
+    assert _censo(censo_capas, filas_lote=filas_lote)["hoja"] == _censo(censo_capas)["hoja"]
+
+
+def test_clave_de_fila_no_unica_sale_con_error_de_uso(tmp_path):
+    antes, despues = _tablas_censo(CENSO_FILAS[:1])
+    duplicada = pa.concat_tables([despues, despues.slice(0, 1)])
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), pa.concat_tables([antes, antes.slice(0, 1)]))
+    write_deltalake(str(ruta), duplicada, mode="overwrite")
+    eq = tmp_path / "eq"
+    equivalencias.escribir(eq, CENSO_EQ, CENSO_UNIDADES, "v", "2026-12-25")
+    with pytest.raises(mn.ErrorDeUso, match="no es única"):
+        mn.censo(ruta, str(eq), version_antes=0, version_despues=1, filas_lote=10, memoria_gb=100)
+
+
+def test_clave_repetida_en_dos_trimestres_sale_con_error_de_uso(tmp_path):
+    antes, despues = _tablas_censo(CENSO_FILAS[:1])
+    otro_t = despues.slice(0, 1).set_column(despues.schema.get_field_index("trimestre"), "trimestre",
+                                            pa.array(["2020q2"]))
+    otro_a = antes.slice(0, 1).set_column(antes.schema.get_field_index("trimestre"), "trimestre",
+                                          pa.array(["2020q2"]))
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), pa.concat_tables([antes, otro_a]))
+    write_deltalake(str(ruta), pa.concat_tables([despues, otro_t]), mode="overwrite")
+    eq = tmp_path / "eq"
+    equivalencias.escribir(eq, CENSO_EQ, CENSO_UNIDADES, "v", "2026-12-25")
+    with pytest.raises(mn.ErrorDeUso, match="no es única"):
+        mn.censo(ruta, str(eq), version_antes=0, version_despues=1, filas_lote=10, memoria_gb=100)
+
+
+def test_conjuntos_de_filas_ps_distintos_salen_con_error_de_uso(tmp_path):
+    antes, despues = _tablas_censo(CENSO_FILAS[:2])
+    ruta = tmp_path / "plata" / "drug_curado"
+    write_deltalake(str(ruta), antes)
+    write_deltalake(str(ruta), despues.slice(1), mode="overwrite")   # falta una fila PS
+    eq = tmp_path / "eq"
+    equivalencias.escribir(eq, CENSO_EQ, CENSO_UNIDADES, "v", "2026-12-25")
+    with pytest.raises(mn.ErrorDeUso, match="no coinciden"):
+        mn.censo(ruta, str(eq), version_antes=0, version_despues=1, filas_lote=10, memoria_gb=100)
+
+
+# Paso 3 · hoja de trabajo
+
+def _por_clave(hoja):
+    return {(f["clase"], f["prod_ai_norm"], f["drugname_norm"], f["rxcui_pa"]): f for f in hoja}
+
+
+def test_hoja_a_mano(censo_capas):
+    hoja = _censo(censo_capas)["hoja"]
+    assert len(hoja) == 10
+    assert [f["clase"] for f in hoja][-2:] == ["conflicto_nuevo", "perdida"]
+    k = _por_clave(hoja)
+    g3 = k[("ganada", "qqalfa hydrochloride", "", "1")]
+    assert (g3["pa_origen"], g3["unidad"], g3["filas_ps"], g3["trivial"]) == ("prod_ai", "qqalfa", 5, "sí")
+    assert (g3["componentes_clave"], g3["componentes_unidad"]) == (1, 1)
+    assert k[("ganada", "qqbeta etexilate", "", "2")]["trivial"] == "no"
+    min_ = k[("ganada", "qqalfa\\qqgamma maleate", "", "3")]
+    assert (min_["unidad"], min_["componentes_clave"], min_["componentes_unidad"], min_["trivial"]) == (
+        "qqalfa / qqgamma", 2, 2, "sí")
+    assert k[("ganada", "qqalfa\\qqomega", "", "1")]["trivial"] == "no"
+    # Por nombre: la clave es el nombre (marca: no trivial; igual a la unidad: trivial).
+    marca = k[("ganada", "", "qqmarcadelta", "4")]
+    assert (marca["pa_origen"], marca["trivial"], marca["componentes_clave"]) == ("nombre", "no", "")
+    assert k[("ganada", "qqraro", "qqdelta", "4")]["trivial"] == "sí"
+    assert k[("ganada", "potassium chloride", "", "7")]["trivial"] == "no"
+    assert k[("cambia_pa", "qqepsilon", "", "5")]["trivial"] == "sí"
+    # Conflicto nuevo: lleva el nombre y la unidad del nombre, y siempre se revisa.
+    conf = k[("conflicto_nuevo", "qqalfa", "qqnomconf", "1")]
+    assert (conf["pa_origen"], conf["unidad"], conf["rxcui_nombre"], conf["unidad_nombre"], conf["filas_ps"],
+            conf["revisar"]) == ("conflicto", "qqalfa", "4", "qqdelta", 2, "sí")
+    assert conf["pct_acumulado"] == ""
+    # Perdida: sin unidad después.
+    perd = k[("perdida", "qqzeta x", "qqmarca10", "")]
+    assert (perd["pa_origen"], perd["unidad"], perd["trivial"], perd["filas_ps"]) == ("sin_pa", "", "no", 1)
+    # Ni el antes ni veredictos en la hoja.
+    for f in hoja:
+        assert f["veredicto"] == "" and f["clase_error"] == ""
+        assert "rxcui_pa_antes" not in f and "pa_origen_antes" not in f
+        assert len(f["id"]) == 16 and set(f["id"]) <= set("0123456789abcdef")
+    assert len({f["id"] for f in hoja}) == len(hoja)
+
+
+def test_hoja_orden_y_porcentaje_acumulado(censo_capas):
+    hoja = _censo(censo_capas)["hoja"]
+    gc = [f for f in hoja if f["clase"] in ("ganada", "cambia_pa")]
+    assert hoja[:len(gc)] == gc                                   # primero ganada ∪ cambia_pa
+    assert [f["filas_ps"] for f in gc] == [5, 4, 3, 3, 2, 2, 1, 1]
+    assert gc[0]["pct_acumulado"] == pytest.approx(100 * 5 / 21)
+    assert gc[-1]["pct_acumulado"] == pytest.approx(100.0)
+    # El 99 % de 21 son 20,79: hay que revisar todo lo no trivial (4 + 3 + 1 + 1).
+    assert sum(f["filas_ps"] for f in gc if f["revisar"] == "sí") == 9
+    assert all(f["revisar"] == "no" for f in gc if f["trivial"] == "sí")
+
+
+def test_resumen_de_la_hoja(censo_capas):
+    h = _censo(censo_capas)["resumen"]["hoja"]
+    assert h["filas"] == 10
+    assert h["por_clase"] == {"ganada": {"claves": 7, "filas_ps": 18}, "cambia_pa": {"claves": 1, "filas_ps": 3},
+                              "conflicto_nuevo": {"claves": 1, "filas_ps": 2},
+                              "perdida": {"claves": 1, "filas_ps": 1}}
+    gc = h["ganada_cambia_pa"]
+    assert (gc["volumen"], gc["trivial"], gc["no_trivial"]) == (21, 12, 9)
+    assert (gc["a_revisar"], gc["claves_a_revisar"], gc["objetivo"]) == (9, 4, 21)
+
+
+def test_transiciones_llevan_el_antes(censo_capas):
+    r = _censo(censo_capas)
+    por_id = {f["id"]: f for f in r["hoja"]}
+    trans = {(por_id[t["id"]]["prod_ai_norm"], por_id[t["id"]]["clase"]): t for t in r["transiciones"]}
+    assert set(trans[("qqepsilon", "cambia_pa")].items()) >= {("rxcui_pa_antes", "1"),
+                                                                ("pa_origen_antes", "nombre"), ("filas_ps", 3)}
+    assert trans[("qqalfa hydrochloride", "ganada")]["rxcui_pa_antes"] == ""
+    assert trans[("qqalfa", "conflicto_nuevo")]["pa_origen_antes"] == "prod_ai"
+    assert sum(t["filas_ps"] for t in r["transiciones"]) == 18 + 3 + 2 + 1
+
+
+# Paso 5 · cotas
+
+def _revisar(hoja, veredictos):
+    """Copia de la hoja con veredicto y clase_error por (clase, prod_ai_norm, drugname_norm, rxcui_pa)."""
+    revisada = []
+    for f in hoja:
+        g = dict(f)
+        clave = (f["clase"], f["prod_ai_norm"], f["drugname_norm"], f["rxcui_pa"])
+        if clave in veredictos:
+            g["veredicto"], g["clase_error"] = veredictos[clave]
+        revisada.append(g)
+    return revisada
+
+
+VEREDICTOS = {
+    ("ganada", "qqbeta etexilate", "", "2"): ("error_principal", "profarmaco"),
+    ("ganada", "", "qqmarcadelta", "4"): ("dudoso", "marca"),
+    ("ganada", "qqalfa\\qqomega", "", "1"): ("error_estricto", "combinacion"),
+    ("ganada", "potassium chloride", "", "7"): ("correcto", ""),
+    ("conflicto_nuevo", "qqalfa", "qqnomconf", "1"): ("error_principal", "profarmaco"),
+}
+
+
+def test_cotas_con_errores_previos_y_dudoso(censo_capas):
+    r = _censo(censo_capas)
+    c = mn.cotas(r, _revisar(r["hoja"], VEREDICTOS), previo_principal=1, previo_estricto=2,
+                 previo_sin_revisar=3)
+    # Errores de C5: principal 4 (error) + 3 (dudoso) + 2 (conflicto) = 9; solo estricto 1.
+    assert c["errores"]["principal"] == 9 and c["errores"]["estricto"] == 1
+    assert c["errores"]["por_clase"] == {"profarmaco": {"filas_ps": 6, "claves": 2},
+                                         "marca": {"filas_ps": 3, "claves": 1},
+                                         "combinacion": {"filas_ps": 1, "claves": 1}}
+    assert c["sin_revisar"] == 0
+    assert c["volumen"] == {"ganada_cambia_pa": 21, "trivial": 12, "revisado": 9, "sin_revisar": 0,
+                            "clasificado": 21, "proporcion_clasificada": 1.0}
+    assert c["conflictos_nuevos"] == {"pares": 1, "revisados": 1, "filas_ps": 2}
+    # Principal: 1 − (1 + 3 + 9 + 0) / 29 = 16/29. Estricta: 1 − (1 + 2 + 3 + 9 + 1 + 0) / 29 = 13/29.
+    assert c["denominador"] == CENSO_CON_PA_DESPUES
+    assert c["cota_principal"] == pytest.approx(16 / 29)
+    assert c["cota_estricta"] == pytest.approx(13 / 29)
+    assert c["cumple_volumen"] is True and c["conflictos_revisados"] is True
+    assert c["cumple_cota"] is False and c["veto"] is True
+    assert c["perdida"] == {"claves": 1, "filas_ps": 1}
+
+
+def test_dudoso_cuenta_como_error_en_los_dos_criterios(censo_capas):
+    r = _censo(censo_capas)
+    base = {k: ("correcto", "") for k in VEREDICTOS}
+    con_dudoso = dict(base)
+    con_dudoso[("ganada", "", "qqmarcadelta", "4")] = ("dudoso", "")
+    c0 = mn.cotas(r, _revisar(r["hoja"], base), 0, 0, 0)
+    c1 = mn.cotas(r, _revisar(r["hoja"], con_dudoso), 0, 0, 0)
+    assert (c0["errores"]["principal"], c1["errores"]["principal"]) == (0, 3)
+    assert c0["cota_principal"] == 1.0 and c0["cota_estricta"] == 1.0
+    assert c1["cota_principal"] == pytest.approx(1 - 3 / 29)
+    assert c1["cota_estricta"] == pytest.approx(1 - 3 / 29)
+    assert c0["cumple_cota"] is True and c0["veto"] is False
+
+
+def test_cotas_sin_revisar_cuenta_como_error(censo_capas):
+    r = _censo(censo_capas)
+    parcial = {k: v for k, v in VEREDICTOS.items() if k[1] != "potassium chloride" and k[0] != "conflicto_nuevo"}
+    c = mn.cotas(r, _revisar(r["hoja"], parcial), 0, 0, 0)
+    # Sin revisar: 1 (potassium chloride) + 2 (el conflicto nuevo).
+    assert c["sin_revisar"] == 3
+    assert c["volumen"]["clasificado"] == 20 and c["cumple_volumen"] is False
+    assert c["conflictos_revisados"] is False
+    # Principal: 4 + 3 = 7 de error, más 3 sin revisar → 1 − 10/29.
+    assert c["cota_principal"] == pytest.approx(1 - 10 / 29)
+
+
+def test_cotas_rechazan_una_hoja_que_no_es_de_estas_versiones(censo_capas):
+    r = _censo(censo_capas)
+    hoja = _revisar(r["hoja"], VEREDICTOS)
+    with pytest.raises(mn.ErrorDeUso):
+        mn.cotas(r, hoja[1:], 0, 0, 0)                     # falta una fila
+    otra = [dict(f) for f in hoja]
+    otra[0]["filas_ps"] = otra[0]["filas_ps"] + 1
+    with pytest.raises(mn.ErrorDeUso):
+        mn.cotas(r, otra, 0, 0, 0)                         # cambia el volumen
+    mala = [dict(f) for f in hoja]
+    mala[0]["veredicto"] = "regular"
+    with pytest.raises(mn.ErrorDeUso):
+        mn.cotas(r, mala, 0, 0, 0)                         # veredicto fuera de la lista
+    mala[0]["veredicto"], mala[0]["clase_error"] = "error_principal", "Con espacios"
+    with pytest.raises(mn.ErrorDeUso):
+        mn.cotas(r, mala, 0, 0, 0)                         # clase_error no es una etiqueta
+
+
+def test_cotas_rechazan_una_clase_de_error_con_grafia(censo_capas):
+    r = _censo(censo_capas)
+    hoja = _revisar(r["hoja"], {("ganada", "qqbeta etexilate", "", "2"): ("error_principal", "qqbeta_etexilate")})
+    with pytest.raises(mn.ErrorDeUso, match="grafía"):
+        mn.cotas(r, hoja, 0, 0, 0)
+
+
+# Orden de consola
+
+def test_main_censo_escribe_hoja_transiciones_y_json_sin_grafias(censo_capas, candado, monkeypatch):
+    monkeypatch.setattr(config, "RXNORM_EQUIVALENCIAS", censo_capas["equivalencias"])
+    assert mn.main(["censo", "--version-antes", "0", "--version-despues", "1"], candado=candado,
+                   rutas=censo_capas) == 0
+    comp = pathlib.Path(censo_capas["comparaciones"])
+    [hoja] = comp.glob("*_censo_h2_c5_hoja.tsv")
+    [trans] = comp.glob("*_censo_h2_c5_transiciones.tsv")
+    [resumen] = comp.glob("*_censo_h2_c5_volumen.json")
+    assert "qqalfa hydrochloride" in hoja.read_text(encoding="utf-8")
+    assert "qq" not in trans.read_text(encoding="utf-8")     # el antes no lleva grafías
+    texto = resumen.read_text(encoding="utf-8")
+    assert "qq" not in texto.lower() and "potassium" not in texto
+    datos = json.loads(texto)
+    assert datos["orden"] == "censo" and "causalidad" in datos["aviso"]
+    assert datos["transiciones"]["por_clase"]["ganada"] == 18
+    assert datos["tablas"]["plata/drug_curado"]["antes"]["version_leida"] == 0
+    assert datos["ficheros"]["hoja"]["sha256"] and datos["ficheros"]["transiciones"]["sha256"]
+    # La hoja leída vuelve a dar las mismas filas.
+    assert mn.leer_hoja(hoja) == mn.censo(pathlib.Path(censo_capas["plata"]) / "drug_curado",
+                                          censo_capas["equivalencias"], 0, 1, 3, 100)["hoja"]
+    # No pisa una hoja que ya existe (puede estar a medio revisar).
+    assert mn.main(["censo", "--version-antes", "0", "--version-despues", "1"], candado=candado,
+                   rutas=censo_capas) == lanzador.SALIDA_USO
+
+
+def test_main_censo_cotas_json_sin_grafias(censo_capas, candado, monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "RXNORM_EQUIVALENCIAS", censo_capas["equivalencias"])
+    r = _censo(censo_capas)
+    revisada = tmp_path / "revisada.tsv"
+    mn.escribir_hoja(_revisar(r["hoja"], VEREDICTOS), revisada)
+    salida = tmp_path / "cotas.json"
+    args = ["censo", "--version-antes", "0", "--version-despues", "1", "--cotas", str(revisada),
+            "--previo-principal", "1", "--previo-estricto", "2", "--previo-sin-revisar", "3",
+            "--salida", str(salida)]
+    assert mn.main(args, candado=candado, rutas=censo_capas) == 0
+    texto = salida.read_text(encoding="utf-8")
+    assert "qq" not in texto.lower() and "potassium" not in texto
+    datos = json.loads(texto)
+    assert datos["cotas"]["cota_principal"] == pytest.approx(16 / 29)
+    assert datos["cotas"]["previos"] == {"principal": 1, "estricto": 2, "sin_revisar": 3}
+    assert datos["ficheros"]["hoja_revisada"]["sha256"]
+    assert datos["equivalencias"]["sha256"]
+    assert datos["parametros"]["h2_cota_min"] == config.RXNORM_H2_COTA_MIN
+    # Con --cotas no se escribe hoja nueva.
+    assert not list(pathlib.Path(censo_capas["comparaciones"]).glob("*_hoja.tsv"))
+
+
+def test_main_censo_cotas_sin_previos_es_error_de_uso(censo_capas, candado, tmp_path):
+    assert mn.main(["censo", "--cotas", str(tmp_path / "x.tsv")], candado=candado,
+                   rutas=censo_capas) == lanzador.SALIDA_USO

@@ -358,6 +358,35 @@ h6_max = 0.02
 # Memoria máxima, en GB, y filas por lote de la lectura sin Spark.
 memoria_gb = 6
 filas_lote = 1000000
+# Censo de H2 tras C2 (condición C5; docs/ciencia/2026-12-25_1.1-anexo-c4.md, §4). Lista
+# cerrada de palabras de sal, éster e hidrato (en minúsculas, palabras enteras) que la regla
+# trivial quita de cada componente de una clave prod_ai antes de compararla con su unidad.
+# Quedan fuera a propósito, y se revisan a mano, los profármacos y ésteres con nombre propio
+# (etexilate, fosamil, disoproxil, alafenamide, medoxomil, mofetil, axetil, pivoxil,
+# proxetil, marboxil), acetonide y hexacetonide, los conjugados, los radiofármacos y las
+# marcas. Cambiar la lista es una decisión con ADR, porque cambia qué se revisa.
+palabras_sal = [
+  # Iones.
+  "acetate", "besilate", "besylate", "bitartrate", "bromide", "calcium", "chloride",
+  "citrate", "dihydrochloride", "dimesylate", "dipotassium", "disodium", "fumarate",
+  "gluconate", "hcl", "hemifumarate", "hydrobromide", "hydrochloride", "hyclate",
+  "iodide", "lactate", "magnesium", "malate", "maleate", "meglumine", "mesilate",
+  "mesylate", "monosodium", "nitrate", "olamine", "pamoate", "phosphate", "potassium",
+  "sodium", "succinate", "sulfate", "sulphate", "tartrate", "tosilate", "tosylate",
+  "trifenatate", "tromethamine", "xinafoate",
+  # Ésteres que no cambian la fracción activa (21 CFR 314.3).
+  "butyrate", "cypionate", "decanoate", "dipropionate", "enanthate", "furoate",
+  "palmitate", "propionate", "undecanoate", "valerate",
+  # Hidratos.
+  "anhydrous", "dihydrate", "hemihydrate", "hexahydrate", "hydrate", "monohydrate",
+  "sesquihydrate", "trihydrate",
+]
+# Proporción del volumen de las filas PS «ganada» ∪ «cambia_pa» que tiene que quedar
+# clasificada (trivial o revisada) en el censo de C5.
+censo_volumen_min = 0.99
+# Cota inferior mínima de H2 (precisión ponderada por filas PS, criterio principal). Por
+# debajo, el veredicto del científico pasa a veto (§5(c) del dictamen final de la 1.1).
+h2_cota_min = 0.97
 
 [controles]
 # Controles por trimestre (0.6). Valores preregistrados en
