@@ -223,6 +223,17 @@ def fases_de_referencia(raiz_codigo, base):
     return fases
 
 
+# Carpeta del diccionario sintético de equivalencias dentro de la muestra (1.1); la
+# escribe tests/referencia/generar_muestra.py (DICCIONARIO_CARPETA).
+DICCIONARIO_MUESTRA = "rxnorm"
+
+
+def _sin_diccionario(carpeta, nombres):
+    """Para copytree: deja fuera la carpeta del diccionario, solo en la raíz de la muestra."""
+    return [DICCIONARIO_MUESTRA] if Path(carpeta) == Path(cfg.REFERENCIA_MUESTRA) and \
+        DICCIONARIO_MUESTRA in nombres else []
+
+
 def ejecutar_referencia(raiz_codigo, destino):
     """Lanza `lanzador.main(["todo"])` sobre la muestra, en `destino` como base, con el
     código de `raiz_codigo` (el repositorio o una copia) y el candado real.
@@ -258,12 +269,15 @@ def ejecutar_referencia(raiz_codigo, destino):
 
         real_antes = versiones_delta(_raices_reales())
 
-        # 3. La muestra, a la base temporal.
+        # 3. La muestra, a la base temporal. El diccionario sintético de equivalencias (1.1)
+        # no es de raw: se queda en la muestra y el pipeline lo lee de allí.
         raw = destino / Path(cfg.RUTAS_RAW).relative_to(cfg.BASE)
-        shutil.copytree(cfg.REFERENCIA_MUESTRA, raw)
+        shutil.copytree(cfg.REFERENCIA_MUESTRA, raw, ignore=_sin_diccionario)
 
-        # 4. La base temporal, para esta orden y para los scripts que lanza el lanzador.
+        # 4. La base temporal y el diccionario de la muestra, para esta orden y para los
+        # scripts que lanza el lanzador.
         mp.setenv("PHARMASIGNAL_BASE", str(destino))
+        mp.setenv("PHARMASIGNAL_EQUIVALENCIAS", str(Path(cfg.REFERENCIA_MUESTRA) / DICCIONARIO_MUESTRA))
 
         # 5. Un proceso hijo, sin shell, confirma que la configuración cae en la temporal.
         hijo = subprocess.run(  # nosec B603

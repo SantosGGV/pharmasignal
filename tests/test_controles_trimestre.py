@@ -524,6 +524,7 @@ def test_controlar_raw_da_fallo_linea_excedida(raw, tmp_path):
 # ==============================================================================
 
 import ast  # noqa: E402
+import json  # noqa: E402
 import re  # noqa: E402
 
 import pyarrow as pa  # noqa: E402
@@ -1302,3 +1303,127 @@ def test_sin_la_tabla_deleted_los_controles_dan_error_propio(tmp_path):
     shutil.rmtree(bronce / "deleted")
     with pytest.raises(ct.ErrorControles, match="deleted"):
         ct.controlar_delta(bronce, plata, _parametros(), tablas=["demo", "drug"])
+
+
+# ── Principio activo (1.1): pa_cobertura_ps y pa_diccionario ──────────────────
+
+ESQ_DRUG_CURADO = pa.schema([("primaryid", pa.string()), ("rol", pa.string()),
+                             ("principio_activo", pa.string()), ("trimestre", pa.string())])
+
+
+def _drug_curado(plata, filas, ej=None):
+    """filas: (trimestre, rol, con_pa); se escribe plata/drug_curado, con sello si se da ej."""
+    datos = [{"primaryid": f"p{i}", "rol": rol, "principio_activo": "aspirina" if con else None,
+              "trimestre": t} for i, (t, rol, con) in enumerate(filas)]
+    props = ej.commit_properties() if ej is not None else None
+    write_deltalake(str(plata / "drug_curado"), pa.Table.from_pylist(datos, ESQ_DRUG_CURADO),
+                    commit_properties=props)
+
+
+def _filas_ps(t, con, sin):
+    return [(t, "PS", True)] * con + [(t, "PS", False)] * sin
+
+
+def _sin_dic(**kw):
+    return _parametros(equivalencias="", **kw)
+
+
+def test_pa_cobertura_ps_fallo_global_y_aviso_por_trimestre(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    # 2025q1: 90 %; 2025q2: 100 %; los SS no cuentan: global 190/200 = 95 % (justo en el mínimo).
+    _drug_curado(plata, _filas_ps(T6[4], 90, 10) + _filas_ps(T6[5], 100, 0) + [(T6[5], "SS", False)] * 50)
+    r = ct.controlar_delta(bronce, plata, _sin_dic(), tablas=["demo", "drug"])
+    hs = _por_control(r, "pa_cobertura_ps")
+    assert [(h.trimestre, h.severidad) for h in hs] == [(T6[4], "aviso")]
+    assert r["medidas"]["plata_cobertura_ps"] == {T6[4]: {"ps": 100, "con_pa": 90}, T6[5]: {"ps": 100, "con_pa": 100}}
+    c = r["contadores"]["pa_cobertura_ps"]
+    assert (c["evaluados"], c["pasan"], c["hallazgos"]) == (3, 2, 1)
+
+
+def test_pa_cobertura_ps_por_debajo_del_minimo_es_fallo_global(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    _drug_curado(plata, _filas_ps(T6[4], 94, 6) + _filas_ps(T6[5], 94, 6))
+    r = ct.controlar_delta(bronce, plata, _sin_dic(), tablas=["demo", "drug"])
+    hs = _por_control(r, "pa_cobertura_ps")
+    globales = [h for h in hs if h.severidad == "fallo"]
+    assert len(globales) == 1 and globales[0].codigo == "global" and globales[0].valor == 0.94
+    assert len(hs) == 3 and {h.severidad for h in hs} == {"fallo", "aviso"}
+    assert ct._fallos_abiertos(r["hallazgos"])
+
+
+def test_pa_cobertura_ps_en_el_minimo_exacto_pasa(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    _drug_curado(plata, _filas_ps(T6[5], 95, 5))
+    r = ct.controlar_delta(bronce, plata, _sin_dic(), tablas=["demo", "drug"])
+    assert _por_control(r, "pa_cobertura_ps") == []
+
+
+def test_pa_cobertura_ps_sin_drug_curado_no_se_evalua(tmp_path):
+    r = _controlar(tmp_path, params=_sin_dic())
+    assert r["medidas"]["plata_cobertura_ps"] is None
+    assert "pa_cobertura_ps" not in r["contadores"]
+
+
+def test_pa_cobertura_ps_sin_las_columnas_da_error_propio(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    write_deltalake(str(plata / "drug_curado"), pa.table({"primaryid": ["1"], "trimestre": [T6[5]]}))
+    with pytest.raises(ct.ErrorControles):
+        ct.controlar_delta(bronce, plata, _sin_dic(), tablas=["demo", "drug"])
+
+
+def _diccionario_real(tmp_path):
+    import shutil
+    destino = tmp_path / "eq"
+    shutil.copytree(Path(config.RXNORM_EQUIVALENCIAS), destino)
+    return destino
+
+
+def test_pa_diccionario_integro_y_con_el_mismo_sello_pasa(tmp_path):
+    from src import sello as sello_mod
+    bronce, plata = _mundo(tmp_path)
+    d = _diccionario_real(tmp_path)
+    ej = sello_mod.Ejecucion("20261201-0123abcd", "lanzador", None, None, "curacion",
+                             Path(config.RAIZ_REPO) / "src" / "curacion" / "curar_drug.py",
+                             base=tmp_path)
+    ej.anotar_equivalencias(d)
+    _drug_curado(plata, _filas_ps(T6[5], 100, 0), ej)
+    r = ct.controlar_delta(bronce, plata, _parametros(equivalencias=str(d)), tablas=["demo", "drug"])
+    assert _por_control(r, "pa_diccionario") == []
+    assert r["medidas"]["diccionario"]["sello"] == "igual"
+    assert r["contadores"]["pa_diccionario"]["pasan"] == 1
+
+
+def test_pa_diccionario_cambiado_tras_sellar_es_fallo(tmp_path):
+    from src import sello as sello_mod
+    bronce, plata = _mundo(tmp_path)
+    d = _diccionario_real(tmp_path)
+    ej = sello_mod.Ejecucion("20261201-0123abcd", "lanzador", None, None, "curacion",
+                             Path(config.RAIZ_REPO) / "src" / "curacion" / "curar_drug.py",
+                             base=tmp_path)
+    ej.anotar_equivalencias(d)
+    _drug_curado(plata, _filas_ps(T6[5], 100, 0), ej)
+    meta = json.loads((d / "meta.json").read_text())
+    meta["fecha"] = "2000-01-01"  # otro meta.json: otra huella, aunque los ficheros no cambien
+    (d / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True))
+    r = ct.controlar_delta(bronce, plata, _parametros(equivalencias=str(d)), tablas=["demo", "drug"])
+    hs = _por_control(r, "pa_diccionario")
+    assert [(h.codigo, h.severidad) for h in hs] == [("sello_distinto", "fallo")]
+
+
+def test_pa_diccionario_con_un_fichero_alterado_falla_la_integridad(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    d = _diccionario_real(tmp_path)
+    with open(d / "unidades.tsv", "a", encoding="utf-8") as f:
+        f.write("999\tintruso\n")
+    r = ct.controlar_delta(bronce, plata, _parametros(equivalencias=str(d)), tablas=["demo", "drug"])
+    hs = _por_control(r, "pa_diccionario")
+    assert [(h.codigo, h.severidad) for h in hs] == [("integridad", "fallo")]
+    assert str(tmp_path) not in ct.texto_hallazgo(hs[0])
+
+
+def test_pa_diccionario_sin_sello_de_equivalencias_solo_avisa(tmp_path):
+    bronce, plata = _mundo(tmp_path)
+    _drug_curado(plata, _filas_ps(T6[5], 100, 0))
+    r = ct.controlar_delta(bronce, plata, _parametros(equivalencias=str(_diccionario_real(tmp_path))),
+                           tablas=["demo", "drug"])
+    assert [(h.codigo, h.severidad) for h in _por_control(r, "pa_diccionario")] == [("sin_sello", "aviso")]

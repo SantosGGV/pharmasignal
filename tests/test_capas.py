@@ -114,10 +114,10 @@ def test_scripts_del_lanzador_usan_alguna_capa():
 
 # --- Tablas de oro que lee la interfaz ----------------------------------------
 
-# Las 24 tablas de data/oro (0.11). La lista vivía en migrar_capas.REPARTO, que
-# se retiró en la 0.9 junto con data/curated.
+# Las 25 tablas de data/oro (0.11; senales_principio_activo desde la 1.1, paso 7). La
+# lista vivía en migrar_capas.REPARTO, que se retiró en la 0.9 junto con data/curated.
 TABLAS_ORO = {
-    "senales_prr_ror",
+    "senales_prr_ror", "senales_principio_activo",
     "serie_temporal_familias", "serie_temporal_glp1_farmacos",
     "geo_perfil_paises", "geo_divergencia_farmacos", "geo_divergencia_reacciones",
     "geo_senales_espana", "geo_perfil_renta", "geo_glp1_paises", "geo_evolucion_espana",
@@ -130,8 +130,8 @@ TABLAS_ORO = {
 }
 
 
-def test_tablas_oro_son_24():
-    assert len(TABLAS_ORO) == 24
+def test_tablas_oro_son_25():
+    assert len(TABLAS_ORO) == 25
 
 
 def test_la_interfaz_y_la_demo_leen_de_oro_salvo_trad_terminos():
