@@ -4,8 +4,13 @@
  "regla": "no se aplica aquí: el script solo mide. La regla preregistrada (dictamen previo, sección 3) la aplica el dictamen final y metodo revisa la aritmética (C3 y C5).",
  "generado": {
   "script": "src/analisis/medir_sesgo_pais.py",
-  "commit": "7d6948eec83ec6efdc38c549b6b0b668fe919f6b",
+  "commit": "4779a16383d59094cf26f7efbec14b820e95c337",
   "sucio": true,
+  "cambios_sin_commitear": {
+   "versionados_cambiados": [],
+   "no_versionados": 12
+  },
+  "sha256_script": "8933b01e89d1ef83b4c9622b6d7c129c8769b8c5065e2135b19f05dbcafc6eb4",
   "fecha": "2026-12-26"
  },
  "base": {
@@ -8470,12 +8475,12 @@
     ]
    },
    "lit": {
-    "x": 0,
+    "x": 19764,
     "n": 87625,
-    "pct": 0.0,
+    "pct": 22.555206847360914,
     "ic95_pct": [
-     0.0,
-     0.004383783645592684
+     22.27968510545826,
+     22.83313482997115
     ]
    }
   },
@@ -8705,5 +8710,5 @@
   "casos_poblacion": 7753663,
   "reportes_oro": 7753663
  },
- "pico_memoria_gb": 3.669719696044922
+ "pico_memoria_gb": 3.0389404296875
 }
