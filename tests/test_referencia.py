@@ -2,7 +2,8 @@
 Prueba de referencia (0.5), parte rápida: la muestra sintética de
 tests/referencia/muestra es la que da su generador, es solo ASCII con nombres
 inventados y no repite (caseid, caseversion) en DEMO entre trimestres salvo un empate
-declarado (1.0), y lleva las listas de casos eliminados; y
+declarado (1.0), y lleva las listas de casos eliminados y, desde la 1.1, un diccionario
+de equivalencias sintético con el formato de src/ingesta/fuentes/equivalencias.py; y
 tests/referencia/esperado.json es el que da calcular_esperado.py, con los umbrales
 de config.toml y cada fallo fijado enlazado a su fila de docs/criterio.md; el
 cálculo independiente en pandas da lo mismo y cada mutación declarada en el LEEME
@@ -62,6 +63,9 @@ def test_muestra_coincide_con_el_generador():
     esperados = {f"faers_ascii_{q}/ASCII/{t}{q[2:4]}Q{q[-1]}.txt"
                  for q in gen.TRIMESTRES for t in gen.TABLAS}
     esperados |= {f"faers_ascii_{q}/{carpeta}/{nombre}" for q, (carpeta, nombre, _) in gen.ELIMINADOS.items()}
+    # 1.1: el diccionario sintético de equivalencias.
+    esperados |= {f"{gen.DICCIONARIO_CARPETA}/{n}" for n in
+                  [f"equivalencias_{h}.tsv" for h in "0123456789abcdef"] + ["unidades.tsv", "meta.json"]}
     assert set(ficheros) == esperados
     disco = _en_disco()
     assert set(disco) == esperados, "sobran o faltan ficheros en la muestra"
@@ -73,19 +77,32 @@ def test_muestra_coincide_con_el_generador():
 def test_muestra_solo_ascii_y_nombres_inventados():
     imprimible = re.compile(rb"^[\x20-\x7e]*$")
     disco = _en_disco()
+    diccionario = f"{gen.DICCIONARIO_CARPETA}/"
+    con_tabulador = []
     for ruta, contenido in disco.items():
         if "/ASCII/" not in ruta:
-            continue  # las listas de eliminados, abajo
+            continue  # las listas de eliminados y el diccionario, abajo
         tabla = ruta.rsplit("/", 1)[1][:4]
         fin = gen.FIN_DE_LINEA[tabla].encode()
         lineas = contenido.split(fin)
         assert lineas[-1] == b"", ruta
         for linea in lineas[:-1]:
+            # 1.1: un solo drugname empieza por un tabulador (recorte final de R6).
+            if b"$\tFarmaco Alfa$" in linea:
+                con_tabulador.append(ruta)
+                linea = linea.replace(b"$\tFarmaco Alfa$", b"$Farmaco Alfa$")
             assert imprimible.match(linea), f"{ruta}: carácter fuera del ASCII imprimible"
+    assert con_tabulador == ["faers_ascii_2025q3/ASCII/DRUG25Q3.txt"]
     # Listas de eliminados: solo cifras, espacios, tabuladores y fin de línea.
     for ruta, contenido in disco.items():
-        if "/ASCII/" not in ruta:
+        if "/ASCII/" not in ruta and not ruta.startswith(diccionario):
             assert re.fullmatch(rb"[0-9 \t\r\n]*", contenido), ruta
+    # Diccionario (1.1): ASCII imprimible, tabulador y LF; sin claves en claro, solo huellas.
+    for ruta, contenido in disco.items():
+        if ruta.startswith(diccionario):
+            assert re.fullmatch(rb"[\x20-\x7e\t\n]*", contenido), ruta
+            if "/equivalencias_" in ruta:
+                assert not re.search(rb"farmaco|principio", contenido), ruta
     # Fármacos «FARMACO …», reacciones «REACCION …» e indicaciones «INDICACION …»;
     # vacíos o sin nombre solo donde el diseño los pide.
     def solo_nombre(valor):
@@ -94,7 +111,12 @@ def test_muestra_solo_ascii_y_nombres_inventados():
     for fila in gen.leer(disco, "DRUG"):
         palabras = solo_nombre(fila["drugname"])
         assert not palabras or palabras[0].upper() == "FARMACO", fila["drugname"]
-        assert fila["prod_ai"] == ""
+        # 1.1: prod_ai vacío o con componentes «PRINCIPIO …» (entre comillas simples, en
+        # cualquier caja o vacíos); nunca con la comilla doble, que Spark leería como entrecomillado.
+        assert '"' not in fila["prod_ai"]
+        for parte in fila["prod_ai"].split("\\"):
+            palabras = parte.strip(" '").split()
+            assert not palabras or palabras[0].upper() == "PRINCIPIO", fila["prod_ai"]
     for tabla, columna, prefijo in (("REAC", "pt", "REACCION"), ("INDI", "indi_pt", "INDICACION")):
         for fila in gen.leer(disco, tabla):
             palabras = fila[columna].split()
@@ -123,7 +145,7 @@ def test_caseid_caseversion_unico_en_demo_salvo_el_empate_declarado():
 def test_listas_de_eliminados_cubren_los_casos_del_dictamen():
     disco = _en_disco()
     # Dos grafías de carpeta y dos formatos de nombre, con CRLF y LF.
-    rutas = sorted(r for r in disco if "/ASCII/" not in r)
+    rutas = sorted(r for r in disco if r.startswith("faers_ascii_") and "/ASCII/" not in r)
     assert [r.split("/")[1] for r in rutas] == ["DELETED", "Deleted"]
     assert [r.split("/")[2] for r in rutas] == ["DELETE25Q2.txt", "ADR25Q3DeletedCases.txt"]
     q2, q3 = (disco[r] for r in rutas)
@@ -209,11 +231,151 @@ def test_esperado_aplica_las_decisiones_del_dictamen_de_la_1_0():
     demo = e["plata"]["demo_curado"]
     assert demo["age_hr_convertidas"] > 0 and demo["age_con_edad_sin_unidad"] > 0
     assert [36 / 8760, 1] in [[v, n] for v, n in demo["age_years"] if v == 36 / 8760]
-    # Los eliminados no entran en N ni mueven a ALFA (a = 10,5).
+    # Los eliminados no entran en N ni mueven a ALFA (a = 13,5 desde la 1.1; 10,5 en la 1.0).
     o = e["oro"]["senales_prr_ror"]
     assert o["n"] == gen.N_OBJETIVO
     alfa = next(f for f in o["filas"] if f["caso"] == "S1")
-    assert alfa["a"] == 10.5
+    assert alfa["a"] == 13.5
+
+
+def test_esperado_por_principio_activo():
+    """PA5 (1.1, paso 7): misma N, las 15 combinaciones por grafía como grafías sin principio
+    activo con las mismas cifras y una más, PU, calculada a mano en el LEEME."""
+    e = _esperado()["oro"]
+    prr, pa = e["senales_prr_ror"], e["senales_principio_activo"]
+    assert pa["n"] == prr["n"] == gen.N_OBJETIVO
+    assert pa["combinaciones"] == prr["combinaciones"] + 1 == len(pa["filas"])
+    assert (pa["senales"], pa["ror_significativas"], pa["senal_y_ror"]) == (
+        prr["senales"] + 1, prr["ror_significativas"] + 1, prr["senal_y_ror"] + 1)
+    medidas = ("a", "b", "c", "d", "prr", "ror", "ror_ic_inf", "ror_ic_sup", "chi2", "es_senal",
+               "ror_significativo")
+    por_grafia = {(f["drugname_norm"], f["pt_norm"]): {k: f[k] for k in ("caso",) + medidas} for f in prr["filas"]}
+    sin_pa = {(f["unidad"], f["pt_norm"]): {k: f[k] for k in ("caso",) + medidas}
+              for f in pa["filas"] if f["unidad_tipo"] == "sin_pa"}
+    assert sin_pa == por_grafia
+    [pu] = [f for f in pa["filas"] if f["unidad_tipo"] == "principio_activo"]
+    assert (pu["caso"], pu["unidad"], pu["rxcui_pa"], pu["pt_norm"]) == \
+        ("PU", "principio uno", "990001", "reaccion pa uno")
+    assert all(f["rxcui_pa"] is None for f in pa["filas"] if f["unidad_tipo"] == "sin_pa")
+    # A mano (LEEME, «Oro por principio activo»): reales 5, 2, 0 y 1023; corregidas 5,5, 2,5,
+    # 0,5 y 1022. PRR = (5,5 / 8) / (0,5 / 1022,5) = 1405,9375; ROR = 5621 / 1,25 = 4496,8;
+    # χ² = 1030 · 5619,75² / (8 · 1022,5 · 6 · 1024,5).
+    assert (pu["a"], pu["b"], pu["c"], pu["d"]) == (5.5, 2.5, 0.5, 1022.0)
+    assert pu["prr"] == 1405.9375 and pu["ror"] == pytest.approx(4496.8, rel=1e-12)
+    assert pu["chi2"] == pytest.approx(1030 * 5619.75 ** 2 / (8 * 1022.5 * 6 * 1024.5), rel=1e-12)
+    se = math.sqrt(1 / 5.5 + 1 / 2.5 + 1 / 0.5 + 1 / 1022)
+    assert pu["ror_ic_inf"] == pytest.approx(4496.8 * math.exp(-1.96 * se), rel=1e-12)
+    assert pu["es_senal"] is True and pu["ror_significativo"] is True
+    # D2: ni el principio activo «farmaco colision» ni la grafía del mismo nombre llegan a a = 3.
+    assert not [f for f in pa["filas"] if f["unidad"] == "farmaco colision"]
+    # Revisión de método de la 1.1: «principio uno» con 990001 (T3, T4) y con 990003 (T5, T6)
+    # son dos unidades con a = 2 en «reaccion pa tres»; fundidas tendrían a = 4 y entrarían.
+    assert not [f for f in pa["filas"] if f["pt_norm"] == "reaccion pa tres"]
+
+
+def test_esperado_aplica_el_dictamen_de_la_1_1():
+    e = _esperado()
+    drug = e["plata"]["drug_curado"]
+    # R2, R5 y R6: las variantes de ALFA son una sola clave, sin espacio, guion ni paréntesis
+    # abierto al final; ningún drugname_norm acaba en algo que no es letra ni número, salvo lo que
+    # protege R5 revisada (dictamen final de la 1.1, 5a): un «%» tras un dígito o un cierre con
+    # su apertura antes. Los nueve nombres de NOMBRES_R5 (generar_muestra.py) lo ejercitan.
+    nombres = [v for v, _ in drug["drugname_norm"]]
+    assert not [x for x in nombres if x != x.strip(" ") or not x[-1].isalnum()
+                and not (x[-1] == "%" and x[:-1].rstrip(" ")[-1:].isdigit())
+                and not (x[-1] in "]}^" and {"]": "[", "}": "{", "^": "^"}[x[-1]] in x[:-1])]
+    assert {v: n for v, n in drug["drugname_norm"] if v.startswith("farmaco r5")} == {
+        "farmaco r5 0.05 %": 1, "farmaco r5 [mesalazina]": 2, "farmaco r5 bondil": 1,
+        "farmaco r5 cierre": 1, "farmaco r5 gel, 0.1%": 1, "farmaco r5 inj. 50mg ^nk^": 1,
+        "farmaco r5 solo": 1, "farmaco r5 tab 5mg tab": 1}
+    assert [n for v, n in drug["drugname_norm"] if v.startswith("farmaco alfa")] == [18]
+    alfa = next(f for f in e["oro"]["senales_prr_ror"]["filas"] if f["caso"] == "S1")
+    assert (alfa["a"], alfa["b"], alfa["c"]) == (13.5, 4.5, 1.5)
+    # PA1-PA4: todos los orígenes del dictamen están en la muestra, y solo ellos.
+    assert [v for v, _ in drug["pa_origen"]] == sorted(esp.ORIGENES)
+    assert dict(map(tuple, drug["pa_origen"])) == {"ambiguo": 2, "conflicto": 1, "nombre": 6,
+                                                  "nombre_sin_forma": 1, "prod_ai": 9, "sin_pa": 1034}
+    # Sin principio activo, rxcui_pa y principio_activo nulos; con él, los dos informados.
+    con_pa = sum(n for v, n in drug["pa_origen"] if v not in ("ambiguo", "sin_pa"))
+    assert drug["rxcui_pa"][0] == [None, drug["filas"] - con_pa]
+    assert drug["principio_activo"][0] == [None, drug["filas"] - con_pa]
+    # La combinación, con sus IN ordenados; el conflicto, con el principio activo de prod_ai.
+    casos = {tuple(k[:3]): k[3:] for k, _ in drug["pa_casos"]}
+    assert casos[("PS", "farmaco desconocido dos", "principio dos\\principio uno")] == \
+        ["prod_ai", "990012", "principio dos / principio uno"]
+    assert casos[("PS", "farmaco marca dos", "principio uno")] == ["conflicto", "990001", "principio uno"]
+    # D2: el nombre sin principio activo que se llama como uno real sigue sin él.
+    assert casos[("PS", "farmaco colision", None)] == ["sin_pa", None, None]
+    # La 1.1 corrige los dos fallos de drugname_norm: ya no se fijan.
+    assert {f["id"] for f in e["fallos_fijados"]}.isdisjoint({"drugname_espacio_final", "puntuacion_final"})
+
+
+# R2-R6 (1.1) con valores a mano, en los dos oráculos: casos límite del dictamen (D7).
+NOMBRES_A_MANO = [
+    ("FARMACO ALFA (50 MG", "farmaco alfa"),          # R2: paréntesis sin cerrar
+    ("FARMACO ALFA-", "farmaco alfa"),                # R5: guion final
+    ("FARMACO ALFA .", "farmaco alfa"),               # R5 y R6: espacio y punto
+    ("\tFarmaco Alfa", "farmaco alfa"),               # R6: recorte final tras colapsar
+    ("(50 MG", "(50 mg"),                             # R2: no queda texto antes, no se toca
+    ("  (50 MG", "(50 mg"),                           # R2: solo espacios antes, tampoco
+    ("((A", "((a"),                                   # R2: el primer «(» sin cerrar está al principio
+    ("FARMACO X (A) (B", "farmaco x"),                # R2: el cerrado primero, luego el abierto
+    ("FARMACO X (A (B) C", "farmaco x c"),            # R2: «(A (B)» es un paréntesis cerrado
+    ("FARMACO X) Y", "farmaco x) y"),                 # R5: solo la cola
+    ("FARMACO 5%", "farmaco 5%"),                     # R5 revisada: el «%» tras un dígito se conserva
+    ("FARMACO X%", "farmaco x"),                      # R5: un «%» sin dígito antes se quita
+    ("FARMACO_", "farmaco"),                          # R5: el guion bajo no es letra ni número
+    ("FARMACO  X\t Y ;", "farmaco x y"),              # R6: tramos de espacios en el interior
+    # R5 revisada (dictamen final de la 1.1, 5a): lo protegido se conserva y el resto de la cola se quita.
+    ("adapalene gel, 0.1%", "adapalene gel, 0.1%"),
+    ("x 0.05 %", "x 0.05 %"),                         # con un espacio entre el dígito y el «%»
+    ("salofalk [mesalazine]", "salofalk [mesalazine]"),
+    ("carboplatin inj. 50mg ^nk^", "carboplatin inj. 50mg ^nk^"),
+    ("x [y].", "x [y]"),                              # se conserva el cierre y se quita el punto
+    ("x]", "x"),                                      # cierre sin apertura
+    ("x%", "x"),
+    ("warfarin 5mg tab)", "warfarin 5mg tab"),
+    ("bondil?", "bondil"),
+    ("x {y}", "x {y}"), ("x {y", "x {y"), ("x }", "x"),
+    ("x 5%]", "x 5%"),                                # el «]» sin «[» antes se quita, el «%» tras dígito no
+    ("[x 5%]", "[x 5%]"),
+    ("x 5%%", "x 5%"),                                # solo el primer «%» sigue a un dígito
+    ("x ^y", "x ^y"),                                 # el «^» abierto acaba en letra: no hay cola
+    ("x ^", "x"),                                     # un «^» sin otro antes se quita
+    ("-(", None),                                     # solo signos: vacío (lo descarta R7)
+    (".", None), ("(10 MG).", None), ("   ", None),
+]
+
+
+@pytest.mark.parametrize("nombre,norma", NOMBRES_A_MANO, ids=[repr(n) for n, _ in NOMBRES_A_MANO])
+def test_drugname_norm_a_mano(nombre, norma):
+    import pandas as pd
+    norma = norma or ""
+    assert esp.drugname_norm(nombre) == norma
+    assert ind._drugname_norm(pd.Series([nombre], dtype=object), ind.REGLAS).iloc[0] == norma
+    # Idempotentes (dictamen de la 1.1, D7).
+    assert esp.drugname_norm(norma) == norma
+
+
+PROD_AI_A_MANO = [
+    (" Principio  Uno ", "principio uno"),
+    ("'PRINCIPIO DOS'", "principio dos"),
+    ('"\u201cPrincipio Dos\u201d"', "principio dos"),
+    ("principio dos\\PRINCIPIO UNO\\ \\Principio Uno", "principio dos\\principio uno"),
+    ("B\\A", "a\\b"),
+    ("\\", None), ("   ", None), ("''", None), (None, None),
+    ("A\x01B", None),                                 # carácter de control: clave nula
+    ("A" * 200, "a" * 200), ("A" * 201, None),        # tope de 200 caracteres, incluido
+    ("B" * 99 + "\\" + "A" * 100, "a" * 100 + "\\" + "b" * 99),  # combinación de 200 justos, ordenada
+    ("B" * 100 + "\\" + "A" * 100, None),           # 201 con el separador: nula
+]
+
+
+@pytest.mark.parametrize("prod_ai,norma", PROD_AI_A_MANO, ids=[repr(p)[:40] for p, _ in PROD_AI_A_MANO])
+def test_prod_ai_norm_a_mano(prod_ai, norma):
+    import pandas as pd
+    assert esp.prod_ai_norm(prod_ai) == norma
+    assert ind._prod_ai_norm(pd.Series([prod_ai], dtype=object), ind.REGLAS).iloc[0] == norma
 
 
 def _filas_fallos_conocidos():
@@ -298,6 +460,8 @@ RESOLUCION = 0.005
 ALFA, BETA, IOTA = "farmaco alfa | reaccion alfa", "farmaco beta | reaccion beta", "farmaco iota | reaccion iota"
 FILAS = ("oro", "senales_prr_ror", "filas")
 TOTAL = ("oro", "senales_prr_ror")
+PA_ORIGEN = ("plata", "drug_curado", "pa_origen")
+FILAS_PA = ("oro", "senales_principio_activo", "filas")
 
 
 def _par(letra):
@@ -316,19 +480,19 @@ MUTACIONES = [
     ("ic-", {"ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL * (1 - RESOLUCION)},
      FILAS + (_par("pi"), "ror_significativo"), False, True),
     ("casos_min+1", {"casos_min": config.SENAL_CASOS_MIN + 1}, TOTAL + ("combinaciones",), 15, 9),
-    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 15, 17),
+    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 15, 20),
     ("sin_correccion", {"correccion": 0.0}, FILAS + (IOTA, "ror_significativo"), True, False),
     ("d_corregida", {"d_corregida": True}, FILAS + (BETA, "d"), 1024.0, 1025.5),
     ("chi2_n_mas_medio", {"chi2_n_extra": 0.5}, FILAS + (BETA, "chi2"), 502.592989, 502.836960),
     ("chi2_yates", {"yates": True}, FILAS + (_par("nu"), "es_senal"), True, False),
     ("n_demo_curado", {"n_base": "demo"}, TOTAL + ("n",), 1030, 1039),
-    ("contar_filas", {"contar": "filas"}, FILAS + (ALFA, "a"), 10.5, 13.5),
+    ("contar_filas", {"contar": "filas"}, FILAS + (ALFA, "a"), 13.5, 16.5),
     ("todos_los_roles", {"roles": ("PS", "SS", "C", "I", "UNK")}, FILAS + (_par("rho"), "a"), None, 4.5),
     ("sin_deduplicar", {"deduplicar": False}, TOTAL + ("n",), 1030, 1033),
-    ("caseversion_texto", {"caseversion_texto": True}, FILAS + (ALFA, "a"), 10.5, 9.5),
+    ("caseversion_texto", {"caseversion_texto": True}, FILAS + (ALFA, "a"), 13.5, 12.5),
     ("sin_alinear", {"alinear": False}, FILAS + (_par("theta"), "a"), None, 3.5),
-    ("sin_parentesis", {"quitar_parentesis": False}, FILAS + (ALFA, "a"), 10.5, 8.5),
-    ("pt_sin_minusculas", {"pt_minusculas": False}, FILAS + ("farmaco alfa | REACCION ALFA", "a"), None, 8.5),
+    ("sin_parentesis", {"quitar_parentesis": False}, FILAS + (ALFA, "a"), 13.5, 11.5),
+    ("pt_sin_minusculas", {"pt_minusculas": False}, FILAS + ("farmaco alfa | REACCION ALFA", "a"), None, 11.5),
     ("trimestres_recodificados_vacio", {"trimestres_recodificados": []},
      ("plata", "demo_geo", "geo_analizable", "true"), 517, 1039),
     # 1.0: reglas del dictamen previo. El esperado ya las aplica; con la regla al revés cambian estas cifras.
@@ -338,6 +502,31 @@ MUTACIONES = [
      ("plata", "demo_curado", "age_years", "0.00410958904109589"), 1, None),
     ("empate_trimestre_asc", {"desempate_trimestre": "asc"},
      ("plata", "demo_curado", "reporter_country", '"DE"'), 72, 71),
+    # 1.1: R2, R5 y R6 corregidas (dictamen previo de la 1.1, D7). Con cada regla de la 1.0,
+    # una variante de ALFA vuelve a ser otro fármaco.
+    ("r2_sin_cerrar", {"parentesis_sin_cerrar": False}, FILAS + (ALFA, "a"), 13.5, 12.5),
+    ("r5_puntuacion_1_0", {"cola_no_alfanumerica": False}, FILAS + (ALFA, "a"), 13.5, 12.5),
+    ("r6_sin_recorte_final", {"recorte_final": False}, FILAS + (ALFA, "a"), 13.5, 12.5),
+    # 1.1: R8 y la cascada PA1-PA4 (D2, D3 y D4).
+    ("prod_ai_sin_ordenar", {"prod_ai_ordenar": False}, PA_ORIGEN + ('"sin_pa"',), 1034, 1035),
+    ("prod_ai_con_comillas", {"prod_ai_comillas": False}, PA_ORIGEN + ('"nombre"',), 6, 7),
+    ("prod_ai_sin_tope", {"prod_ai_max": None}, ("plata", "drug_curado", "prod_ai_norm", "null"), 1040, 1039),
+    ("nombre_antes_que_prod_ai", {"nombre_primero": True},
+     ("plata", "drug_curado", "principio_activo", '"principio dos"'), 3, 4),
+    ("combinacion_por_partes", {"combinacion_todo_o_nada": False}, PA_ORIGEN + ('"sin_pa"',), 1034, 1033),
+    ("ambiguo_como_sin_pa", {"marcar_ambiguo": False}, PA_ORIGEN + ('"ambiguo"',), 2, None),
+    ("ambiguo_corta_la_cascada", {"ambiguo_sigue": False}, PA_ORIGEN + ('"ambiguo"',), 2, 3),
+    ("conflicto_sin_marcar", {"marcar_conflicto": False}, PA_ORIGEN + ('"conflicto"',), 1, None),
+    ("pa_solo_ps", {"pa_roles": ("PS",)}, PA_ORIGEN + ('"prod_ai"',), 9, 8),
+    ("campos_mezclados", {"campo_separado": False}, PA_ORIGEN + ('"conflicto"',), 1, 2),
+    # 1.1, paso 7: PA5, la tabla de oro por principio activo (D2 y amenaza 5).
+    ("contar_filas_pa", {"contar": "filas"},
+     FILAS_PA + ("principio_activo: principio uno (990001) | reaccion pa uno", "a"), 5.5, 6.5),
+    ("unidad_sin_tipo", {"unidad_con_tipo": False},
+     FILAS_PA + ("sin_pa: farmaco colision | reaccion pa cuatro", "a"), None, 4.5),
+    # Revisión de método de la 1.1: dos RxCUI con el mismo nombre (990001 y 990003) se funden.
+    ("unidad_sin_rxcui", {"unidad_con_rxcui": False},
+     FILAS_PA + ("principio_activo: principio uno | reaccion pa tres", "a"), None, 4.5),
 ]
 
 
@@ -404,6 +593,44 @@ def test_el_divisor_de_hr_de_los_dos_oraculos_es_el_de_config():
     assert esp.HORAS_POR_ANIO == config.CURACION_HORAS_POR_ANIO
     assert ind.FACTOR_EDAD["HR"] == ("/", float(config.CURACION_HORAS_POR_ANIO))
     assert ind.REGLAS["horas_por_anio"] == float(config.CURACION_HORAS_POR_ANIO)
+
+
+def test_las_constantes_de_la_1_1_de_los_oraculos_son_las_de_config():
+    """Los oráculos llevan a mano el tope de prod_ai_norm (200) y el generador el largo de la
+    huella (16) y la palabra de forma de U2 («tablet»); manda [rxnorm] de config.toml."""
+    assert esp.CLAVE_MAX_CARACTERES == ind.CLAVE_MAX_CARACTERES == config.RXNORM_CLAVE_MAX_CARACTERES
+    assert ind.REGLAS["prod_ai_max"] == config.RXNORM_CLAVE_MAX_CARACTERES
+    assert gen.HUELLA_HEX == config.RXNORM_HUELLA_HEX
+    assert "tablet" in config.RXNORM_PALABRAS_FORMA
+    assert ("farmaco marca uno tablet", "drugname_norm", "990001", "nombre_sin_forma") in gen.DICCIONARIO
+
+
+def test_el_diccionario_de_la_muestra_cumple_el_contrato(tmp_path):
+    """El diccionario sintético es el que escribe src/ingesta/fuentes/equivalencias.py con las
+    mismas entradas, byte a byte, y pasa su verificación (formato, orden y sumas sha256)."""
+    sys.path.insert(0, str(RAIZ / "src"))
+    from ingesta.fuentes import equivalencias as eq
+    carpeta = MUESTRA / gen.DICCIONARIO_CARPETA
+    meta = eq.verificar(carpeta)
+    assert meta["version_rxnorm"] == gen.VERSION_RXNORM
+    eq.escribir(tmp_path, gen.DICCIONARIO, gen.UNIDADES, gen.VERSION_RXNORM, gen.FECHA_DICCIONARIO)
+    for fichero in sorted(carpeta.iterdir()):
+        assert (tmp_path / fichero.name).read_bytes() == fichero.read_bytes(), fichero.name
+    # Los dos oráculos leen lo mismo que equivalencias.leer.
+    filas, unidades, _ = eq.leer(carpeta)
+    assert esp.leer_diccionario(carpeta)[:2] == (filas, unidades)
+
+
+def test_la_referencia_no_copia_el_diccionario_a_raw(tmp_path):
+    """El arnés de extremo a extremo copia a raw solo los trimestres de FAERS y apunta
+    PHARMASIGNAL_EQUIVALENCIAS al diccionario de la muestra (1.1)."""
+    import shutil
+    arnes = _cargar("conftest_referencia", RAIZ / "tests" / "conftest.py")
+    assert arnes.DICCIONARIO_MUESTRA == gen.DICCIONARIO_CARPETA
+    raw = tmp_path / "raw"
+    shutil.copytree(MUESTRA, raw, ignore=arnes._sin_diccionario)
+    copiados = {f.relative_to(raw).as_posix() for f in raw.rglob("*") if f.is_file()}
+    assert copiados == {r for r in gen.generar() if not r.startswith(f"{gen.DICCIONARIO_CARPETA}/")}
 
 
 def test_el_maximo_de_cifras_de_los_oraculos_es_el_de_config():

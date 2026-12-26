@@ -85,7 +85,8 @@ BRONCE_ASCII = ["demo", "drug", "indi", "outc", "reac", "rpsr", "ther"]
 BRONCE = BRONCE_ASCII + ["deleted"]  # deleted (1.0): las listas de eliminados de la FDA
 PLATA = ["demo_curado", "drug_curado", "reac_curado", "outc_curado", "indi_curado",
          "ther_curado", "rpsr_curado", "demo_geo"]
-ORO = ["senales_prr_ror"]
+# 1.1, paso 7: la tabla paralela por principio activo (D1 del dictamen previo de la 1.1).
+ORO = ["senales_prr_ror", "senales_principio_activo"]
 CAPAS = [("ingesta", config.RUTAS_BRONCE, BRONCE), ("curacion", config.RUTAS_PLATA, PLATA),
          ("analisis", config.RUTAS_ORO, ORO)]
 TRIMESTRES_MUESTRA = ["2025q2", "2025q3"]
@@ -111,7 +112,7 @@ def _tabla(ref, ruta_capa, nombre):
 
 
 def _todas(ref):
-    """[(capa, fase, tabla, ruta)] de las 17 tablas que tiene que escribir la ejecución."""
+    """[(capa, fase, tabla, ruta)] de las 18 tablas que tiene que escribir la ejecución."""
     return [(Path(ruta_capa).name, fase, t, _tabla(ref, ruta_capa, t))
             for fase, ruta_capa, tablas in CAPAS for t in tablas]
 
@@ -142,10 +143,21 @@ def cifras_obtenidas(ref):
     plata = {t: leer_delta(_tabla(ref, config.RUTAS_PLATA, t)) for t in PLATA}
     drug, reac = plata["drug_curado"], plata["reac_curado"]
     n = len(set(drug.loc[drug["rol"] == "PS", "primaryid"]) & set(reac["primaryid"]))
-    filas = [{k: (bool(v) if k in ("es_senal", "ror_significativo") else v if isinstance(v, str) else float(v))
-              for k, v in f.items()}
-             for f in DeltaTable(str(_tabla(ref, config.RUTAS_ORO, "senales_prr_ror")))
-             .to_pyarrow_table().to_pylist()]
+    def filas_oro(tabla):
+        return [{k: (bool(v) if k in ("es_senal", "ror_significativo")
+                     else v if v is None or isinstance(v, str) else float(v))
+                 for k, v in f.items()}
+                for f in DeltaTable(str(_tabla(ref, config.RUTAS_ORO, tabla))).to_pyarrow_table().to_pylist()]
+
+    def resumen_oro(filas):
+        return {"n": n, "combinaciones": len(filas),
+                "senales": sum(f["es_senal"] for f in filas),
+                "ror_significativas": sum(f["ror_significativo"] for f in filas),
+                "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
+                "filas": filas}
+
+    filas = filas_oro("senales_prr_ror")
+    filas_pa = filas_oro("senales_principio_activo")
     desvio = {round(f["d"] - (n - (f["a"] - 0.5) - (f["b"] - 0.5) - (f["c"] - 0.5)), 6) for f in filas}
     d_corregida = {frozenset({0.5}): True, frozenset({-1.0}): False}.get(frozenset(desvio))
     deleted = bronce["deleted"]
@@ -160,12 +172,10 @@ def cifras_obtenidas(ref):
                                "por_trimestre_lista": ind._dist(deleted["trimestre_lista"])}},
         "eliminados": ind._resumen_eliminados(lineas, vacias, bronce["demo"], plata["demo_curado"]),
         "plata": ind._resumen_plata(plata),
-        "oro": {"senales_prr_ror": {
-            "n": n, "combinaciones": len(filas),
-            "senales": sum(f["es_senal"] for f in filas),
-            "ror_significativas": sum(f["ror_significativo"] for f in filas),
-            "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
-            "filas": filas}},
+        # N de las dos tablas: la de plata (en las tablas, a + b + c + d − 0,5; H4 la mide
+        # medir_normalizacion.py). Una N distinta en la tabla por principio activo mueve su d.
+        "oro": {"senales_prr_ror": resumen_oro(filas),
+                "senales_principio_activo": resumen_oro(filas_pa)},
         "fallos_fijados": ind._fallos(plata, n, filas, {"d_corregida": d_corregida}),
     }
 
@@ -296,7 +306,7 @@ def test_fallos_fijados_de_la_muestra(cifras):
 
 
 def foto_de_la_ejecucion(ref):
-    """Huella de las 17 tablas con `foto_tabla`, sin `version` ni `sello`, que cambian con
+    """Huella de las 18 tablas con `foto_tabla`, sin `version` ni `sello`, que cambian con
     cada ejecución: lo que se compara son el esquema, las filas y sus hashes."""
     tablas = {}
     for _, _, _, ruta in _todas(ref):
@@ -384,7 +394,7 @@ MUTACIONES_REALES = {
     # d pasa de «d real - 1» (fallo conocido) a «d real + 0,5»: N - a - b - c con +0,5 ya
     # puesto en a, b y c, más 2 en lugar de más 0,5.
     "d_corregida": (
-        "src/analisis/prr_ror.py",
+        "src/analisis/desproporcion.py",
         'lit(float(N)) - col("a") - col("b") - col("c") + lit(0.5)',
         'lit(float(N)) - col("a") - col("b") - col("c") + lit(2.0)',
         [f"oro.senales_prr_ror.filas.{_par_mut('mu')}", f"oro.senales_prr_ror.filas.{_par_mut('pi')}",

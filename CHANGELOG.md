@@ -5,6 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Guarda de consumo de `oro/senales_principio_activo` (1.1, C6): `tests/test_guarda_senales_principio_activo.py` falla si `src/app/` nombra la tabla; `docs/criterio.md` recoge las unidades contaminadas y los límites del diccionario de RxNorm (7792a28) (1.1).
+- Cierre de la tarea 1.1 (normalización por principio activo): cobertura PS del 98,93 % y `senales_principio_activo` con 673.229 combinaciones en la versión 4; la interfaz sigue con `senales_prr_ror`. Una señal no es causalidad y una tasa de notificación no es una incidencia (1.1).
+- Censo de H2 de la normalización por principio activo (1.1, C5): `medir_normalizacion.py censo`, con unión por (`primaryid`, `drug_seq`) y ordinal dentro de la clave repetida (variante b), revisión de la hoja y cotas por clase de error con `--cotas`; sección `[rxnorm]` con `palabras_sal`, `censo_volumen_min` y `h2_cota_min` (e52e268, fae95b7). Decisión 0099 (ADR de la variante b) (1.1).
+- Anexo del científico con la revisión de la hoja del censo y sus veredictos, en `docs/ciencia/` (3d29fd9) (1.1).
+- Normalización por principio activo (1.1, sin cerrar): cliente de RxNav con caché y equivalencias versionadas (b4a8efd); columnas `principio_activo`, `pa_origen` y `rxcui_pa` en la curación de medicamentos (146e662); y la tabla `senales_principio_activo` en oro, con la misma función de desproporción que `senales_prr_ror` (`src/analisis/desproporcion.py`, 8645982).
 - `autonomo.py`: motivo de salida `sigue` (tarea a medias), que relanza con la misma tarea y para tras `[autonomia] sesiones_sigue_max` sesiones seguidas sin commits nuevos en la rama (2 por defecto); manda la última línea de motivo y el texto de la sesión llega a la terminal sin controles C1 ni bidi (ADR 0097) (0.16).
 - `docs/parches/0.16-sigue.patch` (supervisor, `/continuo` y `/avanza`) y `docs/parches/0.16-sigue-config.patch` (`config.toml` y CLAUDE.md), para aplicar a mano (0.16).
 - `integrar.sh --auto`: un código por caso (6 push fallido con main intacto, 7 error inesperado y 130/143 señal, con JSON), stderr del push en el log del día y puerta de nivel A: sin medición sobre datos reales ni dictamen final del científico en el Cierre, sale con 3 (ADR 0096) (0.16).
@@ -99,6 +104,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- `docs/criterio.md`: fallo conocido de la unidad `carbidopa / levodopa` (foscarbidopa y foslevodopa, 11,20 % de sus filas PS en la versión 4; destino 1.2 y guarda C6) (1.1).
+- `curar_drug.py`: reglas R2, R5 y R6 cambiadas según la decisión D7 de la 1.1, con la huella de la prueba de referencia regenerada (146e662) (1.1).
+- Oro pasa de 24 a 25 tablas, con `senales_principio_activo` escrita por `prr_ror.py` (8645982) (1.1).
 - `docs/criterio.md`: la causa de las eliminaciones se cuenta como la cuenta la FAQ 44 de la FDA, no como hecho; la fila de reaparecidos remite al ADR 0095 con la medición (13 de 859.315 combinaciones cambian con la semántica B); fallo conocido nuevo: el umbral duro de `es_senal` es frágil (152 señales con `a` ≥ 20 a menos de un 0,61 % de PRR = 2) (1.0).
 - La deduplicación de DEMO desempata de forma total: `caseversion`, `trimestre`, `primaryid` y hash `sha2` de la fila, todo descendente (ADR 0094) (1.0).
 - `docs/criterio.md`: edad en `HR`, fallos conocidos de la 1.0 y deuda de los divisores 365, 52 y 12 (1.0).

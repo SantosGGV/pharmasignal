@@ -125,6 +125,60 @@ No se corrigen todavía. Cada uno tiene su destino.
 | Edad informada sin unidad: `age_cod` nulo con `age` informada deja `age_years` nula, también tras la 1.0 | 33 filas en raw (medido el 11/12); el control `age_sin_unidad` las cuenta en `demo_curado` | Vigilado, sin corregir: imputar `YR` inventaría la unidad |
 | Los divisores `365`, `52` y `12` de la edad (`DY`, `WK`, `MON`) están a mano en `curar_demo.py`; solo `HR` va a `config.toml` (`[curacion] horas_por_anio`) | Sin efecto en las cifras | Deuda anotada en la 1.0; sin tarea asignada |
 | `COUNTRY NOT SPECIFIED` cae de 2022q4 a 2023q2 (fin de un episodio de codificación de un remitente), y el denominador de `geo_evolucion_espana` (reportes `NACIONAL` del trimestre) cambia con él | En bronce, este código pesa el 8,8 % y el 8,7 % en 2021q1 y 2021q2; entre el 2,1 % y el 4,2 % de 2021q3 a 2022q3, y entre el 0,1 % y el 0,2 % desde 2022q4. Sale de `NACIONAL`, así que parte de la evolución del peso de España, y de cualquier recuento de US, es un artefacto de codificación. Medido en bronce; sin medir en plata | 1.12: medir en plata el efecto y decidir si se corrige o solo se avisa |
+| Unidad contaminada `carbidopa / levodopa` (`senales_principio_activo`, versión 4): contiene foscarbidopa y foslevodopa, profármacos con DCI propia (una palabra, «fos-») que RxNorm trata como PIN de carbidopa y levodopa. Fundirlos con su fracción activa es «DCI distinta → IN» (ADR 0099 y anexo C5, §3.2) | En la versión 4, 4.332 de las 38.682 filas PS de la unidad (11,20 %) vienen de foscarbidopa y foslevodopa. Medido el 25/12 con la hoja del censo de H2 (2.931 filas como error principal). Otras 1.401 filas ya llegaban a la misma unidad por el nombre, y también son error | 1.2 (ATC con RxClass). Guarda C6 del dictamen final: ninguna tarea lee `oro/senales_principio_activo` hasta corregir las tres clases de sobrefusión de su sección 3 |
+
+### Normalización por principio activo (1.1)
+
+Los límites de la normalización por principio activo de RxNorm. Las cifras vienen del [dictamen final](ciencia/2026-12-25_1.1-dictamen-final.md) y de sus anexos [C4](ciencia/2026-12-25_1.1-anexo-c4.md) y [C5](ciencia/2026-12-25_1.1-anexo-c5.md); lo que no se midió figura como «sin medir». Una señal es una hipótesis de trabajo, no una prueba de causalidad, y una tasa de notificación no es una incidencia. Un principio activo asignado por la normalización es una agrupación de nombres, no una confirmación de la sustancia notificada.
+
+#### Guarda de consumo de `senales_principio_activo` (C6)
+
+**Ninguna tarea lee `oro/senales_principio_activo`** (interfaz, informe, prioridad, ficha de la señal, detección temprana) hasta que se corrijan y midan las tres clases de sobrefusión de abajo. Su destino es la 1.2 (ATC con RxClass); si el arquitecto juzga que no cabe en ella, es tarea nueva (puerta P5 para Santos). Mientras tanto, la interfaz sigue con `senales_prr_ror` (D1). `tests/test_guarda_senales_principio_activo.py` falla si algún fichero de `src/app/` nombra la tabla.
+
+Por qué importa: con la unidad «trastuzumab» tal cual, la enfermedad pulmonar intersticial notificada con trastuzumab deruxtecan aparecería como señal de trastuzumab, con un 40 % de Enhertu y Kadcyla dentro. Fundir sustancias distintas invalida la señal por sustancia (EMA, GVP IX).
+
+La H2 del dictamen (¿la unidad asignada a cada fila es la correcta?) da una cota inferior del 99,567 % (criterio principal) y del 99,030 % (estricto), las dos por encima del 97 % (censo de C5; `cumple_c5` verdadero). La cota reparte el error entre 8,8 millones de filas y no ve estas unidades: por eso existe la guarda.
+
+**Las tres clases de sobrefusión.** Filas PS de `drug_curado` por unidad (censo de H2 del dictamen final, §3; solo se dan las cifras que figuran en esos ficheros):
+
+| Clase | Unidad contaminada | Contaminación medida | Qué se funde |
+| --- | --- | --- | --- |
+| Conjugado anticuerpo–fármaco → anticuerpo desnudo | «trastuzumab» | **39,7 %** de las 32.511 filas que llegan por `prod_ai` (12.903 filas, 4 claves en total para la clase: fam-trastuzumab deruxtecan 7.599, ado-trastuzumab emtansine 2.636, trastuzumab deruxtecan 2.588, trastuzumab emtansine 80) | Enhertu y Kadcyla con el anticuerpo sin conjugar |
+| Radiofármaco → elemento o ligando | «dotatate» | 5.137 filas (Lu-177 oxodotreotide 5.062; Ga-68 dotatate 75). Porcentaje de la unidad: sin medir | Terapéutico y diagnóstico |
+| | «technetium» | 10 agentes de Tc-99m. Filas y porcentaje: sin medir | Agentes distintos marcados con el mismo elemento |
+| | «sodium iodide» | I-131 e I-123. Filas y porcentaje: sin medir | Yodo radiactivo con el yoduro de sodio |
+| | «3-iodobenzylguanidine» | Iobenguano I-131 e I-123. Filas y porcentaje: sin medir | Terapéutico y diagnóstico |
+| | (clase en conjunto) | 5.877 filas en 22 claves; también In-111 (sin repartir entre las unidades) | |
+| DCI distinta → IN de clase | «epoetin alfa» | 2.228 filas (eritropoyetina). Porcentaje: sin medir | DCI distintas en un IN |
+| | «C1 esterase inhibitor» | 1.649 filas (conestat alfa). Porcentaje: sin medir | |
+| | «lymphocyte immune globulin, anti-thymocyte globulin» | 1.562 filas (ATG de conejo y de caballo en una unidad). Porcentaje: sin medir | |
+| | «factor IX» | 850 filas (Benefix). Porcentaje: sin medir | |
+| | vacuna ARNm genérica | 800 filas (tozinameran, raxtozinameran, bnt162b2 y elasomeran). Porcentaje: sin medir | |
+| | «chorionic gonadotropin» | 728 filas (choriogonadotropin alfa). Porcentaje: sin medir | |
+| | «factor VIII» | 540 filas (FVIII con DCI propia). Porcentaje: sin medir | |
+| | «asparaginase» | 386 filas (asparaginasa de Erwinia). Porcentaje: sin medir | |
+| | «ketoconazole» | 272 filas (levoketoconazol). Porcentaje: sin medir | Enantiómero con DCI propia |
+| | «teriparatide» | 97 filas (palopegteriparatida). Porcentaje: sin medir | |
+| | «carbidopa / levodopa» | 4.332 de 38.682 filas PS de la unidad en la versión 4: **11,20 %** (foscarbidopa y foslevodopa, profármacos con DCI propia; ver el fallo de arriba) | |
+| | (clase en conjunto) | 9.153 filas en 23 claves en el censo de la §3 del dictamen. Las diez primeras unidades de la lista suman 9.112; las 41 restantes, sin desglosar. Carbidopa/levodopa se midió después (anexo C5) y lleva la clase a 24 claves | |
+| Sustancia equivocada | «isosorbide» | 248 filas (isosorbide mononitrate llevado a «isosorbide»). Porcentaje: sin medir | |
+| | (clase en conjunto) | 267 filas en 5 claves: además, periguard 11; «omega 3» con `prod_ai` capsaicin 6; amyl nitrate → amyl acetate 1; NADPH → NADH 1 | |
+
+Las tres primeras clases, con tres claves o más cada una, cumplen la regla del preregistro («se arregla en la regla y se vuelve a medir»). No se arreglan en la 1.1: RxNorm modela los conjugados y los radiofármacos como PIN del IN del anticuerpo o del ligando, y distinguirlos sin heurística propia exige la ATC (L01FD01, L01FD03 y L01FD04 frente a V10XX04 y V09…, sin verificar los códigos en el WHOCC).
+
+#### Cobertura, vía y límites del diccionario (C7)
+
+- **Cobertura oficial.** Filas PS con principio activo (contando `conflicto` como cubierta) frente a todas las filas PS. En la ejecución 2 era del **95,93 %** (8.506.463 de 8.867.613). La bitácora decía 95,85 %, que no contaba las 6.776 filas `conflicto`: era un error de cuenta y se corrige. Tras separar por RxCUI y corregir el resolutor (C2), la cobertura actual es del **98,93 %** (8.772.490 de 8.867.613; `ambiguo` 763 y `sin_pa` 94.360, frente a 278.595 y 82.555).
+- **`search=1` hace más que cambiar mayúsculas, orden y puntuación.** Es una coincidencia normalizada de RxNav que también acerca nombres. Ejemplo: «transamin» no da nada con `search=0` y con `search=1` da 91119 «tranylcypromine sulfate», que no es un cambio de puntuación. Entran solo por esa vía 46.551 filas (0,55 %), casi todas correctas en el censo (barras invertidas, «hcl», marcas extranjeras como «voltarene»), con dos errores en `prod_ai_norm`. Se marca con el sufijo `_norm` en `metodo` y se vigila con H6. La cita literal de la documentación de RxNav no se ha verificado.
+- **Errores latentes de la vía por nombre.** Hoy no asignan nada porque `prod_ai` los corrige: «transamin» → tranylcypromine (solo con `search=1`), «human immunoglobulin» → immunoglobulin A, «jasmine» → Jasminum, «insulin» → insulina regular humana (3 filas).
+- **Desacuerdo entre `prod_ai` y el nombre (H6).** `conflicto` es el 0,087 % (6.923 de 7.988.562 filas). Gana `prod_ai`. Se reparte entre varios IN de RxNorm para la misma fracción activa, un `prod_ai` menos específico que el nombre («insulin human» para Humulin N y Novolin N, «follitropin»), errores de la vía por nombre y un `prod_ai` erróneo («omega 3» con capsaicin).
+- **MIN degeneradas y nombre visible.** RxNorm crea MIN que son «IN/PIN or PIN/PIN combinations of the same base ingredient» (por ejemplo, betametasona con su acetato, la unidad de Celestone en la versión 3). La unidad se identifica por `rxcui_pa` y no por su nombre visible, porque dos unidades podían compartirlo. En la versión 4 ninguna unidad tiene nombre repetido; el par `mismo_nombre_otro_rxcui` queda en 105 filas. La guarda es preventiva.
+- **Envases conjuntos sin MIN.** Quedan `sin_pa` por el «todo o nada»: Paxlovid (51.021 filas), Cabenuva (5.203), Evusheld (2.021) y bamlanivimab/etesevimab (805). Explican la caída de cobertura de 2022q2 y 2022q3 (2,37 y 3,04 puntos). Limitación declarada; propuesta de destino, la 1.2.
+- **Subfusión por varios IN.** Una misma fracción activa con más de un IN de RxNorm queda partida en varias unidades: dabigatran y dabigatran etexilate, lithium y lithium carbonate, mycophenolate y mycophenolic acid, ceftaroline y ceftaroline fosamil, psyllium, Plantago seed e ispaghula. Es el error conservador: diluye la señal, no la inventa.
+- **Combinaciones no repartidas.** Una combinación es una unidad propia, identificada por su MIN, y no se reparte entre sus componentes: sus notificaciones no cuentan en la unidad de cada ingrediente. Está declarado como límite (D4 del dictamen previo) y sin medir cuánto pesa.
+- **Combinaciones sin MIN en RxNorm por no comercializarse en EE. UU.** 11.805 filas PS (107 claves `prod_ai` nuevas, todas combinaciones) pasan de `ambiguo` a `sin_pa`: no tenían principio activo antes y no lo tienen ahora, así que la cobertura no cambia. Ejemplos: inmunoglobulina G con hialuronidasa (7.860 filas en dos grafías), metformina/vildagliptina (1.284), glicopirronio/indacaterol/mometasona (139), timolol/travoprost (131), brinzolamida/timolol (120). RxNorm cubre los medicamentos «available in the United States», así que es un sesgo de cobertura contra lo notificado fuera de EE. UU. Su efecto sobre España **no está medido**. Mientras no se mida (primera tarea que publique cifras por principio activo de España, la 1.6 o la 1.12), ninguna cifra por principio activo de España se publica sin esa cobertura al lado.
+- **136.892 filas PS de más frente a N.** Hay 8.867.613 filas PS y N = 8.730.721 notificaciones en el 2x2 (1,57 %). 136.890 se explican por claves repetidas de (`primaryid`, `drug_seq`) en las filas PS (136.746 dentro de un trimestre y 144 entre trimestres, desde 2021q4, con el mismo recuento en las versiones 3 y 4); **2 filas siguen sin medir**. El 2x2 cuenta `primaryid` distintos, así que las repetidas no inflan `a`, `b`, `c` ni N: solo pesan en las medidas por filas (cobertura, H2 y H6). Queda abierto de dónde vienen (¿ASCII de la FDA o curación?) y si las series por trimestre cuentan dos veces un mismo `primaryid` publicado en dos trimestres.
+- **Sesgo sobre España del paso de `ambiguo` a `sin_pa`.** Las 11.805 filas de arriba son una diferencia de vía entre versiones; si pesan más en España que en el resto, la cobertura por principio activo de España sería menor. **Sin medir.**
 
 ## Prueba de referencia
 

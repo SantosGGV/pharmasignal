@@ -1,0 +1,47 @@
+id	clase	filas_ps	veredicto	clase_error
+e95929eb50450236	ganada	13608	correcto
+17230e39012e3138	ganada	8525	correcto
+63429b7d074b90d9	ganada	7975	correcto
+fd843c8b6eade399	ganada	4071	correcto
+98797420e69c7c22	ganada	2931	error_principal	dci_distinta_en_in
+7a0a0f6e02dbbd6c	ganada	1554	correcto
+dd74f6af47a54058	ganada	1331	correcto
+f0378b3b5aefc529	ganada	1171	correcto
+97e1a70662d54438	ganada	1034	correcto
+fea7f2cbc3be09a8	ganada	1021	correcto
+89caf954c6450bd3	ganada	945	correcto
+45768d6cc8606e79	ganada	878	correcto
+ecf4626aefc972ef	ganada	807	correcto
+d9c41bccf7946a88	ganada	669	correcto
+d1aacf96f80bee25	ganada	580	correcto
+d4847a9bfc9e8486	ganada	462	correcto
+a8ce52608744939b	ganada	353	correcto
+d849beeef5136247	ganada	337	correcto
+9071e3a6f8538518	ganada	317	correcto
+6af18a2d39d78b4a	ganada	244	correcto
+b988e52fb8bb1fdc	ganada	243	correcto
+cef4f56e95e15334	ganada	230	correcto
+9bda9f4cdd85138f	ganada	192	correcto
+6f7c6dd337a4cecf	ganada	187	correcto
+47fcd90182831eac	cambia_pa	105	correcto
+aee52f3f2364b32d	cambia_pa	10	correcto
+31d72886406c5001	cambia_pa	7	correcto
+727b738387c46cac	cambia_pa	7	correcto
+bf53670c51af3576	cambia_pa	3	correcto
+5f37ae7386655d34	cambia_pa	2	dudoso	conflicto_dudoso
+1b0f7aa75c75c7b2	conflicto_nuevo	105	correcto
+978e61396a6ca467	conflicto_nuevo	10	correcto
+8b5f7de88dcc113f	conflicto_nuevo	7	correcto
+f105ae5380cda03c	conflicto_nuevo	7	correcto
+750f09c7101004df	conflicto_nuevo	5	correcto
+2788e19547818f60	conflicto_nuevo	3	correcto
+23b6730be59dfb2a	conflicto_nuevo	1	correcto
+382457ce02970fdf	conflicto_nuevo	1	dudoso	combinacion_incompleta
+3e0ec2e3682f6cba	conflicto_nuevo	1	correcto
+4fdc8a155fc27753	conflicto_nuevo	1	correcto
+5874968f7d76a57f	conflicto_nuevo	1	correcto
+63480ee7bb6c8dbc	conflicto_nuevo	1	correcto
+6e16c9996c932345	conflicto_nuevo	1	correcto
+71d722d7c6fff82c	conflicto_nuevo	1	correcto
+874d1e94b09c9385	conflicto_nuevo	1	correcto
+c3ab1077f9effba6	conflicto_nuevo	1	dudoso	nombre_sin_relacion
