@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-26 | 1.12 (cierre) | Sesgo por país medido: España 74.803 casos frente a 5.446.043 de EE. UU., 53,4 pp en graves; regla confirmada y coherente con la norma de la FDA (no es causa demostrada); ADR 0101 y 0102; CF1 y CF2 hechos; pendientes las revisiones de metodo, calidad y seguridad | [2026-12-25_1.12-sesgo-espana.md](2026-12-25_1.12-sesgo-espana.md) |
 | 2026-12-25 | 1.12 | Plan de la medición de sesgo por país (España frente a EE. UU., 2020Q1–2025Q2), sin Spark y con regla preregistrada; en espera del dictamen previo del cientifico (paso 1) | [2026-12-25_1.12-sesgo-espana.md](2026-12-25_1.12-sesgo-espana.md) |
 | 2026-12-25 | 1.1 (cierre) | Cierre de la tarea 1.1: condiciones C1 a C8 hechas, guarda de consumo de `senales_principio_activo` con su prueba, límites en `criterio.md` y cifras de los tres escalones; lista para integrar | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) (sección «Cierre de la tarea 1.1») |
 | 2026-12-25 | 1.1 (C5) | Censo de H2 con cota principal de 99,567 % (cumple C5, sin veto) con la hoja revisada por el científico; variante (b) confirmada (ADR 0099); `carbidopa / levodopa` (11,20 % de filas de otra sustancia) documentada como fallo conocido; C6 a C8 y cierre pendientes | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) (sección «Estado para retomar») |
