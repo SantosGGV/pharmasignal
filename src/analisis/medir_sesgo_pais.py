@@ -56,6 +56,7 @@ de memoria superado, 4 datos que no cumplen la unicidad, 75 candado ocupado.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -436,14 +437,19 @@ def leer_poblacion(dataset, graves, filas_lote, tope_gb):
 
 
 def leer_recodificados(dataset, graves, filas_lote, tope_gb):
-    columnas = ["primaryid", "caseid", "reporter_country", "rept_cod", "trimestre"]
+    """Casos sin geo_analizable (trimestres recodificados), con las mismas marcas que la población.
+
+    La literatura se lee de lit_ref con no_vacio(), igual que en leer_poblacion:
+    nunca se rellena (CF1 del dictamen final de la 1.12).
+    """
+    columnas = ["primaryid", "caseid", "reporter_country", "rept_cod", "lit_ref", "trimestre"]
     partes = []
     for lote in lotes(dataset, columnas, pc.field("geo_analizable") == pa.scalar(False), filas_lote, tope_gb,
                       ["geo_analizable"]):
         m = marcas(lote, graves)
         partes.append(pa.table({"caseid": lote.column("caseid"), "pais": lote.column("reporter_country"),
                                 "trimestre": lote.column("trimestre"), "g": m["g"], "e": m["e"],
-                                "ge": m["ge"], "d": m["d"], "l": pa.array([0] * lote.num_rows, pa.int8())}))
+                                "ge": m["ge"], "d": m["d"], "l": m["l"]}))
     if not partes:
         return pa.table({"caseid": pa.array([], pa.string()), "pais": pa.array([], pa.string()),
                          "trimestre": pa.array([], pa.string()),
@@ -525,6 +531,50 @@ def scripts_cambiados(raiz, commit, scripts):
     return {**salida, "verificable": True, "cambian": sorted(l for l in dif.splitlines() if l)}
 
 
+def rutas_modificadas(raiz):
+    """Rutas de ficheros versionados con cambios sin commitear (git status), o None sin git.
+
+    Solo las rutas, nunca su contenido. Los ficheros no versionados no entran:
+    son los que el sandbox de Bash pone en la raíz del clon (.bashrc, .gitconfig,
+    .mcp.json…), que sello.estado_git cuenta como «sucio». Se da su número, sin
+    sus nombres, para que se vea de dónde sale el «sucio» (CF1 de la 1.12).
+    """
+    git = shutil.which("git")
+    if git is None:
+        return None
+    try:
+        estado = subprocess.run([git, "-C", str(raiz), "status", "--porcelain", "-z"],  # nosec B603
+                                capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    modificadas, no_versionados = set(), 0
+    entradas = estado.split("\0")
+    i = 0
+    while i < len(entradas):
+        e = entradas[i]
+        i += 1
+        if len(e) < 4:
+            continue
+        xy, ruta = e[:2], e[3:]
+        if xy == "??":
+            no_versionados += 1
+            continue
+        if xy == "!!":
+            continue
+        modificadas.add(ruta)
+        if "R" in xy or "C" in xy:
+            # Con -z, el origen de un renombrado o copia va en la entrada siguiente.
+            if i < len(entradas) and entradas[i]:
+                modificadas.add(entradas[i])
+            i += 1
+    return {"versionados_cambiados": sorted(modificadas), "no_versionados": no_versionados}
+
+
+def sha256_script():
+    """sha256 del propio script, tal como está en disco al medir."""
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
 def leer_sello(ruta, base, ejecuciones):
     try:
         return sello.leer(ruta, ejecuciones=ejecuciones, base=base)
@@ -594,6 +644,7 @@ def medir(rutas, base, ejecuciones=None, raiz=None, con_s3=True, filas_lote=None
     }
     commit, sucio = sello.estado_git(raiz)
     res["generado"] = {"script": "src/analisis/medir_sesgo_pais.py", "commit": commit, "sucio": sucio,
+                       "cambios_sin_commitear": rutas_modificadas(raiz), "sha256_script": sha256_script(),
                        "fecha": date.today().isoformat()}
     res["base"] = {"nombre": base.name,
                    "es_la_del_repositorio": base.resolve() == Path(config.RAIZ_REPO).resolve()}

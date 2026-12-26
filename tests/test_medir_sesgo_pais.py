@@ -5,6 +5,7 @@ en el de los datos sintéticos. Los intervalos de Wilson y de Newcombe se fijan
 también con los ejemplos publicados de Newcombe (1998a, tabla I; 1998b, tabla II).
 """
 import ast
+import hashlib
 import json
 import math
 import subprocess
@@ -262,6 +263,35 @@ def _git(raiz, *args):
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
+def test_rutas_modificadas_solo_versionados(tmp_path):
+    _git(tmp_path, "init", "-q")
+    for nombre in ("a.py", "b.py", "c.py", "d.py"):
+        (tmp_path / nombre).write_text("1")
+    _git(tmp_path, "add", "a.py", "b.py", "c.py", "d.py")
+    _git(tmp_path, "commit", "-q", "-m", "uno")
+    assert m.rutas_modificadas(tmp_path) == {"versionados_cambiados": [], "no_versionados": 0}
+    # Como los del sandbox: no versionados, no entran en las rutas (solo su número).
+    (tmp_path / ".bashrc").write_text("")
+    (tmp_path / ".mcp.json").write_text("")
+    (tmp_path / "a.py").write_text("2")            # modificado sin añadir
+    (tmp_path / "con espacio.py").write_text("1")  # nuevo y añadido
+    _git(tmp_path, "add", "con espacio.py")
+    _git(tmp_path, "rm", "-q", "b.py")               # borrado
+    _git(tmp_path, "mv", "c.py", "e.py")             # renombrado: origen y destino
+    r = m.rutas_modificadas(tmp_path)
+    assert r == {"versionados_cambiados": ["a.py", "b.py", "c.py", "con espacio.py", "e.py"], "no_versionados": 2}
+    assert ".bashrc" not in r["versionados_cambiados"]
+    assert m.rutas_modificadas(tmp_path / "no_existe") is None
+
+
+def test_generado_guarda_cambios_y_sha256(resultado):
+    g = resultado["generado"]
+    assert g["sha256_script"] == hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
+    assert len(g["sha256_script"]) == 64
+    # tmp_path no es un repositorio: no se puede saber, y se dice con None, no con una lista vacía.
+    assert g["commit"] is None and g["sucio"] is None and g["cambios_sin_commitear"] is None
+
+
 def test_scripts_cambiados_desde_un_commit(tmp_path):
     _git(tmp_path, "init", "-q")
     (tmp_path / "a.py").write_text("1")
@@ -292,8 +322,8 @@ def test_scripts_cambiados_desde_un_commit(tmp_path):
 #   FR 401–404: graves 401, 402 y 404; todos EXP.   DE 501–503: graves 501 y 503; EXP 501 y 503.
 #   «» 601 (EXP, DE).   JP 701 (PER, CA, 2025q2).
 # Fuera: 801 (COUNTRY NOT SPECIFIED, 2020q1), 802 (país nulo, 2021q1), 803 (EU, 2021q2).
-# Recodificados (2025q3–q4): 107 EU EXP DS (antes ES en 2024q4), 210 US PER (antes US),
-#   804 EU PER (sin versiones previas), 702 JP PER (antes «no especificado»),
+# Recodificados (2025q3–q4): 107 EU EXP DS con literatura (antes ES en 2024q4), 210 US PER
+#   (antes US), 804 EU PER con lit_ref de solo espacios (no es literatura; sin versiones previas), 702 JP PER (antes «no especificado»),
 #   211 US EXP RI (antes US v1 y FR v9; última US v10), 409 JP PER (antes DE v9 y FR v10).
 # Eliminados: 900 (ES, v2 en 2021q1, EXP), 901 (US, PER) y « 902» (2025q3, fuera).
 
@@ -335,9 +365,9 @@ DEMO_GEO = [
     _caso("801", "2020q1", "COUNTRY NOT SPECIFIED", "PER", nivel="NO_ESPECIFICADO"),
     _caso("802", "2021q1", None, "EXP", nivel="NO_ESPECIFICADO"),
     _caso("803", "2021q2", "EU", "EXP", nivel="SUPRANACIONAL"),
-    _caso("107", "2025q3", "EU", "EXP", version="2", nivel="SUPRANACIONAL", analizable=False),
+    _caso("107", "2025q3", "EU", "EXP", lit="Autor 2025", version="2", nivel="SUPRANACIONAL", analizable=False),
     _caso("210", "2025q3", "US", "PER", version="2", analizable=False),
-    _caso("804", "2025q4", "EU", "PER", nivel="SUPRANACIONAL", analizable=False),
+    _caso("804", "2025q4", "EU", "PER", lit="   ", nivel="SUPRANACIONAL", analizable=False),
     _caso("702", "2025q3", "JP", "PER", version="2", analizable=False),
     _caso("211", "2025q4", "US", "EXP", version="10", analizable=False),
     _caso("409", "2025q4", "JP", "PER", version="11", analizable=False),
@@ -583,6 +613,28 @@ def test_p12_replica_eu(resultado):
     assert (p["EEE"]["n"], p["EEE"]["graves"]["x"], p["EEE"]["exp"]["x"]) == (13, 10, 11)
     assert (p["fuera_eeuu"]["n"], p["fuera_eeuu"]["graves"]["x"], p["fuera_eeuu"]["exp"]["x"]) == (14, 11, 11)
     assert p["EU_menos_EEE"]["graves"]["dif_pp"] == pytest.approx(100 * (1 / 2 - 10 / 13))
+    # CF1: la literatura del bloque EU se mide (107 sí; 804, solo espacios, no), no se rellena con 0.
+    assert _p(p["EU"]["lit"]) == (1, 2)
+    assert p["EU"]["lit"]["pct"] == pytest.approx(50.0)
+    # EEE: 103 (ES) es el único con literatura; fuera de EE. UU., también 103.
+    assert _p(p["EEE"]["lit"]) == (1, 13)
+    assert _p(p["fuera_eeuu"]["lit"]) == (1, 14)
+
+
+def test_recodificados_leen_la_literatura(tmp_path, umbral_pequeno):
+    # Un recodificado con literatura cuenta 1, uno vacío, nulo o de espacios cuenta 0.
+    geo = [_caso("950", "2025q3", "EU", "EXP", lit="Revista 2025", nivel="SUPRANACIONAL", analizable=False),
+           _caso("951", "2025q3", "EU", "PER", lit="", nivel="SUPRANACIONAL", analizable=False),
+           _caso("952", "2025q4", "EU", "PER", lit=None, nivel="SUPRANACIONAL", analizable=False),
+           _caso("953", "2025q4", "EU", "PER", lit=" \t", nivel="SUPRANACIONAL", analizable=False),
+           _caso("954", "2025q4", "EU", "PER", lit="Autor", nivel="SUPRANACIONAL", analizable=False)]
+    ruta = tmp_path / "demo_geo"
+    write_deltalake(str(ruta), pa.Table.from_pylist(geo))
+    ds, _ = m.abrir(ruta)
+    recod = m.leer_recodificados(ds, pa.array([], pa.string()), 2, 6)
+    lit = dict(zip(recod["caseid"].to_pylist(), recod["l"].to_pylist()))
+    assert lit == {"950": 1, "951": 0, "952": 0, "953": 0, "954": 1}
+    assert m.conteos(recod, ["pais"])["EU"]["lit"] == 2
 
 
 def test_s3_mantel_haenszel(resultado):
