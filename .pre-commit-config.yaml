@@ -18,15 +18,16 @@ repos:
   - repo: https://github.com/pypa/pip-audit
     rev: v2.10.1
     hooks:
+      # Excepción temporal: pillow 13.0.0 (CVE-2026-137940) hasta que 13.1.0 esté en PyPI (ADR 0100).
       # Un hook por bloqueo (0.7). --no-deps: son bloqueos completos, no hace falta
       # resolver (y así no se baja torch para auditar la traducción).
       - id: pip-audit
         name: pip-audit (requirements.txt)
-        args: ["--no-deps", "--disable-pip", "-r", "requirements.txt"]   # el fichero de requisitos que use el repo
+        args: ["--no-deps", "--disable-pip", "-r", "requirements.txt", "--ignore-vuln", "CVE-2026-137940"]   # el fichero de requisitos que use el repo
         files: ^requirements.*\.txt$        # solo cuando cambian; la auditoría periódica va en CI (3.6)
       - id: pip-audit
         name: pip-audit (requirements-interfaz.txt)
-        args: ["--no-deps", "--disable-pip", "-r", "requirements-interfaz.txt"]
+        args: ["--no-deps", "--disable-pip", "-r", "requirements-interfaz.txt", "--ignore-vuln", "CVE-2026-137940"]
         files: ^requirements.*\.txt$
       # Excepción aceptada en la 0.7: stanza 1.10.1 sin arreglo mientras argostranslate la fije (ADR 0020).
       - id: pip-audit

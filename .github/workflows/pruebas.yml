@@ -58,10 +58,11 @@ jobs:
 
       # Los tres bloqueos son completos: --no-deps audita sin resolver.
       # stanza 1.10.1 (PYSEC-2026-3075) es una excepción aceptada en la 0.7 (ADR 0020).
+      # pillow 13.0.0 (CVE-2026-137940): excepción temporal hasta la 13.1.0 (ADR 0100).
       - name: Auditar vulnerabilidades
         run: |
-          pip-audit --no-deps --disable-pip -r requirements.txt
-          pip-audit --no-deps --disable-pip -r requirements-interfaz.txt
+          pip-audit --no-deps --disable-pip -r requirements.txt --ignore-vuln CVE-2026-137940
+          pip-audit --no-deps --disable-pip -r requirements-interfaz.txt --ignore-vuln CVE-2026-137940
           pip-audit --no-deps --disable-pip -r requirements-traduccion.txt --ignore-vuln PYSEC-2026-3075
 
       - name: Ejecutar las pruebas
