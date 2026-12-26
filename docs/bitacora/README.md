@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-26 | 1.4 | IC y IC025 con BCPNN: plan del arquitecto y dictamen previo del científico aprobado con condiciones; la ecuación 13 se veta (error 0,0493 log2 frente a 0,005) y IC025 usa δ(a) exacta (ADR 0101); sin código nuevo en esta sesión | [2026-12-26_1.4-bcpnn.md](2026-12-26_1.4-bcpnn.md) |
 | 2026-12-25 | 1.1 (cierre) | Cierre de la tarea 1.1: condiciones C1 a C8 hechas, guarda de consumo de `senales_principio_activo` con su prueba, límites en `criterio.md` y cifras de los tres escalones; lista para integrar | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) (sección «Cierre de la tarea 1.1») |
 | 2026-12-25 | 1.1 (C5) | Censo de H2 con cota principal de 99,567 % (cumple C5, sin veto) con la hoja revisada por el científico; variante (b) confirmada (ADR 0099); `carbidopa / levodopa` (11,20 % de filas de otra sustancia) documentada como fallo conocido; C6 a C8 y cierre pendientes | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) (sección «Estado para retomar») |
 | 2026-12-16 | 1.1 | Normalización por principio activo con RxNorm (nivel A, sin cerrar): cobertura PS 95,93 % en datos reales, `senales_principio_activo` v3 con 691.713 combinaciones (separada por RxCUI, bada507); 1404 pruebas en verde (antes 1028); dictamen final aprueba con condiciones C1–C8 que bloquean la integración | [2026-12-16_1.1-rxnorm.md](2026-12-16_1.1-rxnorm.md) |

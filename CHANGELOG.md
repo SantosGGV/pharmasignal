@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Dictamen previo del científico de la 1.4 (IC y IC025 con BCPNN), aprobado con condiciones, en `docs/ciencia/` (7c026fa) (1.4).
+- Decisión 0101: el IC025 de la 1.4 usa δ(a) exacta en vez de la ecuación 13, que supera la tolerancia (error de 0,0493 log2 frente a 0,005) (1.4).
 - Guarda de consumo de `oro/senales_principio_activo` (1.1, C6): `tests/test_guarda_senales_principio_activo.py` falla si `src/app/` nombra la tabla; `docs/criterio.md` recoge las unidades contaminadas y los límites del diccionario de RxNorm (7792a28) (1.1).
 - Cierre de la tarea 1.1 (normalización por principio activo): cobertura PS del 98,93 % y `senales_principio_activo` con 673.229 combinaciones en la versión 4; la interfaz sigue con `senales_prr_ror`. Una señal no es causalidad y una tasa de notificación no es una incidencia (1.1).
 - Censo de H2 de la normalización por principio activo (1.1, C5): `medir_normalizacion.py censo`, con unión por (`primaryid`, `drug_seq`) y ordinal dentro de la clave repetida (variante b), revisión de la hoja y cotas por clase de error con `--cotas`; sección `[rxnorm]` con `palabras_sal`, `censo_volumen_min` y `h2_cota_min` (e52e268, fae95b7). Decisión 0099 (ADR de la variante b) (1.1).
