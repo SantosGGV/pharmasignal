@@ -19,6 +19,7 @@ Las cifras se midieron el 06/11/2026 sobre los 24 trimestres 2020q1–2025q4, an
 | `senal.casos_min` | `3` | Casos mínimos para evaluar una combinación global (≥) | `prr_ror.py`, `medir_escalabilidad.py` |
 | `senal.chi2_min` | `4.0` | χ² mínimo de una señal (≥), global y de España | `prr_ror.py`, `analisis_geografico.py` |
 | `senal.ror_ic_inf_umbral` | `1.0` | El límite inferior del IC95 del ROR debe superarlo (>) para `ror_significativo` | `prr_ror.py` |
+| `senal.ic025_umbral` | `0.0` | El IC025 del BCPNN debe superarlo (>) para `ic_significativo` (1.4) | `prr_ror.py`, `senales_principio_activo` |
 | `interfaz.min_casos_respaldo` | `20` | Casos mínimos de una «señal con respaldo» (≥) | `streamlit_app.py`, `validar_senales.py` |
 | `listados.trivial_min_c` | `100` | Filtro de señales triviales: `c` corregida (≥) | `prr_ror.py` (consola), `streamlit_app.py` |
 | `listados.trivial_min_reportes_farmaco` | `200` | Filtro de señales triviales: `a + b` corregidas (≥) | `prr_ror.py` (consola), `streamlit_app.py` |
@@ -81,6 +82,20 @@ Hay 1.684 señales sin ROR significativo y 26.689 combinaciones con ROR signific
 
 PRR y ROR se calculan juntos en la tabla global. Van juntos en la descarga del panel de señales, en «Conjuntos listos» y en `outputs/validacion_senales.csv`. En pantalla, el panel de señales no enseña el ROR, y Inicio, la vista por familias y el constructor muestran solo el PRR máximo, con el nombre «veces» (ver «Fallos conocidos»). La consola de `validar_senales.py` imprime solo el PRR. España no calcula ROR.
 
+## Señal según criterio BCPNN (1.4)
+
+Método de Norén et al. (2013), con α = ½. Es un criterio aparte: **no entra en `es_senal`** ni cambia el criterio PRR. Columnas `ic`, `ic025` e `ic_significativo` (ADR 0101).
+
+- O = a, real (sin corrección de 0,5).
+- E = (a + b)(a + c) / N, con conteos reales antes de la corrección.
+- IC = log2[(O + ½) / (E + ½)]
+- **IC025 = ic − δ(a)**, con δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1). No se usa la aproximación de la ecuación 13, cuyo error llega a 0,0493 log2 en O = 16.
+- `ic_significativo` es cierta si IC025 > `senal.ic025_umbral` (0,0).
+- Se mantiene el filtro a ≥ 3.
+- Nombre en interfaz y logs: «señal según criterio BCPNN (IC025 > 0)», en inglés «BCPNN-criterion signal». Nunca «confirmada».
+
+Los dos fallos conocidos sobre la tabla 2x2 no se corrigen en la 1.4: la corrección de `d` pasa a la 1.5 (D7) y `a + b ≥ 200` a la 1.3 (D8); ver «Fallos conocidos».
+
 ## España y geografía
 
 - **Alcance desde 2025Q3:** FAERS pasa a `EU` el país de **todo el EEE**: los 27 países de la UE, Noruega (NO) e Islandia (IS), y España con ellos. No es solo España. `occr_country` tampoco lo conserva: en 2025q3, el 98,9 % de los reportes con `reporter_country` = `EU` tienen también `occr_country` = `EU`. Lo midió la 0.6 en bronce (ver [ADR 0055](decisiones/0055-espana-a-eee-en-textos.md) y «Controles por trimestre»).
@@ -107,8 +122,8 @@ No se corrigen todavía. Cada uno tiene su destino.
 
 | Fallo | Efecto medido | Destino |
 | --- | --- | --- |
-| `d` sin +0,5: queda en d real − 1, en `prr_ror.py`, `analisis_geografico.py` y `medir_escalabilidad.py`; `tests/test_prr_ror.py` lo da por bueno | Con `d` corregida, y también con N + 2 en χ², no cambia ninguna señal global ni de España | Fase 1, con la 1.4 |
-| `a + b ≥ 200` se compara con valores corregidos: equivale a 199 reportes reales | 227 combinaciones con 199 reportes; 186 son señal y 183 de ellas pasan también `c ≥ 100` | Fase 1, con la 1.4 |
+| `d` sin +0,5: queda en d real − 1, en `prr_ror.py`, `analisis_geografico.py` y `medir_escalabilidad.py`; `tests/test_prr_ror.py` lo da por bueno | Con `d` corregida, y también con N + 2 en χ², no cambia ninguna señal global ni de España | Fase 1, en la 1.5 (D7 de la 1.4: la 1.4 no la corrige; la 1.5 la corrige con su ADR) |
+| `a + b ≥ 200` se compara con valores corregidos: equivale a 199 reportes reales | 227 combinaciones con 199 reportes; 186 son señal y 183 de ellas pasan también `c ≥ 100` | Fase 1, en la 1.3 (D8 de la 1.4: la 1.4 no lo corrige; la 1.3 lo corrige con su ADR) |
 | Filas hijas duplicadas en los casos de empate de la deduplicación: aunque la 1.0 ya desempata (trimestre más reciente) y `demo_curado` deja una sola fila, DRUG, REAC, OUTC, INDI, THER y RPSR se alinean solo por `primaryid`, que es el mismo en los dos trimestres, y conservan las filas de los dos | Medido en raw el 12/12 (sin Spark): 144 casos con empate, los 144 con `primaryid` en dos trimestres y con filas hijas en los dos; sobran del orden de 1.101 filas de DRUG, 477 de REAC, 137 de OUTC, 560 de INDI, 176 de THER y 58 de RPSR (suma aproximada). Los análisis cuentan reportes distintos, así que `a`, `b`, `c` y N no cambian por esto; sí podrían cambiar recuentos de filas | Fallo anterior a la 1.0 que esta no corrige (alinear por `primaryid` y `trimestre` cambiaría las tablas hijas, y la 1.0 no lo pide). A decidir con la 1.7 y la 1.8 (duplicados) |
 | Reaparecidos: un `caseid` eliminado que vuelve a aparecer en un trimestre posterior a su lista sale igual, sin suponer que la FDA lo reabrió | Se cuentan con el control `eliminado_reaparecido` (solo vigilado). Con la semántica B cambian 13 de 859.315 combinaciones, ninguna de forma material (3 con `a` ≥ 20, por la fragilidad del umbral). Los 33 vienen de listas de 2020Q2 a 2021Q3 | Decisión [ADR 0095](decisiones/0095-exclusion-total-tras-h7.md): se mantiene la regla (semántica A). Dictamen final, sección 6 |
 | Umbral duro frágil: `es_senal` exige PRR ≥ 2, y las señales con `a` ≥ 20 cercanas a 2 pueden cambiar de lado con un caso o una corrección pequeña | 152 señales con `a` ≥ 20 están menos de un 0,61 % por encima de PRR = 2 (dictamen final, sección 6). Con la semántica B, 3 de las 13 que cambian tienen `a` ≥ 20 | Fase 1, con la 1.4, 1.5 y 1.6: banda de tolerancia alrededor del umbral (F3 del dictamen final) |

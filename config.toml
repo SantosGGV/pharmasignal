@@ -37,6 +37,9 @@ chi2_min = 4.0
 # El ROR cuenta como significativo si el límite inferior de su IC95 es
 # estrictamente mayor que este valor.
 ror_ic_inf_umbral = 1.0
+# BCPNN (1.4): la combinación es señal según el criterio BCPNN si IC025 es
+# estrictamente mayor que este valor (Norén et al., 2013).
+ic025_umbral = 0.0
 
 [ingesta]
 # Casos eliminados (1.0). Un id de las listas de la FDA con más cifras que estas
