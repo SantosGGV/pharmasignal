@@ -1852,7 +1852,7 @@
    "id": "pais_solo_espacios",
    "regla": "D4 y G1: un reporter_country de solo espacios queda como texto vacío y es NACIONAL",
    "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
-   "destino": "1.12",
+   "destino": "3.1",
    "en_la_muestra": {
     "filas": 68,
     "nivel_geografico": [
