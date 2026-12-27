@@ -109,9 +109,13 @@ Margen: cada combinación está a más del 5 % de cada umbral, salvo el miembro 
 | I+ | OMICRON | IC inferior justo por encima de 1 | 11 | 2 | 546 | 471 | no | sí |
 | I− | PI | IC inferior justo por debajo de 1 | 11 | 2 | 547 | 470 | no | no |
 | H5 | OMEGA | a = 3 sin ningún eliminado en a, a + b ni a + c; lleva un `HR` y una edad sin unidad (1.0) | 3 | 1 | 1 | 1025 | sí | sí |
+| I0+ | ALEPH | IC025 del BCPNN justo por encima de 0 (1.4) | 6 | 26 | 58 | 940 | sí | sí |
+| I0− | GIMEL | IC025 del BCPNN justo por debajo de 0 (1.4) | 6 | 26 | 59 | 939 | sí | sí |
 | Testigo | RHO | Solo `PS`: con todos los roles, a = 4 | 2 | 0 | 2 | 1026 | fuera | fuera |
 
 En cada par cambian solo C (en una unidad) y la columna que decide su umbral: `es_senal` en PRR y χ², `ror_significativo` en el IC. La otra columna es igual en los dos miembros. En el código del generador los pares se escriben `P-`, `X-` e `I-`.
+
+**1.4, par I0± (D9 del plan, dictamen previo §6).** ALEPH (I0+) y GIMEL (I0−) tienen el mismo O = a = 6 y la misma B = 26; cambia C en una unidad (58 y 59), así que solo cambia E = (a + b)(a + c) / N con las casillas reales, y con ella el IC025 del BCPNN (Norén 2013, α = ½: IC = log2[(O + ½) / (E + ½)], IC025 = IC − δ(O)). Valores exactos con δ(6) = 1,375988966 (forma cerrada con erf, en `Decimal` a 50 cifras en `generar_muestra.py`): I0+ tiene IC = 1,385250577 e IC025 = +0,009261611; I0− tiene IC = 1,367349517 e IC025 = −0,008639449. Los dos están en las bandas [+0,005; +0,020] y [−0,020; −0,005] del dictamen, así que desplazar el umbral ±0,025 voltea exactamente un miembro (y ninguna otra combinación: la más cercana, MU, está a +0,0811 y todas las diseñadas están a más de 0,05 de cero); con la ecuación 13 (δ₁₃ − δ(6) = 0,0391 > 0,020) I0+ pasaría a IC−. Los dos dan `es_senal` (PRR 3,35 y χ² 8,1) y `ror_significativo` (límite inferior 1,605) iguales, a más del 5 % de cada umbral, y entran en N = 1030 sustituyendo a 64 reportes de relleno; N y las casillas de las 16 combinaciones anteriores no cambian. `senales_prr_ror` pasa de 15 a 17 combinaciones (señales 8 → 10, ROR significativos 9 → 11 y los dos a la vez 6 → 8) y `senales_principio_activo` de 16 a 18. Cambian también, por el relleno que se desplaza, el reparto de países, sexos, edades y fechas de plata (p. ej. `DE` 72 → 71). Las columnas `ic`, `ic025` e `ic_significativo` del pipeline llegan en el paso 4: esta muestra solo fija el diseño; `calcular_esperado.py` y `calculo_independiente.py` aún no las calculan.
 
 En ALFA, A = 13 incluye desde la 1.1 los tres reportes de «FARMACO ALFA .», «FARMACO ALFA-» y «FARMACO ALFA (50 MG», que hasta la 1.0 eran tres fármacos aparte en su C (10, 4, 4); C = 1 es uno de relleno. Ningún otro par fármaco-reacción pasa de a = 2.
 <!-- referencia:diseno:fin -->
@@ -185,7 +189,7 @@ Diccionario (claves en claro aquí; en disco, solo su huella): `prod_ai` → `pr
 
 ### Oro por principio activo (1.1, paso 7)
 
-`senales_principio_activo` según PA5, con la misma N (1030). Todas las filas `PS` de la tabla de diseño y de relleno son grafías sin principio activo, así que sus 15 combinaciones salen igual que en `senales_prr_ror`, con `unidad_tipo` = `sin_pa` y `unidad` = su `drugname_norm`. Las que cambian son las del bloque de principio activo; A, B, C y D son las casillas reales, como en «Diseño».
+`senales_principio_activo` según PA5, con la misma N (1030). Todas las filas `PS` de la tabla de diseño y de relleno son grafías sin principio activo, así que sus 17 combinaciones salen igual que en `senales_prr_ror`, con `unidad_tipo` = `sin_pa` y `unidad` = su `drugname_norm`. Las que cambian son las del bloque de principio activo; A, B, C y D son las casillas reales, como en «Diseño».
 
 <!-- referencia:oro_pa:inicio -->
 | Caso | `unidad_tipo` | `unidad` | `rxcui_pa` | Reacción | A | B | C | D | `es_senal` | `ror_significativo` |
@@ -225,31 +229,31 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 <!-- referencia:mutaciones:inicio -->
 | Id | Argumento de `calcular` | Modela (fichero y regla) | Cifra que mueve: antes → después |
 | --- | --- | --- | --- |
-| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:212` | P+ (LAMBDA) `es_senal`: sí → no; señales 8 → 7 |
-| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:212` | P− (MU) `es_senal`: no → sí; señales 8 → 9 |
+| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:212` | P+ (LAMBDA) `es_senal`: sí → no; señales 10 → 9 |
+| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:212` | P− (MU) `es_senal`: no → sí; señales 10 → 11 |
 | `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `desproporcion.py:214` | X+ (NU) `es_senal`: sí → no |
 | `chi2-` | `chi2_min` = 4 · 0,995 | `desproporcion.py:214` | X− (XI) `es_senal`: no → sí |
-| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:216-217` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 9 → 8 |
-| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:216-217` | I− (PI) `ror_significativo`: no → sí; 9 → 10 |
-| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:151` y `:213` | Combinaciones 15 → 9 (salen S2, S4, S5, X+, X− y H5) |
-| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:151` y `:213` | Combinaciones 15 → 20 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
-| `sin_correccion` | `correccion` = 0 | +0,5 en `desproporcion.py:161-167` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 8 → 10 y todos los valores |
-| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:165-167`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 15 combinaciones |
-| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `desproporcion.py:197-205` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 15 χ² |
-| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `desproporcion.py:197-205` | X+ (NU) `es_senal`: sí → no (también S5); señales 8 → 6 y todos los χ² |
+| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:216-217` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 11 → 10 |
+| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:216-217` | I− (PI) `ror_significativo`: no → sí; 11 → 12 |
+| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:151` y `:213` | Combinaciones 17 → 11 (salen S2, S4, S5, X+, X− y H5) |
+| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:151` y `:213` | Combinaciones 17 → 22 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
+| `sin_correccion` | `correccion` = 0 | +0,5 en `desproporcion.py:161-167` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 10 → 12 y todos los valores |
+| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:165-167`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 17 combinaciones |
+| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `desproporcion.py:197-205` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 17 χ² |
+| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `desproporcion.py:197-205` | X+ (NU) `es_senal`: sí → no (también S5); señales 10 → 8 y todos los χ² |
 | `n_demo_curado` | `n_base` = `"demo"` | N en `desproporcion.py:109` | N: 1030 → 1039 (los 9 reportes sin pares) |
 | `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `desproporcion.py:93-104`, y `countDistinct` en `:129-138`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
-| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:93` | RHO entra con a = 4,5 (4 reales); combinaciones 15 → 16 |
+| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:93` | RHO entra con a = 4,5 (4 reales); combinaciones 17 → 18 |
 | `sin_deduplicar` | `deduplicar` = falso | `src/curacion/curar_demo.py:56-65` | N: 1030 → 1033 (vuelven la v9, la v1 con ZETA y la v1 de ES), y a, b y c de ALFA |
 | `caseversion_texto` | `caseversion_texto` = verdadero | `curar_demo.py:57` y `:62` | a de S1 (ALFA): 13,5 → 12,5 (queda la v9 y no la v10) |
 | `sin_alinear` | `alinear` = falso | `src/curacion/curar_drug.py:71` y `src/curacion/curar_reac.py:63` | THETA entra con a = 3,5 (3 reales, con la huérfana); N 1030 → 1039 (3 versiones antiguas, la huérfana y 5 reportes de eliminados) |
 | `sin_parentesis` | `quitar_parentesis` = falso | `curar_drug.py:104` (paréntesis cerrados de R2) | a de S1 (ALFA): 13,5 → 11,5 (R5 deja «(50 mg» y «(comprimidos) (10 mg»); N 1030 → 1032 («(50 MG)» y «(10 MG).» dejan de descartarse) |
-| `pt_sin_minusculas` | `pt_minusculas` = falso | `curar_reac.py:75` | Las 15 reacciones pasan a mayúsculas y ALFA se parte: `farmaco alfa` con `REACCION ALFA` tiene a = 11,5 |
+| `pt_sin_minusculas` | `pt_minusculas` = falso | `curar_reac.py:75` | Las 17 reacciones pasan a mayúsculas y ALFA se parte: `farmaco alfa` con `REACCION ALFA` tiene a = 11,5 |
 | `trimestres_recodificados_vacio` | `trimestres_recodificados` = `[]` | `curar_geografia.py:90-94` | `geo_analizable` verdadero: 517 → 1039 (solo plata) |
-| `sin_eliminados` | `excluir_eliminados` = falso | E1, antes de `curar_demo.py:56-65` (1.0) | N: 1030 → 1034 (vuelven E1, E2, E3 y el reaparecido); ALFA: a 13,5 → 15,5; señales 8 → 10 |
+| `sin_eliminados` | `excluir_eliminados` = falso | E1, antes de `curar_demo.py:56-65` (1.0) | N: 1030 → 1034 (vuelven E1, E2, E3 y el reaparecido); ALFA: a 13,5 → 15,5; señales 10 → 12 |
 | `hr_sin_convertir` | `hr_a_anos` = falso | D2, `HR` (1.0): `curar_demo.py:70-78` | `age_hr_convertidas` 59 → 0 y las `age_years` nulas 461 → 520 |
 | `horas_8766` | `horas_por_anio` = 8766 | divisor de `HR` (1.0) | la edad de 36 horas: 36 / 8760 = 0,004109589 → 0,004106776 (un reporte menos con el valor del esperado) |
-| `empate_trimestre_asc` | `desempate_trimestre` = `"asc"` | desempate de D1 (1.0) | el empate de `caseversion` queda con 2025q2 (FR) y no con 2025q3 (DE): DE 72 → 71 y FR 71 → 72 |
+| `empate_trimestre_asc` | `desempate_trimestre` = `"asc"` | desempate de D1 (1.0) | el empate de `caseversion` queda con 2025q2 (FR) y no con 2025q3 (DE): DE 71 → 70 y FR 71 → 72 |
 | `r2_sin_cerrar` | `parentesis_sin_cerrar` = falso | R2 de la 1.1 | a de S1 (ALFA): 13,5 → 12,5 («FARMACO ALFA (50 MG» vuelve a ser `farmaco alfa (50 mg`) |
 | `r5_puntuacion_1_0` | `cola_no_alfanumerica` = falso (`[.,;]+$`) | R5 de la 1.1 | a de S1 (ALFA): 13,5 → 12,5 («FARMACO ALFA-» vuelve a ser `farmaco alfa-`) |
 | `r6_sin_recorte_final` | `recorte_final` = falso | R6 de la 1.1 | a de S1 (ALFA): 13,5 → 12,5 («\tFarmaco Alfa» queda como ` farmaco alfa`) |
@@ -301,3 +305,9 @@ Código de cada ejecución: el del pipeline, igual que en `main` (`77dd4bd`), co
 - `prod_ai_norm` (R8) y la clave de `rxnorm.clave_prod_ai` coinciden en todo lo que la muestra ejercita. Difieren en un `prod_ai` con un componente de caracteres de control: aquí la clave entera es nula (todo o nada), y `clave_prod_ai` descarta ese componente y se queda con el resto.
 - Un principio activo agrupado no dice nada de causalidad, y una combinación no se reparte entre sus componentes.
 - Revisión de método de la 1.1: el diccionario real tiene dos nombres con dos RxCUI (`betamethasone`, 1514 y 1007039; `meningococcal group B vaccine`, 1593128 y 1601401), que con la clave (`unidad_tipo`, `unidad`) se fundían. La clave de `senales_principio_activo` pasa a (`unidad_tipo`, `unidad`, `rxcui_pa`), con `rxcui_pa` nulo en `sin_pa`. En la muestra, 990003 se llama ahora `principio uno` (caso PR); cambian `esperado.json` (la columna `rxcui_pa` en oro y el nombre de T5 y T6 en plata) y la huella, en el mismo commit. Las cifras de `senales_prr_ror` no cambian.
+
+## Estado de la 1.4 (paso 2)
+
+- La muestra lleva el par I0± (ALEPH y GIMEL, ver «Diseño»): `generar_muestra.py` comprueba con `Decimal` (forma cerrada con erf, δ por bisección) que el IC025 de I0+ está en [+0,005; +0,020] y el de I0− en [−0,020; −0,005], que ninguna otra combinación diseñada está a menos de 0,05 de cero y que los dos miembros comparten `es_senal` y `ror_significativo`. Es solo diseño: ni `calcular_esperado.py` ni `calculo_independiente.py` ni el pipeline calculan aún `ic`, `ic025` o `ic_significativo` (paso 4), y las cinco mutaciones BCPNN de D9 (`ic025+`, `ic025-`, `ic_sin_contraccion`, `ic_celdas_corregidas`, `ic025_aproximado`) tampoco están todavía en la tabla de «Mutaciones».
+- `esperado.json` se regeneró con `calcular_esperado.py`; cambian las cifras de oro (15 → 17 combinaciones en `senales_prr_ror` y 16 → 18 en `senales_principio_activo`) y el reparto de plata por el relleno desplazado. Las cifras de «Mutaciones» que cambian están actualizadas arriba; las de «Mutaciones reales» son las de la 0.5 y no se han vuelto a ejecutar.
+- La prueba de extremo a extremo (`pytest tests/test_referencia_pipeline.py -q --referencia`, con el lanzador y su candado, 335 s, MemAvailable mínimo 16,0 GB) pasa con la muestra y el esperado nuevos. La huella (`huella.json`) se regeneró con `--huella-nueva` fuera del repo y se sustituyó a mano; solo cambian hashes de tablas de plata y de oro. Cambiará de nuevo en el paso 4, con las columnas BCPNN.

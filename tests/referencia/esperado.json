@@ -50,15 +50,15 @@
    ]
   },
   "reac": {
-   "filas": 5113,
+   "filas": 5230,
    "por_trimestre": [
     [
      "2025q2",
-     2556
+     2614
     ],
     [
      "2025q3",
-     2557
+     2616
     ]
    ]
   },
@@ -76,11 +76,11 @@
    ]
   },
   "indi": {
-   "filas": 216,
+   "filas": 218,
    "por_trimestre": [
     [
      "2025q2",
-     109
+     111
     ],
     [
      "2025q3",
@@ -89,11 +89,11 @@
    ]
   },
   "ther": {
-   "filas": 183,
+   "filas": 182,
    "por_trimestre": [
     [
      "2025q2",
-     93
+     92
     ],
     [
      "2025q3",
@@ -102,11 +102,11 @@
    ]
   },
   "rpsr": {
-   "filas": 355,
+   "filas": 356,
    "por_trimestre": [
     [
      "2025q2",
-     178
+     179
     ],
     [
      "2025q3",
@@ -192,24 +192,24 @@
     ],
     [
      "F",
-     414
+     416
     ],
     [
      "M",
-     417
+     415
     ]
    ],
-   "age_years_nulos": 461,
+   "age_years_nulos": 462,
    "age_hr_convertidas": 59,
    "age_con_edad_sin_unidad": 59,
    "age_years": [
     [
      null,
-     461
+     462
     ],
     [
      0.0,
-     58
+     57
     ],
     [
      0.0005707762557077625,
@@ -225,7 +225,7 @@
     ],
     [
      0.5,
-     57
+     58
     ],
     [
      1.5,
@@ -241,7 +241,7 @@
     ],
     [
      40.0,
-     58
+     57
     ],
     [
      45.0,
@@ -249,11 +249,11 @@
     ],
     [
      67.0,
-     57
+     58
     ],
     [
      120.0,
-     58
+     57
     ]
    ],
    "reporter_country": [
@@ -263,7 +263,7 @@
     ],
     [
      "",
-     68
+     69
     ],
     [
      "A1",
@@ -271,15 +271,15 @@
     ],
     [
      "CA",
-     68
-    ],
-    [
-     "COUNTRY NOT SPECIFIED",
      69
     ],
     [
+     "COUNTRY NOT SPECIFIED",
+     68
+    ],
+    [
      "DE",
-     72
+     71
     ],
     [
      "ES",
@@ -287,7 +287,7 @@
     ],
     [
      "EU",
-     70
+     69
     ],
     [
      "FR",
@@ -299,7 +299,7 @@
     ],
     [
      "JP",
-     69
+     68
     ],
     [
      "NA",
@@ -307,7 +307,7 @@
     ],
     [
      "US",
-     141
+     143
     ]
    ],
    "occr_country": [
@@ -365,7 +365,7 @@
     ]
    ],
    "fda_dt_parsed_nulos": 0,
-   "event_dt_parsed_nulos": 416
+   "event_dt_parsed_nulos": 413
   },
   "drug_curado": {
    "filas": 1053,
@@ -402,7 +402,7 @@
      2
     ]
    ],
-   "drugname_norm_distintos": 907,
+   "drugname_norm_distintos": 845,
    "drugname_norm": [
     [
      "farmaco acompanante",
@@ -411,6 +411,10 @@
     [
      "farmaco acompanante pa",
      1
+    ],
+    [
+     "farmaco aleph",
+     32
     ],
     [
      "farmaco alfa",
@@ -483,6 +487,10 @@
     [
      "farmaco gamma",
      10
+    ],
+    [
+     "farmaco gimel",
+     32
     ],
     [
      "farmaco iota",
@@ -602,8 +610,8 @@
     ]
    ],
    "drugname_norm_relleno": {
-    "filas": 858,
-    "distintos": 858
+    "filas": 794,
+    "distintos": 794
    },
    "prod_ai_norm": [
     [
@@ -937,20 +945,24 @@
    ]
   },
   "reac_curado": {
-   "filas": 5102,
+   "filas": 5219,
    "primaryid_distintos": 1036,
    "por_trimestre": [
     [
      "2025q2",
-     2550
+     2608
     ],
     [
      "2025q3",
-     2552
+     2611
     ]
    ],
-   "pt_norm_distintos": 914,
+   "pt_norm_distintos": 904,
    "pt_norm": [
+    [
+     "reaccion aleph",
+     64
+    ],
     [
      "reaccion alfa",
      15
@@ -978,6 +990,10 @@
     [
      "reaccion gamma",
      304
+    ],
+    [
+     "reaccion gimel",
+     65
     ],
     [
      "reaccion iota",
@@ -1049,12 +1065,12 @@
     ]
    ],
    "pt_norm_relleno": {
-    "filas": 890,
-    "distintos": 890
+    "filas": 878,
+    "distintos": 878
    }
   },
   "outc_curado": {
-   "filas": 237,
+   "filas": 238,
    "primaryid_distintos": 237,
    "por_trimestre": [
     [
@@ -1063,7 +1079,7 @@
     ],
     [
      "2025q3",
-     118
+     119
     ]
    ],
    "outc_cod_norm": [
@@ -1081,7 +1097,7 @@
     ],
     [
      "HO",
-     52
+     53
     ],
     [
      "LT",
@@ -1098,12 +1114,12 @@
    ]
   },
   "indi_curado": {
-   "filas": 142,
-   "primaryid_distintos": 141,
+   "filas": 144,
+   "primaryid_distintos": 143,
    "por_trimestre": [
     [
      "2025q2",
-     70
+     72
     ],
     [
      "2025q3",
@@ -1117,21 +1133,21 @@
     ],
     [
      "indicacion beta",
-     35
+     36
     ],
     [
      "indicacion gamma",
-     35
+     36
     ]
    ]
   },
   "ther_curado": {
-   "filas": 176,
-   "primaryid_distintos": 175,
+   "filas": 175,
+   "primaryid_distintos": 174,
    "por_trimestre": [
     [
      "2025q2",
-     88
+     87
     ],
     [
      "2025q3",
@@ -1151,21 +1167,21 @@
     ],
     [
      10,
-     20
+     21
     ],
     [
      7300,
-     22
+     20
     ]
    ]
   },
   "rpsr_curado": {
-   "filas": 318,
-   "primaryid_distintos": 317,
+   "filas": 319,
+   "primaryid_distintos": 318,
    "por_trimestre": [
     [
      "2025q2",
-     158
+     159
     ],
     [
      "2025q3",
@@ -1199,7 +1215,7 @@
     ],
     [
      "LIT",
-     62
+     63
     ],
     [
      "SDY",
@@ -1227,15 +1243,15 @@
    "nivel_geografico": [
     [
      "NACIONAL",
-     693
+     695
     ],
     [
      "NO_ESPECIFICADO",
-     276
+     275
     ],
     [
      "SUPRANACIONAL",
-     70
+     69
     ]
    ],
    "geo_analizable": [
@@ -1271,15 +1287,15 @@
      [
       [
        "NACIONAL",
-       336
+       338
       ],
       [
        "NO_ESPECIFICADO",
-       148
+       147
       ],
       [
        "SUPRANACIONAL",
-       38
+       37
       ]
      ]
     ]
@@ -1289,11 +1305,27 @@
  "oro": {
   "senales_prr_ror": {
    "n": 1030,
-   "combinaciones": 15,
-   "senales": 8,
-   "ror_significativas": 9,
-   "senal_y_ror": 6,
+   "combinaciones": 17,
+   "senales": 10,
+   "ror_significativas": 11,
+   "senal_y_ror": 8,
    "filas": [
+    {
+     "caso": "I0+",
+     "drugname_norm": "farmaco aleph",
+     "pt_norm": "reaccion aleph",
+     "a": 6.5,
+     "b": 26.5,
+     "c": 58.5,
+     "d": 939.0,
+     "prr": 3.3585858585858586,
+     "ror": 3.9371069182389937,
+     "ror_ic_inf": 1.6045051979548322,
+     "ror_ic_sup": 9.66080440587124,
+     "chi2": 10.336838671699256,
+     "es_senal": true,
+     "ror_significativo": true
+    },
     {
      "caso": "S1",
      "drugname_norm": "farmaco alfa",
@@ -1389,6 +1421,22 @@
      "chi2": 0.6824415627165941,
      "es_senal": false,
      "ror_significativo": false
+    },
+    {
+     "caso": "I0−",
+     "drugname_norm": "farmaco gimel",
+     "pt_norm": "reaccion gimel",
+     "a": 6.5,
+     "b": 26.5,
+     "c": 59.5,
+     "d": 938.0,
+     "prr": 3.302139037433155,
+     "ror": 3.866814650388457,
+     "ror_ic_inf": 1.576824288885871,
+     "ror_ic_sup": 9.482512189752955,
+     "chi2": 10.043593400876844,
+     "es_senal": true,
+     "ror_significativo": true
     },
     {
      "caso": "B0",
@@ -1538,10 +1586,10 @@
   },
   "senales_principio_activo": {
    "n": 1030,
-   "combinaciones": 16,
-   "senales": 9,
-   "ror_significativas": 10,
-   "senal_y_ror": 7,
+   "combinaciones": 18,
+   "senales": 11,
+   "ror_significativas": 12,
+   "senal_y_ror": 9,
    "filas": [
     {
      "caso": "PU",
@@ -1558,6 +1606,24 @@
      "ror_ic_inf": 192.71054714890423,
      "ror_ic_sup": 104930.48013804563,
      "chi2": 646.9261401366401,
+     "es_senal": true,
+     "ror_significativo": true
+    },
+    {
+     "caso": "I0+",
+     "unidad_tipo": "sin_pa",
+     "unidad": "farmaco aleph",
+     "rxcui_pa": null,
+     "pt_norm": "reaccion aleph",
+     "a": 6.5,
+     "b": 26.5,
+     "c": 58.5,
+     "d": 939.0,
+     "prr": 3.3585858585858586,
+     "ror": 3.9371069182389937,
+     "ror_ic_inf": 1.6045051979548322,
+     "ror_ic_sup": 9.66080440587124,
+     "chi2": 10.336838671699256,
      "es_senal": true,
      "ror_significativo": true
     },
@@ -1668,6 +1734,24 @@
      "chi2": 0.6824415627165941,
      "es_senal": false,
      "ror_significativo": false
+    },
+    {
+     "caso": "I0−",
+     "unidad_tipo": "sin_pa",
+     "unidad": "farmaco gimel",
+     "rxcui_pa": null,
+     "pt_norm": "reaccion gimel",
+     "a": 6.5,
+     "b": 26.5,
+     "c": 59.5,
+     "d": 938.0,
+     "prr": 3.302139037433155,
+     "ror": 3.866814650388457,
+     "ror_ic_inf": 1.576824288885871,
+     "ror_ic_sup": 9.482512189752955,
+     "chi2": 10.043593400876844,
+     "es_senal": true,
+     "ror_significativo": true
     },
     {
      "caso": "B0",
@@ -1854,7 +1938,7 @@
    "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
    "destino": "1.12",
    "en_la_muestra": {
-    "filas": 68,
+    "filas": 69,
     "nivel_geografico": [
      "NACIONAL"
     ]
@@ -1870,8 +1954,8 @@
      " YR",
      "yr"
     ],
-    "filas": 113,
-    "age_years_nulos": 113
+    "filas": 114,
+    "age_years_nulos": 114
    }
   }
  ]
