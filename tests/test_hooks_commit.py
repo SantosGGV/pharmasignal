@@ -302,19 +302,38 @@ def test_pruebas_respeta_el_entorno_activado(tmp_path):
 
 
 def entorno_eco(carpeta):
-    """Un .venv con un python falso que enseña los argumentos con los que lo lanzan, uno por línea."""
+    """Un .venv con un python falso que enseña los argumentos con los que lo lanzan, uno por línea.
+    A «python -c …» (¿está xdist?) responde con CON_XDIST (0 sí, 1 no; sin ella, no)."""
     bin_ = carpeta / ".venv" / "bin"
     bin_.mkdir(parents=True)
     falso = bin_ / "python"
-    falso.write_text('#!/bin/sh\nfor a in "$@"; do echo "$a"; done\n', encoding="utf-8")
+    falso.write_text('#!/bin/sh\nif [ "$1" = "-c" ]; then echo ruido; exit "${CON_XDIST:-1}"; fi\n'
+                     'for a in "$@"; do printf "%s\\n" "$a"; done\n', encoding="utf-8")
     falso.chmod(0o755)
     return bin_
 
 
-def test_pruebas_sin_argumentos_pasa_todas_las_pruebas_en_silencio(tmp_path):
+def test_pruebas_sin_argumentos_ni_xdist_pasa_todas_las_pruebas_en_serie(tmp_path):
     repo = repo_en_rama(tmp_path)
     entorno_eco(repo)
-    assert pruebas(repo).stdout.splitlines() == ["-m", "pytest", "tests/", "-q"]
+    resultado = pruebas(repo)
+    assert resultado.stdout.splitlines() == ["-m", "pytest", "tests/", "-q"]
+    assert "pytest-xdist no está instalado" in resultado.stderr
+
+
+def test_pruebas_sin_argumentos_con_xdist_las_pasa_en_paralelo_por_fichero(tmp_path):
+    """0.20 (ADR 0106): mismas pruebas, en paralelo y cada fichero en un solo proceso."""
+    repo = repo_en_rama(tmp_path)
+    entorno_eco(repo)
+    assert pruebas(repo, CON_XDIST="0").stdout.splitlines() == [
+        "-m", "pytest", "tests/", "-q", "-n", "auto", "--dist", "loadfile"]
+
+
+def test_pruebas_con_argumentos_no_paraleliza_la_referencia(tmp_path):
+    repo = repo_en_rama(tmp_path)
+    entorno_eco(repo)
+    salida = pruebas(repo, "tests/test_referencia_pipeline.py", "--referencia", CON_XDIST="0").stdout.splitlines()
+    assert salida == ["-m", "pytest", "tests/test_referencia_pipeline.py", "--referencia"]
 
 
 def test_pruebas_con_argumentos_los_pasa_tal_cual(tmp_path):

@@ -209,6 +209,59 @@ def escribir_privado(ruta, texto, anadir=False):
         os.close(fd)
 
 
+RESUMEN = re.compile(r"^## +Resumen", re.IGNORECASE)
+FECHA_TITULO = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})|(\d{4})-(\d{2})-(\d{2})")
+RESUMENES_VIVOS = 2
+
+
+def fecha_titulo(titulo):
+    """Fecha del título de una sección («12/12/2026» o «2026-12-25»); None si no trae."""
+    encontrada = FECHA_TITULO.search(titulo)
+    if not encontrada:
+        return None
+    d, m, a, a2, m2, d2 = encontrada.groups()
+    try:
+        return datetime.date(int(a or a2), int(m or m2), int(d or d2))
+    except ValueError:
+        return None
+
+
+def recortar_estado(rutas, tope_kb):
+    """estado.md con tope (0.20, ADR 0106): si pasa de tope_kb, los «## Resumen …» más antiguos se mueven, tal
+    cual y del más antiguo al más nuevo, al final de estado_archivo.md hasta que quepa. Siempre quedan los
+    RESUMENES_VIVOS más recientes y todo lo que no es un resumen (decisiones de Santos, puertas, tareas): eso
+    nunca se archiva solo. Devuelve los bytes finales de estado.md (0 si no existe)."""
+    estado = rutas.privado / "estado.md"
+    if not tope_kb or not estado.is_file() or estado.is_symlink():
+        return 0
+    texto = estado.read_text(encoding="utf-8")
+    tope = int(tope_kb * 1024)
+    if len(texto.encode("utf-8")) <= tope:
+        return len(texto.encode("utf-8"))
+    trozos = re.split(r"(?m)^(?=## )", texto)
+    cabecera, secciones = trozos[0], trozos[1:]
+    resumenes = [i for i, sec in enumerate(secciones) if RESUMEN.match(sec)]
+    # Más antiguo primero: por fecha del título y, a igual fecha o sin ella, por posición.
+    orden = sorted(resumenes, key=lambda i: (fecha_titulo(secciones[i].splitlines()[0]) or datetime.date.min, i))
+    candidatos = orden[:max(0, len(orden) - RESUMENES_VIVOS)]
+    archivadas = []
+    for i in candidatos:
+        if len("".join([cabecera] + [s for j, s in enumerate(secciones) if j not in archivadas]).encode()) <= tope:
+            break
+        archivadas.append(i)
+    if not archivadas:
+        return len(texto.encode("utf-8"))
+    quedan = cabecera + "".join(s for j, s in enumerate(secciones) if j not in archivadas)
+    movidas = "".join(secciones[i] if secciones[i].endswith("\n") else secciones[i] + "\n" for i in archivadas)
+    escribir_privado(rutas.privado / "estado_archivo.md",
+                     f"\n<!-- Archivado por autonomo.py el {ahora().date().isoformat()} (tope de estado.md: "
+                     f"{tope_kb} KB) -->\n{movidas}", anadir=True)
+    temporal = estado.with_name("estado.md.tmp")
+    escribir_privado(temporal, quedan)
+    os.replace(temporal, estado)
+    return len(quedan.encode("utf-8"))
+
+
 def poner_estado(rutas, estado, motivo="", tarea="", ci_rojo=False):
     datos = {"estado": estado, "motivo": motivo[:200], "tarea": tarea,
              "desde": ahora().isoformat(timespec="seconds"), "ci_rojo": ci_rojo}
@@ -627,6 +680,10 @@ def entorno_sesion(rutas, meta, marca=""):
         "PHARMASIGNAL_PRIVADO": str(rutas.privado), "PHARMASIGNAL_AUTONOMO": "1",
         "PRE_COMMIT_HOME": str(CACHE_PRECOMMIT),
         "PYTHONDONTWRITEBYTECODE": "1",
+        # claude -p corta el trabajo en segundo plano (subagentes, Monitor) 10 minutos después del último turno;
+        # 0 quita ese tope (headless.md, «Background tasks at exit»). El límite real lo pone sesion_max_h.
+        # Va aquí y no solo en ~/.claude/settings.json: el entorno de la sesión es mínimo (0.20, ADR 0106).
+        "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",
         # Marca de la sesión: la heredan sus descendientes, también los que salen de su grupo con setsid.
         MARCA: marca,
     }
@@ -947,6 +1004,7 @@ def bucle(rutas, una=False, tarea=None):
         # cortada por el límite de uso dejó commits, también cuentan como avance.
         if puntas is None:
             puntas = puntas_ramas(meta["clon"])
+        recortar_estado(rutas, autonomia.get("estado_max_kb"))
         final, salida, codigo = lanzar_sesion(rutas, meta, conf, prompt)
         actual, avisos, tarea = tarea or "", [], None
         motivo = ultimo(MOTIVO, final)
