@@ -109,6 +109,15 @@
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guarda_git.py\""
           }
         ]
+      },
+      {
+        "matcher": "Bash|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/rendimiento.py\""
+          }
+        ]
       }
     ],
     "SessionStart": [

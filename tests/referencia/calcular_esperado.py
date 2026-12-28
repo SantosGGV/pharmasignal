@@ -128,7 +128,7 @@ FALLOS = [
     {"id": "pais_solo_espacios",
      "regla": "D4 y G1: un reporter_country de solo espacios queda como texto vacío y es NACIONAL",
      "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
-     "destino": "1.12"},
+     "destino": "3.1"},
     {"id": "age_cod_sin_normalizar",
      "regla": "D2: age_cod se compara tal cual; «yr» y « YR» dan age_years nula (desde la 1.0, HR se "
               "convierte con 8760 horas por año y ya no es parte de este fallo)",

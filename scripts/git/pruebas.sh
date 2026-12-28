@@ -19,4 +19,11 @@ export PATH="$(dirname "$py"):$PATH"
 if [ "$#" -gt 0 ]; then
   exec "$py" -m pytest "$@"
 fi
+# En paralelo con pytest-xdist (0.20, ADR 0106) si está instalado (requirements-dev.txt): un proceso por
+# núcleo y cada fichero entero en el mismo proceso (--dist loadfile), así las fixtures de módulo, como la
+# sesión de Spark de las pruebas, se crean una vez. Sin xdist, en serie: mismas pruebas, mismo resultado.
+if "$py" -c "import xdist" > /dev/null 2>&1; then
+  exec "$py" -m pytest tests/ -q -n auto --dist loadfile
+fi
+echo "pytest-xdist no está instalado: pruebas en serie (pip install -r requirements-dev.txt)." >&2
 exec "$py" -m pytest tests/ -q

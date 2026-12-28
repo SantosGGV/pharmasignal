@@ -7,6 +7,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ### Añadido
 - Dictamen previo del científico de la 1.4 (IC y IC025 con BCPNN), aprobado con condiciones, en `docs/ciencia/` (7c026fa) (1.4).
 - Decisión 0101: el IC025 de la 1.4 usa δ(a) exacta en vez de la ecuación 13, que supera la tolerancia (error de 0,0493 log2 frente a 0,005) (1.4).
+- Rendimiento del equipo (0.20, ADR 0106): `docs/parches/0.20-rendimiento.patch` con el hook `.claude/hooks/rendimiento.py`, que deniega el `sleep` a ciegas y el encargo sin `subagent_type` (en modo autónomo, solo agentes del equipo); el supervisor, limitado a `Agent(…)` del equipo; estadistico en sonnet; arquitecto y cientifico en esfuerzo high (xhigh si cambia el método); dictámenes de dos páginas como mucho; y `CLAUDE.md` de 31,6 a 13,7 KB, con lo descriptivo en `docs/claude/` y la tabla de dónde quedó cada línea en `docs/claude/README.md`. Lo aplica Santos con `git apply` (0.20).
+- Pruebas en paralelo con pytest-xdist 3.9.0 y execnet 2.1.2 en `requirements-dev.txt`: `scripts/git/pruebas.sh` y el CI usan `-n auto --dist loadfile`; sin xdist, en serie y con aviso (0.20).
+- `autonomo.py`: `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` en el entorno de la sesión, y `estado.md` con tope (`[autonomia] estado_max_kb = 5`): antes de cada sesión, los resúmenes más antiguos pasan a `estado_archivo.md` (0.20).
+- Medición del sesgo de España en FAERS frente a EE. UU. (1.12): `src/analisis/medir_sesgo_pais.py`, sin Spark, con `outputs/sesgo_pais.json` y 50 pruebas en `tests/test_medir_sesgo_pais.py`. La regla preregistrada se confirma y es coherente con la norma de la FDA: 74.803 casos de España y 5.446.043 de EE. UU.; diferencia de 53,42 pp en graves (IC95 53,26 a 53,58) y de 58,76 pp en `EXP`. Una señal no es causalidad y una tasa de notificación no es una incidencia (1.12).
+- Aviso sin cifras sobre el sesgo fuera de EE. UU. en la vista geográfica y en el pie del mapa, en español e inglés (1.12, CF2). Prueba: `tests/test_aviso_geografico.py`.
+- Dictámenes del científico de la 1.12, previo y final, en `docs/ciencia/` (1.12).
+- ADR 0101 (España en FAERS es un subconjunto filtrado; complementa el 0004) y ADR 0102 (`pais_solo_espacios` pasa a la 3.1; actualiza el 0035 sin reescribirlo) (1.12).
 - Guarda de consumo de `oro/senales_principio_activo` (1.1, C6): `tests/test_guarda_senales_principio_activo.py` falla si `src/app/` nombra la tabla; `docs/criterio.md` recoge las unidades contaminadas y los límites del diccionario de RxNorm (7792a28) (1.1).
 - Cierre de la tarea 1.1 (normalización por principio activo): cobertura PS del 98,93 % y `senales_principio_activo` con 673.229 combinaciones en la versión 4; la interfaz sigue con `senales_prr_ror`. Una señal no es causalidad y una tasa de notificación no es una incidencia (1.1).
 - Censo de H2 de la normalización por principio activo (1.1, C5): `medir_normalizacion.py censo`, con unión por (`primaryid`, `drug_seq`) y ordinal dentro de la clave repetida (variante b), revisión de la hoja y cotas por clase de error con `--cotas`; sección `[rxnorm]` con `palabras_sal`, `censo_volumen_min` y `h2_cota_min` (e52e268, fae95b7). Decisión 0099 (ADR de la variante b) (1.1).
@@ -106,6 +113,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- `docs/criterio.md`, «España y geografía»: la viñeta «Límite de la fuente» pasa al resultado de la 1.12, con cifras y versiones. Se añaden las viñetas del indicador de graves y de R11 (1.12).
+- `docs/criterio.md`, «Fallos conocidos»: casos que salen medidos (133.312 casos; 16 de los 40 países con ≥ 5.000 casos superan el 2 %), `COUNTRY NOT SPECIFIED` medido en plata y `pais_solo_espacios` a la 3.1 (1.12). «Columnas sin vigilar» y «Sin validar» se actualizan (1.12).
+- Pie del mapa «Gravedad de lo que se notifica» y eje de la gráfica del peso de España, con su nota (1.12, CF2).
 - `docs/criterio.md`: fallo conocido de la unidad `carbidopa / levodopa` (foscarbidopa y foslevodopa, 11,20 % de sus filas PS en la versión 4; destino 1.2 y guarda C6) (1.1).
 - `curar_drug.py`: reglas R2, R5 y R6 cambiadas según la decisión D7 de la 1.1, con la huella de la prueba de referencia regenerada (146e662) (1.1).
 - Oro pasa de 24 a 25 tablas, con `senales_principio_activo` escrita por `prr_ror.py` (8645982) (1.1).

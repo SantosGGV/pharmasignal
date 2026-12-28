@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 
 import pytest
 
@@ -1140,3 +1141,100 @@ def test_senal_durante_la_integracion_llega_al_trap_del_integrador(entorno):
         if hijo.poll() is None:
             hijo.kill()
             hijo.wait()
+
+
+# ---------------------------------------------------------------- 0.20: esperas y estado.md
+
+def test_la_sesion_no_corta_el_trabajo_en_segundo_plano_a_los_10_minutos(entorno):
+    """0.20 (ADR 0106): el entorno de la sesión es mínimo, así que la variable va explícita."""
+    e = entorno
+    instalar(e)
+    assert e["m"].main(["--una"]) == 0
+    assert llamadas(e)[0]["env"]["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] == "0"
+
+
+def test_config_trae_el_tope_de_estado():
+    with open(RAIZ / "config.toml", "rb") as fichero:
+        assert tomllib.load(fichero)["autonomia"]["estado_max_kb"] == 5
+
+
+def estado_largo(privado):
+    relleno = "texto de relleno\n" * 60  # ~1 KB por sección
+    secciones = [
+        "# Estado de PharmaSignal\n\n",
+        f"## Resumen del supervisor (26/12/2026) · 1.4 EN CURSO\n{relleno}\n",
+        "## DECISIÓN DE SANTOS (27/12/2026) — prioridad\nLa 1.4 antes que la 1.5.\n\n",
+        f"## Resumen para Santos (25/12/2026, supervisor)\n{relleno}\n",
+        f"## Resumen del supervisor (11/12/2026, tarea 1.0)\n{relleno}\n",
+        f"## Resumen anterior (tarea 1.0, atasco)\n{relleno}\n",
+        "## Puertas abiertas (para Santos)\n- P5 de la 1.12\n\n",
+        f"## Resumen del supervisor (2026-12-12, tarea 1.11)\n{relleno}\n",
+        f"## Resumen del supervisor (2026-12-27, tarea 1.4, sesión 2)\n{relleno}",
+    ]
+    (privado / "estado.md").write_text("".join(secciones), encoding="utf-8")
+    return secciones
+
+
+def test_recortar_estado_archiva_los_resumenes_antiguos_y_nunca_lo_demas(entorno):
+    e = entorno
+    secciones = estado_largo(e["privado"])
+    tamano = e["m"].recortar_estado(e["m"].Rutas(str(e["privado"])), 5)
+    estado = (e["privado"] / "estado.md").read_text(encoding="utf-8")
+    archivo = (e["privado"] / "estado_archivo.md").read_text(encoding="utf-8")
+    assert tamano == len(estado.encode()) and tamano <= 5 * 1024
+    # Quedan la cabecera, la decisión de Santos, las puertas y los dos resúmenes más recientes.
+    for seccion in (secciones[0], secciones[2], secciones[6], secciones[1], secciones[8]):
+        assert seccion in estado
+    # Se archivan los más antiguos primero (sin fecha y 11/12), solo los justos para caber, y no se pierde nada.
+    assert archivo.index("Resumen anterior") < archivo.index("11/12/2026")
+    assert "2026-12-12" in estado and "25/12/2026" in estado
+    for seccion in secciones[1:]:
+        assert (seccion.strip() in estado) != (seccion.strip() in archivo)
+    assert oct((e["privado"] / "estado_archivo.md").stat().st_mode & 0o777) == "0o600"
+
+
+def test_recortar_estado_no_toca_un_estado_que_cabe_ni_sin_tope(entorno):
+    e = entorno
+    rutas = e["m"].Rutas(str(e["privado"]))
+    (e["privado"] / "estado.md").write_text("# Estado\n\n## Resumen (01/12/2026)\ncorto\n", encoding="utf-8")
+    assert e["m"].recortar_estado(rutas, 5) > 0
+    estado_largo(e["privado"])
+    assert e["m"].recortar_estado(rutas, None) == 0
+    assert not (e["privado"] / "estado_archivo.md").exists()
+
+
+def test_recortar_estado_conserva_los_dos_ultimos_aunque_no_quepa(entorno):
+    e = entorno
+    relleno = "x" * 4000
+    texto = (f"# Estado\n## Resumen (01/12/2026)\n{relleno}\n## Resumen (02/12/2026)\n{relleno}\n"
+             f"## Resumen (03/12/2026)\n{relleno}\n")
+    (e["privado"] / "estado.md").write_text(texto, encoding="utf-8")
+    e["m"].recortar_estado(e["m"].Rutas(str(e["privado"])), 5)
+    estado = (e["privado"] / "estado.md").read_text(encoding="utf-8")
+    assert "02/12/2026" in estado and "03/12/2026" in estado and "01/12/2026" not in estado
+
+
+def test_cada_sesion_recorta_estado_antes_de_lanzarse(entorno):
+    e = entorno
+    instalar(e)
+    estado_largo(e["privado"])
+    assert e["m"].main(["--una"]) == 0
+    assert (e["privado"] / "estado.md").stat().st_size <= 5 * 1024
+    assert (e["privado"] / "estado_archivo.md").exists()
+
+
+@pytest.mark.parametrize("nombre", ["estado.md", "estado_archivo.md", "estado.md.tmp"])
+def test_recortar_estado_no_sigue_enlaces_simbolicos(entorno, nombre):
+    """Revisión de seguridad de la 0.20: un enlace plantado en la carpeta privada no se sigue."""
+    e = entorno
+    secciones = estado_largo(e["privado"])
+    destino = e["tmp"] / "fuera.md"
+    destino.write_text("no tocar\n", encoding="utf-8")
+    ruta = e["privado"] / nombre
+    if nombre == "estado.md":
+        ruta.unlink()
+    ruta.symlink_to(destino)
+    assert e["m"].recortar_estado(e["m"].Rutas(str(e["privado"])), 5) == 0
+    assert destino.read_text(encoding="utf-8") == "no tocar\n"
+    if nombre != "estado.md":
+        assert (e["privado"] / "estado.md").read_text(encoding="utf-8") == "".join(secciones)

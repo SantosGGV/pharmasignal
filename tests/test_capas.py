@@ -102,7 +102,32 @@ def test_cada_carpeta_de_src_usa_sus_capas():
         for ruta in _fuentes(carpeta):
             texto = ruta.read_text(encoding="utf-8")
             usadas = {c for c in todas if c in texto}
-            assert usadas <= permitidas, f"{ruta.name} usa {usadas - permitidas}"
+            permitidas_aqui = permitidas | LECTURAS_EXTRA.get(f"{carpeta}/{ruta.name}", set())
+            assert usadas <= permitidas_aqui, f"{ruta.name} usa {usadas - permitidas_aqui}"
+
+
+# Mediciones de solo lectura que necesitan una capa anterior. No son del lanzador
+# ni escriben tablas (lo comprueba la prueba siguiente), así que no rompen la
+# cadena de capas: solo leen.
+# - medir_sesgo_pais.py (1.12): F2 (casos eliminados) y «casos que salen» necesitan
+#   bronce/demo, con todas las versiones de cada caso, y bronce/deleted (dictamen
+#   previo de la 1.12, sección 2).
+LECTURAS_EXTRA = {
+    "analisis/medir_sesgo_pais.py": {"RUTAS_BRONCE"},
+}
+
+
+def test_lecturas_extra_son_de_solo_lectura_y_fuera_del_lanzador():
+    en_fases = {Path(s).resolve() for f in config.LANZADOR_FASES for s in f["scripts"]}
+    # El JSON de salida (write_text) sí se permite; tablas Delta, no.
+    escrituras = ("write_deltalake", ".write.", ".write \\", "saveAsTable", "DeltaTable.create",
+                  "overwrite", "desde_lanzador", "pyspark")
+    for nombre in LECTURAS_EXTRA:
+        ruta = (config.RAIZ_REPO / "src" / nombre).resolve()
+        assert ruta.is_file(), nombre
+        assert ruta not in en_fases, f"{nombre} está en el lanzador: tendría que respetar sus capas"
+        texto = ruta.read_text(encoding="utf-8")
+        assert not [e for e in escrituras if e in texto], nombre
 
 
 def test_scripts_del_lanzador_usan_alguna_capa():

@@ -120,8 +120,8 @@ MODELOS = {"opus", "sonnet", "haiku"}  # nunca fable ni best (principio 8)
 ESFUERZOS = {"low", "medium", "high", "xhigh", "max"}
 COLORES = {"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
 EQUIPO = {
-    "arquitecto": ("opus", "xhigh"), "cientifico": ("opus", "xhigh"), "metodo": ("opus", "high"),
-    "estadistico": ("opus", "high"), "ingeniero-datos": ("sonnet", "high"), "fuentes": ("sonnet", "medium"),
+    "arquitecto": ("opus", "high"), "cientifico": ("opus", "high"), "metodo": ("opus", "high"),
+    "estadistico": ("sonnet", "high"), "ingeniero-datos": ("sonnet", "high"), "fuentes": ("sonnet", "medium"),
     "interfaz": ("sonnet", "medium"), "devops": ("sonnet", "medium"), "calidad": ("sonnet", "medium"),
     "seguridad": ("sonnet", "high"), "investigador": ("sonnet", "low"), "jefe-proyecto": ("sonnet", "low"),
     "documentador": ("haiku", "medium"), "supervisor": ("sonnet", "medium"),
@@ -156,9 +156,9 @@ def test_las_guardas_de_los_agentes_apuntan_a_rutas_que_existen():
             assert (RAIZ / ".claude" / "hooks" / guion).is_file(), (fichero.name, guion)
 
 
-def test_opus_solo_en_los_cuatro_agentes_de_decision():
+def test_opus_solo_en_los_tres_agentes_de_decision():
     opus = {f.stem for f in AGENTES.glob("*.md") if frontmatter(f)[0]["model"] == "opus"}
-    assert opus == {"arquitecto", "cientifico", "metodo", "estadistico"}
+    assert opus == {"arquitecto", "cientifico", "metodo"}
 
 
 def test_skills_avanza_estado_y_tarea():

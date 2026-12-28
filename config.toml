@@ -182,6 +182,9 @@ sesion_max_h = 8
 sesion_espera_terminar_s = 30
 # Días que se guardan los logs de autonomo.sh y el registro de autorizaciones.
 retencion_dias = 30
+# Tope de $PHARMASIGNAL_PRIVADO/estado.md en KB: antes de cada sesión, autonomo.py
+# mueve los resúmenes más antiguos a estado_archivo.md (0.20, ADR 0106).
+estado_max_kb = 5
 
 [lanzador]
 # Usados en src/lanzador.py. El candado es único para toda la máquina (no por

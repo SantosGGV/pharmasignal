@@ -31,6 +31,7 @@ from deltalake import DeltaTable     # lee tablas Delta sin necesidad de Spark
 # que pide el usuario y la tabla precalculada que lo resuelve, de modo que aquí
 # solo queda la representación.
 import consultas_explorador as ce
+import textos_geografico as tg
 
 # CONFIGURACIÓN GLOBAL
 # Se usa "~" para generar rutas globales independientemente desde el usuario que se ejecute
@@ -1035,13 +1036,9 @@ def panel_geografico():
                          escala=["#16324F", "#8B5A5A", "#E8746E"],
                          titulo="% " + t("muertes", "deaths"),
                          min_reportes=config.GEOGRAFIA_MIN_REPORTES_PAIS), key="geo_mapa_mort")
-        st.caption(t("Porcentaje de notificaciones con desenlace mortal, solo en "
-                     "países con al menos 5.000 reportes. Un porcentaje alto no "
-                     "indica más riesgo, sino que en ese país se notifica "
-                     "principalmente lo grave.",
-                     "Share of reports with fatal outcome, countries with 5,000+ "
-                     "reports only. A high share does not mean higher risk, but "
-                     "that mainly severe cases get reported there."))
+        st.caption(tg.pie_mapa_gravedad(L == "es",
+                                        config.GEOGRAFIA_MIN_REPORTES_PAIS))
+        st.info(tg.aviso_fuera_eeuu(L == "es"))
     st.divider()
 
     c1, c2 = st.columns(2, gap="large")
@@ -1072,6 +1069,7 @@ def panel_geografico():
     st.divider()
     st.markdown("##### " + t("Divergencia de España frente al patrón global",
                              "Spain vs global pattern divergence"))
+    st.info(tg.aviso_fuera_eeuu(L == "es"))
     tab_far, tab_rea = st.tabs([t("Fármacos", "Drugs"),
                                 t("Reacciones", "Reactions")])
     with tab_far:
@@ -1111,7 +1109,7 @@ def panel_geografico():
             evo = evo.sort_values("trimestre")
             fig = px.line(evo, x="trimestre", y="pct_es", markers=True,
                           labels={"trimestre": "",
-                                  "pct_es": t("% del total", "% of total")})
+                                  "pct_es": tg.eje_peso_espana(L == "es")})
             fig.update_traces(line_color=BLUE)
             fig = estilo_plotly(fig, 460)
             ultimo_es = config.GEOGRAFIA_ULTIMO_TRIMESTRE_ES
@@ -1127,6 +1125,7 @@ def panel_geografico():
                          "From 2025Q3 FAERS aggregates Spain and the rest of the "
                          "European Economic Area under EU: national traceability "
                          "is lost."))
+            st.caption(tg.nota_peso_espana(L == "es"))
 
     # Perfil por nivel de renta
     st.divider()
