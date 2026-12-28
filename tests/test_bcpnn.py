@@ -12,7 +12,7 @@ ecuaciones 11-13, con α1 = α2 = ½:
   1.4, D4), nunca las corregidas con +0,5.
 - IC = log2[(O + ½) / (E + ½)].
 - IC025 = log2 G⁻¹(0,025; O + ½, E + ½) = IC − δ(O), con
-  δ(O) = log2(O + ½) − log2 G⁻¹(0,025; O + ½, 1) (ADR 0101: δ exacta, no la ecuación 13).
+  δ(O) = log2(O + ½) − log2 G⁻¹(0,025; O + ½, 1) (ADR 0103: δ exacta, no la ecuación 13).
 - ic_significativo = IC025 > [senal] ic025_umbral (0).
 
 De dónde salen los valores esperados, sin llamar a la función que se prueba:
@@ -22,8 +22,9 @@ De dónde salen los valores esperados, sin llamar a la función que se prueba:
   publicadas (0,216, 1,690 y 5,009; p. ej., NIST/SEMATECH e-Handbook, 1.3.6.7.4).
 - Con O = 0, G(½, 1) es Z²/2 con Z normal: el cuantil es Φ⁻¹(0,5125)² / 2.
 - La tabla §4.1 del dictamen previo (δ y δ₁₃ − δ), con tolerancia 1e-4, como pide su C3.
-- δ(6), y el IC y el IC025 del par I0± (ALEPH y GIMEL), recalculados a ciegas por el
-  revisor de método.
+- δ(6), y el IC y el IC025 del par I0± (ALEPH y GIMEL), del oráculo en Decimal del
+  generador (tests/referencia/calcular_esperado.py); el revisor de método los verificó
+  después con mpmath y scipy (error 0,0 en esperado.json; δ, error máximo 1,4e-13).
 - La forma cerrada con erf en Decimal de tests/referencia/calcular_esperado.py, que no
   importa el pipeline (H2(b) del dictamen: error ≤ 1e-9).
 - IC de tablas 2x2 a mano: con E = O, IC = 0 exacto, y logaritmos de fracciones.
@@ -106,7 +107,8 @@ def test_delta_reproduce_la_tabla_del_dictamen(o, delta, dif13):
     assert _delta13(o) - d == pytest.approx(dif13, abs=1e-4)
 
 
-def test_delta_de_6_recalculada_a_ciegas():
+def test_delta_de_6_frente_al_oraculo():
+    # Valor del oráculo en Decimal del generador, verificado después por metodo con mpmath.
     assert _dp().delta_ic025(6) == pytest.approx(1.37598896607, abs=TOL)
 
 
@@ -184,7 +186,7 @@ def test_constantes_del_metodo_con_su_cita():
     dp = _dp()
     assert dp.ALFA_BCPNN == 0.5 and dp.NIVEL_IC025 == 0.025
     texto = MODULO.read_text(encoding="utf-8")
-    for cita in ("Bate", "Norén", "2006", "2013", "ADR 0101"):
+    for cita in ("Bate", "Norén", "2006", "2013", "ADR 0103"):
         assert cita in texto, cita
 
 
@@ -192,8 +194,8 @@ def test_el_umbral_solo_viene_de_config_y_sin_ecuacion_13():
     texto = MODULO.read_text(encoding="utf-8")
     assert "config.SENAL_IC025_UMBRAL" in texto
     codigo = "\n".join(l.split("#")[0] for l in texto.splitlines())
-    # D2 (ADR 0101): las constantes 3,3 y 2 de la ecuación 13 no están en el pipeline.
-    assert "3.3" not in codigo
+    # D2 (ADR 0103): las constantes 3,3 y 2 de la ecuación 13 no están en el pipeline.
+    assert "3.3" not in codigo and "** -1.5" not in codigo
     # Rendimiento: sin UDF de Python; δ se une con broadcast.
     assert "udf" not in codigo and "pandas_udf" not in codigo
     assert "broadcast(" in texto

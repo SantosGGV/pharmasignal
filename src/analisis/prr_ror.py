@@ -35,7 +35,7 @@ Se considera que existe una señal estadística cuando se cumplen de forma simul
 Criterio BCPNN (1.4), aparte y sin entrar en es_senal
 Columnas ic, ic025 e ic_significativo (IC025 > [senal] ic025_umbral), del BCPNN de
 Bate et al. (1998) con la actualización de Norén et al. (2006) y las ecuaciones 11-13
-de Norén et al. (2013), α = ½, con δ exacta (ADR 0101); se calculan en
+de Norén et al. (2013), α = ½, con δ exacta (ADR 0103); se calculan en
 desproporcion.py. En la consola: «señales según criterio BCPNN (IC025 > 0)», nunca
 «confirmadas». Es un límite de credibilidad bayesiano, no una prueba de causalidad.
 
@@ -95,7 +95,6 @@ MIN_CASOS = config.SENAL_CASOS_MIN
 UMBRAL_CHI2 = config.SENAL_CHI2_MIN
 
 
-
 def cruce_bcpnn(tabla):
     """{(es_senal, ic_significativo): combinaciones}, contado agrupando por las dos marcas
     (como mucho seis grupos), sin filtrar por la booleana (F6 de la 1.0)."""
@@ -106,7 +105,7 @@ def cruce_bcpnn(tabla):
 def imprimir_bcpnn(cuentas):
     """Señales según criterio BCPNN y su cruce con el criterio PRR (1.4)."""
     bcpnn = sum(n for (_, ic), n in cuentas.items() if ic)
-    print(f"Señales según criterio BCPNN (IC025 > {config.SENAL_IC025_UMBRAL}): {bcpnn:,}")
+    print(f"Señales según criterio BCPNN (IC025 > {config.SENAL_IC025_UMBRAL:g}): {bcpnn:,}")
     print(f"  Cruce con el criterio PRR: las dos {cuentas.get((True, True), 0):,}; "
           f"solo PRR {cuentas.get((True, False), 0):,}; solo BCPNN {cuentas.get((False, True), 0):,}; "
           f"ninguna {cuentas.get((False, False), 0):,}")
@@ -154,7 +153,7 @@ print(f"Combinaciones fármaco-reacción evaluadas (a>={MIN_CASOS}): "
 print(f"Señales según criterio PRR (PRR>={UMBRAL_PRR}, chi2>={UMBRAL_CHI2}): "
       f"{total_senales:,}")
 print(f"Combinaciones con IC95 inferior del ROR > 1: {total_ror_sig:,}")
-print(f"Señales confirmadas por ambos criterios: {ambos:,}")
+print(f"Señales confirmadas por ambos criterios (PRR y ROR): {ambos:,}")
 imprimir_bcpnn(cruce_bcpnn(senales))
 print("Una señal es una hipótesis de trabajo, no una prueba de causalidad.")
 
@@ -261,7 +260,7 @@ combinaciones_pa, senales_n_pa, ror_sig_pa, ambos_pa = resumen(senales_pa)
 print(f"Combinaciones unidad-reacción evaluadas (a>={MIN_CASOS}): {combinaciones_pa:,}")
 print(f"Señales según criterio PRR: {senales_n_pa:,}")
 print(f"Combinaciones con IC95 inferior del ROR > 1: {ror_sig_pa:,}")
-print(f"Señales confirmadas por ambos criterios: {ambos_pa:,}")
+print(f"Señales confirmadas por ambos criterios (PRR y ROR): {ambos_pa:,}")
 imprimir_bcpnn(cruce_bcpnn(senales_pa))
 print("Una señal es una hipótesis de trabajo, no una prueba de causalidad.")
 

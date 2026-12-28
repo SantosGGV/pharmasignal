@@ -49,7 +49,7 @@ Métodos, según su definición publicada:
     δ(O) = log2(O + ½) − log2 G⁻¹(0,025; O + ½, 1), G la gamma de escala inversa 1.
   δ solo depende de O: se calcula exacta en el driver para cada valor distinto
   de `a` y se une con broadcast. No se usa la aproximación de la ecuación 13,
-  cuyo error llega a 0,049 en log2 (ADR 0101). `ic_significativo` = IC025 >
+  cuyo error llega a 0,049 en log2 (ADR 0103). `ic_significativo` = IC025 >
   [senal] ic025_umbral. Es un criterio aparte: no entra en `es_senal`. En los
   textos, «señal según criterio BCPNN (IC025 > 0)», nunca «confirmada»; es un
   límite de credibilidad bayesiano, no una significación frecuentista. Con
@@ -205,7 +205,7 @@ def cuantil_gamma(s, p):
 
 
 def delta_ic025(a):
-    """δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1), exacta (ADR 0101).
+    """δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1), exacta (ADR 0103).
 
     IC025 = IC − δ(a) (Norén et al. 2013, §3.1): el parámetro de escala E + ½ sale del
     logaritmo, así que δ solo depende de la `a` real, que es un entero ≥ 0.

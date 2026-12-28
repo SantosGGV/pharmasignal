@@ -275,8 +275,9 @@ def test_esperado_por_principio_activo():
 
 
 def test_esperado_bcpnn_del_par_i0():
-    """1.4 (dictamen previo, §6): el par I0± con los valores del recálculo a ciegas del revisor
-    de método, con tolerancia absoluta (cruzan el cero), y el mismo es_senal en los dos."""
+    """1.4 (dictamen previo, §6): el par I0± con los valores del oráculo en Decimal del
+    generador, que el revisor de método verificó después con mpmath y scipy (error 0,0), con
+    tolerancia absoluta (cruzan el cero), y el mismo es_senal en los dos."""
     filas = {f["drugname_norm"]: f for f in _esperado()["oro"]["senales_prr_ror"]["filas"]}
     aleph, gimel = filas["farmaco aleph"], filas["farmaco gimel"]
     assert aleph["ic"] == pytest.approx(1.3852505769, abs=1e-9)
