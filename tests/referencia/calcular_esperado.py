@@ -42,6 +42,17 @@ Calcula tests/referencia/esperado.json, las cifras que la prueba de referencia
   llamen igual y `rxcui_pa` (nulo en `sin_pa`) para que no se fundan dos
   principios activos con el mismo nombre y distinto RxCUI (revisión de método de
   la 1.1). La contrasta con la tabla «Oro por principio activo» del LEEME.
+- Desde la 1.4 (dictamen previo, docs/ciencia/2026-12-26_1.4-dictamen-previo.md, y
+  ADR 0101) calcula el IC y el IC025 del BCPNN (Bate et al. 1998, Eur J Clin
+  Pharmacol 54:315-321; Norén et al. 2006, Stat Med 25:3740-3757; Norén, Hopstadius
+  y Bate 2013, Stat Methods Med Res 22:57-69, §3.1, ec. 11-13, con α = ½): O = a
+  real, E = (a + b)(a + c) / N con las casillas reales, IC = log2[(O + ½)/(E + ½)] e
+  IC025 = IC − δ(O), con δ(O) = log2(O + ½) − log2 G⁻¹(0,025; O + ½, 1). G⁻¹ sale
+  de la forma cerrada de la gamma de forma semientera, P(n + ½, x) = erf(√x) −
+  Σ_{k<n} e^−x x^{k+½} / Γ(k + 3/2) (dictamen previo, §4), en Decimal y por Newton;
+  el generador usa la misma forma por bisección y el modelo en pandas, otra.
+  `ic_significativo` = IC025 > `senal.ic025_umbral` de criterio.md. Es un criterio
+  aparte: no toca `es_senal`.
 - Reproduce el comportamiento actual, también los fallos conocidos de
   criterio.md que la muestra ejercita; cada uno queda en `fallos_fijados` con el
   inicio literal de su fila en «Fallos conocidos». Los dos de `drugname_norm`
@@ -62,7 +73,7 @@ import json
 import re
 import sys
 import unicodedata
-from decimal import Decimal, localcontext
+from decimal import Decimal, getcontext, localcontext
 from fractions import Fraction
 from pathlib import Path
 
@@ -83,6 +94,11 @@ AVISO = ("Datos sintéticos: las señales de la muestra son artefactos de su dis
 CORRECCION = Fraction(1, 2)
 Z_IC95 = Decimal("1.96")
 PRECISION = 50
+# 1.4, BCPNN (Norén et al. 2013, §3.1), a mano: α1 = α2 = ½ y el percentil 2,5 %.
+ALFA_BCPNN = Fraction(1, 2)
+NIVEL_IC025 = Fraction(25, 1000)
+# Newton en Decimal: iteraciones máximas; si no converge, falla (dictamen previo, §7).
+ITER_MAX_CUANTIL = 200
 # Dictamen de la 1.0, D5: 8760 horas por año (365 días). Aquí a mano, sin leer config.toml.
 HORAS_POR_ANIO = 8760
 # 1.1, R8: largo máximo de prod_ai_norm ([rxnorm] clave_max_caracteres), a mano; y las
@@ -136,6 +152,7 @@ def umbrales(ruta=CRITERIO):
         "casos_min": int(valores["senal.casos_min"]),
         "chi2_min": Fraction(valores["senal.chi2_min"]),
         "ror_ic_inf_umbral": Fraction(valores["senal.ror_ic_inf_umbral"]),
+        "ic025_umbral": Fraction(valores["senal.ic025_umbral"]),
         "trimestres_recodificados": json.loads(valores["geografia.trimestres_recodificados"]),
     }
 
@@ -503,12 +520,136 @@ def _decimal(x):
     return Decimal(x.numerator) / Decimal(x.denominator)
 
 
+# --- BCPNN (1.4): forma cerrada de la gamma de forma semientera, en Decimal ----------
+
+# Por encima de este x, erf(√x) sale de 1 − erfc(√x) (fracción continua) y no de la serie.
+X_MAX_SERIE_ERF = 30
+
+
+def _pi():
+    """π en Decimal con la precisión del contexto (receta de la documentación de `decimal`)."""
+    with localcontext() as ctx:
+        ctx.prec += 2
+        anterior, t, s, n, na, d, da = 0, Decimal(3), Decimal(3), 1, 0, 0, 24
+        while s != anterior:
+            anterior = s
+            n, na = n + na, na + 8
+            d, da = d + da, da + 32
+            t = (t * n) / d
+            s += t
+    return +s
+
+
+def _erf_raiz(x):
+    """erf(√x) en Decimal, x > 0.
+
+    Con x ≤ X_MAX_SERIE_ERF, la serie de Maclaurin, Σ (−1)^k z^(2k+1) / (k! (2k + 1)), con
+    cifras de más por la cancelación (los términos llegan a e^x). Con x mayor, 1 − erfc(√x),
+    con la fracción continua de Laplace, √π e^(z²) erfc(z) = 1 / (z + ½/(z + 1/(z + 3/2/(z + …)))),
+    evaluada hacia atrás y doblando la profundidad hasta que no cambia.
+    """
+    prec = getcontext().prec
+    if x <= X_MAX_SERIE_ERF:
+        with localcontext() as ctx:
+            ctx.prec = prec + 20
+            z = x.sqrt()
+            cota = Decimal(10) ** -(prec + 10)
+            total, termino, k = Decimal(0), z, 0
+            while k <= x or abs(termino) > cota:
+                total += termino / (2 * k + 1)
+                k += 1
+                termino = -termino * x / k
+            resultado = 2 * total / _pi().sqrt()
+        return +resultado
+    with localcontext() as ctx:
+        ctx.prec = prec + 10
+        z = x.sqrt()
+        anterior, profundidad = None, 64
+        while True:
+            t = z
+            for j in range(profundidad, 0, -1):
+                t = z + Decimal(j) / 2 / t
+            erfc = (-x).exp() / (_pi().sqrt() * t)
+            if anterior is not None and abs(erfc - anterior) <= abs(erfc) * Decimal(10) ** -(prec + 5):
+                break
+            if profundidad > 10 ** 6:
+                raise ArithmeticError(f"erfc(√{x}) sin converger")
+            anterior, profundidad = erfc, profundidad * 2
+        resultado = 1 - erfc
+    return +resultado
+
+
+def gamma_semientera(n, x):
+    """(P(n + ½, x), densidad de la gamma de forma n + ½ en x), escala inversa 1, en Decimal.
+
+    Forma cerrada (dictamen previo de la 1.4, §4): P(½, x) = erf(√x) y
+    P(s + 1, x) = P(s, x) − x^s e^−x / Γ(s + 1), así que
+    P(n + ½, x) = erf(√x) − Σ_{k=0}^{n−1} t_k, con t_k = e^−x x^(k+½) / Γ(k + 3/2).
+    La densidad en x de la forma n + ½ es t_{n−1} (con n = 0, e^−x / √(πx)).
+    """
+    raiz_pi = _pi().sqrt()
+    termino = (-x).exp() * x.sqrt() / (raiz_pi / 2)     # t_0, con Γ(3/2) = √π / 2
+    suma, densidad = Decimal(0), (-x).exp() / (raiz_pi * x.sqrt())
+    for k in range(n):
+        suma += termino
+        densidad = termino
+        termino = termino * x / (Decimal(2 * k + 3) / 2)  # Γ(k + 5/2) = (k + 3/2) Γ(k + 3/2)
+    return _erf_raiz(x) - suma, densidad
+
+
+def cuantil_gamma_semientera(n, p):
+    """G⁻¹(p; n + ½, 1) en Decimal, por Newton sobre la forma cerrada, con salvaguarda de
+    bisección. Falla si no converge (nunca devuelve un valor sin converger)."""
+    with localcontext() as ctx:
+        ctx.prec = PRECISION + 10
+        p = _decimal(Fraction(p))
+        s = Decimal(n) + Decimal(1) / 2
+        bajo, alto = Decimal(0), s + 10 * s.sqrt() + 10
+        assert gamma_semientera(n, alto)[0] > p
+        x = max(s - 2 * s.sqrt(), s / 4)
+        for _ in range(ITER_MAX_CUANTIL):
+            prob, densidad = gamma_semientera(n, x)
+            if prob < p:
+                bajo = x
+            else:
+                alto = x
+            siguiente = x - (prob - p) / densidad
+            if not bajo < siguiente < alto:
+                siguiente = (bajo + alto) / 2
+            if abs(siguiente - x) <= x * Decimal(10) ** -PRECISION:
+                return siguiente
+            x = siguiente
+    raise ArithmeticError(f"cuantil {p} de la gamma de forma {n} + ½ sin converger")
+
+
+def delta_ic025(a):
+    """δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1), en Decimal (ADR 0101)."""
+    with localcontext() as ctx:
+        ctx.prec = PRECISION + 10
+        s = _decimal(Fraction(a) + ALFA_BCPNN)
+        return (s / cuantil_gamma_semientera(a, NIVEL_IC025)).ln() / Decimal(2).ln()
+
+
+def bcpnn(n, a_real, b_real, c_real, u):
+    """IC, IC025 e ic_significativo del BCPNN (Norén et al. 2013, §3.1, α = ½) con las
+    casillas reales: O = a, E = (a + b)(a + c) / N exacta en Fraction."""
+    e = Fraction((a_real + b_real) * (a_real + c_real), n)
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        ic = (_decimal(Fraction(a_real) + ALFA_BCPNN) / _decimal(e + ALFA_BCPNN)).ln() / Decimal(2).ln()
+        ic025 = ic - delta_ic025(a_real)
+        ic_sig = ic025 > _decimal(u["ic025_umbral"])
+    return {"ic": ic, "ic025": ic025, "ic_significativo": ic_sig}
+
+
 def medidas(n, a_real, b_real, c_real, u, d_corregida=False):
     """Fila de la tabla 2x2 corregida y sus medidas, exactas.
 
     criterio.md: +0,5 en a, b y c; d = N − a − b − c + 0,5 con a, b y c ya
     corregidas (d real − 1, fallo conocido con destino 1.4). Con
-    d_corregida=True, d = d real + 0,5. χ² lleva N en los dos casos.
+    d_corregida=True, d = d real + 0,5. χ² lleva N en los dos casos. Desde la 1.4,
+    también ic, ic025 e ic_significativo (bcpnn), con las casillas reales: no
+    dependen de la corrección ni de d.
     """
     a, b, c = (Fraction(x) + CORRECCION for x in (a_real, b_real, c_real))
     if d_corregida:
@@ -527,10 +668,13 @@ def medidas(n, a_real, b_real, c_real, u, d_corregida=False):
         ror_sig = ic_inf > _decimal(u["ror_ic_inf_umbral"])
     es_senal = prr >= u["prr_min"] and a_real >= u["casos_min"] and chi2 >= u["chi2_min"]
     return {"a": a, "b": b, "c": c, "d": d, "prr": prr, "ror": ror, "ror_ic_inf": ic_inf,
-            "ror_ic_sup": ic_sup, "chi2": chi2, "es_senal": es_senal, "ror_significativo": ror_sig}
+            "ror_ic_sup": ic_sup, "chi2": chi2, "es_senal": es_senal, "ror_significativo": ror_sig,
+            **bcpnn(n, a_real, b_real, c_real, u)}
 
 
 COLUMNAS_CLAVE = {por_grafia: ("drugname_norm",), por_principio_activo: ("unidad_tipo", "unidad", "rxcui_pa")}
+# Marcas de cada fila que las tablas del LEEME declaran («sí», «no» o «fuera»).
+COLUMNAS_MARCA = ("es_senal", "ror_significativo", "ic_significativo")
 
 
 def oro(plata, u, d_corregida=False, clave=por_grafia):
@@ -565,12 +709,12 @@ def diseno(ruta=LEEME):
     filas = {}
     for linea in _bloque(texto, "referencia:diseno").splitlines():
         celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
-        if len(celdas) != 9 or not celdas[3].isdigit():
+        if len(celdas) != 10 or not celdas[3].isdigit():
             continue
         letra = celdas[1].lower()
         filas[(f"farmaco {letra}", f"reaccion {letra}")] = {
             "caso": celdas[0], "abcd": tuple(int(x) for x in celdas[3:7]),
-            "es_senal": celdas[7], "ror_significativo": celdas[8]}
+            "es_senal": celdas[7], "ror_significativo": celdas[8], "ic_significativo": celdas[9]}
     return n, filas
 
 
@@ -590,7 +734,7 @@ def contrastar(n, casillas, filas, u, ruta=LEEME):
         if (a, b, c, n - a - b - c) != v["abcd"]:
             errores.append(f"{v['caso']}: casillas {(a, b, c, n - a - b - c)}, el LEEME dice {v['abcd']}")
         if clave in evaluadas:
-            for columna in ("es_senal", "ror_significativo"):
+            for columna in COLUMNAS_MARCA:
                 calculado = "sí" if evaluadas[clave][columna] else "no"
                 if v[columna] != calculado:
                     errores.append(f"{v['caso']}: {columna} {calculado}, el LEEME dice {v[columna]}")
@@ -664,12 +808,13 @@ def diseno_oro_pa(ruta=LEEME):
     filas = {}
     for linea in _bloque(Path(ruta).read_text(encoding="utf-8"), "referencia:oro_pa").splitlines():
         celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
-        if len(celdas) != 11 or not celdas[5].isdigit():
+        if len(celdas) != 12 or not celdas[5].isdigit():
             continue
         rxcui = None if celdas[3] == "—" else celdas[3].strip("`")
         clave = (celdas[1].strip("`"), celdas[2].strip("`"), rxcui, celdas[4].strip("`"))
         filas[clave] = {"caso": celdas[0], "abcd": tuple(int(x) for x in celdas[5:9]),
-                        "es_senal": celdas[9], "ror_significativo": celdas[10]}
+                        "es_senal": celdas[9], "ror_significativo": celdas[10],
+                        "ic_significativo": celdas[11]}
     return filas
 
 
@@ -687,7 +832,7 @@ def contrastar_oro_pa(n, n_pa, casillas_pa, filas, filas_pa, u, ruta=LEEME):
         if (a, b, c, n_pa - a - b - c) != v["abcd"]:
             errores.append(f"{v['caso']}: casillas {(a, b, c, n_pa - a - b - c)}, el LEEME dice {v['abcd']}")
         fila = evaluadas.get((tipo, unidad, rxcui, reaccion))
-        for columna in ("es_senal", "ror_significativo"):
+        for columna in COLUMNAS_MARCA:
             calculado = "fuera" if fila is None else ("sí" if fila[columna] else "no")
             if v[columna] != calculado:
                 errores.append(f"{v['caso']}: {columna} {calculado}, el LEEME dice {v[columna]}")
@@ -844,7 +989,8 @@ def calcular(muestra=MUESTRA, d_corregida=False):
         "d_corregida": d_corregida,
         "umbrales": {
             "senal": {"prr_min": float(u["prr_min"]), "casos_min": u["casos_min"],
-                      "chi2_min": float(u["chi2_min"]), "ror_ic_inf_umbral": float(u["ror_ic_inf_umbral"])},
+                      "chi2_min": float(u["chi2_min"]), "ror_ic_inf_umbral": float(u["ror_ic_inf_umbral"]),
+                      "ic025_umbral": float(u["ic025_umbral"])},
             "geografia": {"trimestres_recodificados": u["trimestres_recodificados"]},
         },
         "bronce": {**{t.lower(): {"filas": len(bronce[t]), "por_trimestre": distribucion(bronce[t], "trimestre")}
@@ -856,7 +1002,7 @@ def calcular(muestra=MUESTRA, d_corregida=False):
         "oro": {
             "senales_prr_ror": {
                 "n": n, "combinaciones": len(filas), "senales": senales, "ror_significativas": ror_sig,
-                "senal_y_ror": ambas,
+                "senal_y_ror": ambas, **resumen_bcpnn(filas),
                 "filas": [{"caso": casos.get((f["drugname_norm"], f["pt_norm"])),
                            **{k: _valor(v) for k, v in f.items()}} for f in filas],
             },
@@ -866,6 +1012,7 @@ def calcular(muestra=MUESTRA, d_corregida=False):
                 "senales": sum(f["es_senal"] for f in filas_pa),
                 "ror_significativas": sum(f["ror_significativo"] for f in filas_pa),
                 "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas_pa),
+                **resumen_bcpnn(filas_pa),
                 "filas": [{"caso": casos_pa.get((f["unidad_tipo"], f["unidad"], f["rxcui_pa"], f["pt_norm"]),
                                                 casos.get((f["unidad"], f["pt_norm"]))
                                                 if f["unidad_tipo"] == "sin_pa" else None),
@@ -874,6 +1021,16 @@ def calcular(muestra=MUESTRA, d_corregida=False):
         },
         "fallos_fijados": fallos_fijados(plata, n, filas, d_corregida),
     }
+
+
+def resumen_bcpnn(filas):
+    """1.4: señales según criterio BCPNN (IC025 > umbral) y su cruce con el criterio PRR,
+    contado por las dos marcas (dictamen previo de la 1.4, §6)."""
+    def cuantas(senal, ic):
+        return sum(f["es_senal"] is senal and f["ic_significativo"] is ic for f in filas)
+    return {"ic_significativas": sum(f["ic_significativo"] for f in filas),
+            "cruce_ic_prr": {"senal_e_ic": cuantas(True, True), "senal_sin_ic": cuantas(True, False),
+                             "ic_sin_senal": cuantas(False, True), "ninguna": cuantas(False, False)}}
 
 
 def serializar(esperado):
@@ -894,7 +1051,8 @@ def main(argv=None):
         o = esperado["oro"][tabla]
         print(f"{ESPERADO.relative_to(RAIZ)}, {tabla}: N = {o['n']}, {o['combinaciones']} combinaciones, "
               f"{o['senales']} señales según el criterio PRR, {o['ror_significativas']} con ROR "
-              f"significativo y {o['senal_y_ror']} con las dos.")
+              f"significativo, {o['senal_y_ror']} con las dos y {o['ic_significativas']} señales "
+              f"según el criterio BCPNN (IC025 > umbral).")
     return 0
 
 

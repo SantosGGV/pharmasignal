@@ -144,7 +144,7 @@ def cifras_obtenidas(ref):
     drug, reac = plata["drug_curado"], plata["reac_curado"]
     n = len(set(drug.loc[drug["rol"] == "PS", "primaryid"]) & set(reac["primaryid"]))
     def filas_oro(tabla):
-        return [{k: (bool(v) if k in ("es_senal", "ror_significativo")
+        return [{k: (bool(v) if k in ("es_senal", "ror_significativo", "ic_significativo")
                      else v if v is None or isinstance(v, str) else float(v))
                  for k, v in f.items()}
                 for f in DeltaTable(str(_tabla(ref, config.RUTAS_ORO, tabla))).to_pyarrow_table().to_pylist()]
@@ -154,6 +154,8 @@ def cifras_obtenidas(ref):
                 "senales": sum(f["es_senal"] for f in filas),
                 "ror_significativas": sum(f["ror_significativo"] for f in filas),
                 "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
+                # 1.4: señales según criterio BCPNN y su cruce con el PRR (mismo resumen que el esperado).
+                **ind.resumen_bcpnn(filas),
                 "filas": filas}
 
     filas = filas_oro("senales_prr_ror")

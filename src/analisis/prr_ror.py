@@ -32,6 +32,13 @@ Se considera que existe una señal estadística cuando se cumplen de forma simul
 - a >= 3
 - Chi-cuadrado >= 4
 
+Criterio BCPNN (1.4), aparte y sin entrar en es_senal
+Columnas ic, ic025 e ic_significativo (IC025 > [senal] ic025_umbral), del BCPNN de
+Bate et al. (1998) con la actualización de Norén et al. (2006) y las ecuaciones 11-13
+de Norén et al. (2013), α = ½, con δ exacta (ADR 0101); se calculan en
+desproporcion.py. En la consola: «señales según criterio BCPNN (IC025 > 0)», nunca
+«confirmadas». Es un límite de credibilidad bayesiano, no una prueba de causalidad.
+
 Advertencia metodológica
 Una señal estadística es una hipótesis de trabajo, ni mucho menos una confirmación
 de causalidad. Los datos de notificación espontánea presentan sesgos conocidos y no
@@ -87,6 +94,27 @@ UMBRAL_PRR = config.SENAL_PRR_MIN
 MIN_CASOS = config.SENAL_CASOS_MIN
 UMBRAL_CHI2 = config.SENAL_CHI2_MIN
 
+
+
+def cruce_bcpnn(tabla):
+    """{(es_senal, ic_significativo): combinaciones}, contado agrupando por las dos marcas
+    (como mucho seis grupos), sin filtrar por la booleana (F6 de la 1.0)."""
+    return {(r["es_senal"], r["ic_significativo"]): r["count"]
+            for r in tabla.groupBy("es_senal", "ic_significativo").count().collect()}
+
+
+def imprimir_bcpnn(cuentas):
+    """Señales según criterio BCPNN y su cruce con el criterio PRR (1.4)."""
+    bcpnn = sum(n for (_, ic), n in cuentas.items() if ic)
+    print(f"Señales según criterio BCPNN (IC025 > {config.SENAL_IC025_UMBRAL}): {bcpnn:,}")
+    print(f"  Cruce con el criterio PRR: las dos {cuentas.get((True, True), 0):,}; "
+          f"solo PRR {cuentas.get((True, False), 0):,}; solo BCPNN {cuentas.get((False, True), 0):,}; "
+          f"ninguna {cuentas.get((False, False), 0):,}")
+    sin_valor = sum(n for (_, ic), n in cuentas.items() if ic is None)
+    if sin_valor:
+        print(f"  AVISO: {sin_valor:,} combinaciones sin IC025 (revisar la tabla de δ)")
+
+
 print("\nCargando datos curados...")
 
 drug = ejecucion.leer_delta(spark, f"{PLATA_PATH}/drug_curado")
@@ -127,6 +155,8 @@ print(f"Señales según criterio PRR (PRR>={UMBRAL_PRR}, chi2>={UMBRAL_CHI2}): "
       f"{total_senales:,}")
 print(f"Combinaciones con IC95 inferior del ROR > 1: {total_ror_sig:,}")
 print(f"Señales confirmadas por ambos criterios: {ambos:,}")
+imprimir_bcpnn(cruce_bcpnn(senales))
+print("Una señal es una hipótesis de trabajo, no una prueba de causalidad.")
 
 print("\n")
 print("TOP 25 SEÑALES POR PRR (mínimo 50 casos)")
@@ -184,10 +214,7 @@ senales.filter(
 # Guardamos el ranking completo de señales en Delta Lake
 ruta_salida = f"{ORO_PATH}/senales_prr_ror"
 senales.select(
-        "drugname_norm", "pt_norm",
-        "a", "b", "c", "d",
-        "prr", "ror", "ror_ic_inf", "ror_ic_sup", "chi2",
-        "es_senal", "ror_significativo"
+        *desproporcion.CLAVE_PRR, "pt_norm", *desproporcion.COLUMNAS_MEDIDAS
     ) \
     .write \
     .format("delta") \
@@ -235,6 +262,7 @@ print(f"Combinaciones unidad-reacción evaluadas (a>={MIN_CASOS}): {combinacione
 print(f"Señales según criterio PRR: {senales_n_pa:,}")
 print(f"Combinaciones con IC95 inferior del ROR > 1: {ror_sig_pa:,}")
 print(f"Señales confirmadas por ambos criterios: {ambos_pa:,}")
+imprimir_bcpnn(cruce_bcpnn(senales_pa))
 print("Una señal es una hipótesis de trabajo, no una prueba de causalidad.")
 
 ruta_salida_pa = f"{ORO_PATH}/senales_principio_activo"

@@ -839,6 +839,26 @@
      "hash": "b846f33fb07940d7",
      "nulos": 0
     },
+    "ic": {
+     "hash": "38c732d4f9316fe3",
+     "max": 4.206810069562121,
+     "min": 0.38271977900611553,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 30.34552084789353
+    },
+    "ic025": {
+     "hash": "2286c61276cfaf47",
+     "max": 3.3171864526975536,
+     "min": -1.3540377080629762,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 3.2962815891508823
+    },
+    "ic_significativo": {
+     "hash": "0b22c7059063350d",
+     "nulos": 0
+    },
     "prr": {
      "hash": "c126e136d64e721f",
      "max": 1405.9375000000002,
@@ -967,11 +987,26 @@
      "ror_significativo",
      "bool",
      true
+    ],
+    [
+     "ic",
+     "double",
+     true
+    ],
+    [
+     "ic025",
+     "double",
+     true
+    ],
+    [
+     "ic_significativo",
+     "bool",
+     true
     ]
    ],
    "filas": 18,
-   "hash_filas": "474a1cb9895d766c",
-   "hash_filas_sin_float": "330fab5267cffdc3"
+   "hash_filas": "0d5ae524efe043fb",
+   "hash_filas_sin_float": "99a9523792a828aa"
   },
   "data/oro/senales_prr_ror": {
    "columnas": {
@@ -1021,6 +1056,26 @@
     },
     "es_senal": {
      "hash": "61b4dd22a06e3af2",
+     "nulos": 0
+    },
+    "ic": {
+     "hash": "85dcdf9a5d155a43",
+     "max": 4.206810069562121,
+     "min": 0.38271977900611553,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 26.980948415597677
+    },
+    "ic025": {
+     "hash": "fb9cc6d7b11b7fba",
+     "max": 3.3171864526975536,
+     "min": -1.3540377080629762,
+     "nan": 0,
+     "nulos": 0,
+     "suma": 1.459174784240972
+    },
+    "ic_significativo": {
+     "hash": "b490b0e880582f28",
      "nulos": 0
     },
     "prr": {
@@ -1129,11 +1184,26 @@
      "ror_significativo",
      "bool",
      true
+    ],
+    [
+     "ic",
+     "double",
+     true
+    ],
+    [
+     "ic025",
+     "double",
+     true
+    ],
+    [
+     "ic_significativo",
+     "bool",
+     true
     ]
    ],
    "filas": 17,
-   "hash_filas": "c3e09b234827fb75",
-   "hash_filas_sin_float": "cbb4880559017c20"
+   "hash_filas": "43469ca1193a1e14",
+   "hash_filas_sin_float": "58af507c1c0b1614"
   },
   "data/plata/demo_curado": {
    "columnas": {

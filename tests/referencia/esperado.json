@@ -13,7 +13,8 @@
    "prr_min": 2.0,
    "casos_min": 3,
    "chi2_min": 4.0,
-   "ror_ic_inf_umbral": 1.0
+   "ror_ic_inf_umbral": 1.0,
+   "ic025_umbral": 0.0
   },
   "geografia": {
    "trimestres_recodificados": [
@@ -1309,6 +1310,13 @@
    "senales": 10,
    "ror_significativas": 11,
    "senal_y_ror": 8,
+   "ic_significativas": 8,
+   "cruce_ic_prr": {
+    "senal_e_ic": 7,
+    "senal_sin_ic": 3,
+    "ic_sin_senal": 1,
+    "ninguna": 6
+   },
    "filas": [
     {
      "caso": "I0+",
@@ -1324,7 +1332,10 @@
      "ror_ic_sup": 9.66080440587124,
      "chi2": 10.336838671699256,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 1.3852505769200953,
+     "ic025": 0.00926161085433073,
+     "ic_significativo": true
     },
     {
      "caso": "S1",
@@ -1340,7 +1351,10 @@
      "ror_ic_sup": 13852.08724543261,
      "chi2": 690.4602379780075,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 4.206810069562121,
+     "ic025": 3.317186452697553,
+     "ic_significativo": true
     },
     {
      "caso": "S2",
@@ -1356,7 +1370,10 @@
      "ror_ic_sup": 19302.615824881614,
      "chi2": 502.5929886623428,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 2.763215493324031,
+     "ic025": 0.7127721374821132,
+     "ic_significativo": true
     },
     {
      "caso": "S4",
@@ -1372,7 +1389,10 @@
      "ror_ic_sup": 35.07469577980908,
      "chi2": 3.487162942127026,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 0.9995998626958432,
+     "ic025": -1.0508434931460748,
+     "ic_significativo": false
     },
     {
      "caso": "S5",
@@ -1388,7 +1408,10 @@
      "ror_ic_sup": 41.55793181768848,
      "chi2": 4.440054965112609,
      "es_senal": true,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 1.1196853731723215,
+     "ic025": -0.9307579826695964,
+     "ic_significativo": false
     },
     {
      "caso": "S6",
@@ -1404,7 +1427,10 @@
      "ror_ic_sup": 7.36519639960332,
      "chi2": 6.992100520094993,
      "es_senal": false,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.5088267563632379,
+     "ic025": -0.12609018880685163,
+     "ic_significativo": false
     },
     {
      "caso": "S3",
@@ -1420,7 +1446,10 @@
      "ror_ic_sup": 5.552034538400492,
      "chi2": 0.6824415627165941,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 0.3827197790061155,
+     "ic025": -1.3540377080629766,
+     "ic_significativo": false
     },
     {
      "caso": "I0−",
@@ -1436,7 +1465,10 @@
      "ror_ic_sup": 9.482512189752955,
      "chi2": 10.043593400876844,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 1.3673495169664298,
+     "ic025": -0.00863944909933494,
+     "ic_significativo": false
     },
     {
      "caso": "B0",
@@ -1452,7 +1484,10 @@
      "ror_ic_sup": 58602.41182230293,
      "chi2": 519.0085291896493,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 3.0935452357085316,
+     "ic025": 1.3567877486394395,
+     "ic_significativo": true
     },
     {
      "caso": "C0",
@@ -1468,7 +1503,10 @@
      "ror_ic_sup": 58602.41182230293,
      "chi2": 519.0085291896493,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 3.0935452357085316,
+     "ic025": 1.3567877486394395,
+     "ic_significativo": true
     },
     {
      "caso": "P+",
@@ -1484,7 +1522,10 @@
      "ror_ic_sup": 59.81221878767858,
      "chi2": 12.085436617000054,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.9735787231669044,
+     "ic025": 0.08395510630233649,
+     "ic_significativo": true
     },
     {
      "caso": "P−",
@@ -1500,7 +1541,10 @@
      "ror_ic_sup": 59.574609928395866,
      "chi2": 12.028569472320106,
      "es_senal": false,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.9707291552861356,
+     "ic025": 0.08110553842156767,
+     "ic_significativo": true
     },
     {
      "caso": "X+",
@@ -1516,7 +1560,10 @@
      "ror_ic_sup": 38.665902088784456,
      "chi2": 4.014101594108004,
      "es_senal": true,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 1.0684297146501238,
+     "ic025": -0.9820136411917942,
+     "ic_significativo": false
     },
     {
      "caso": "H5",
@@ -1532,7 +1579,10 @@
      "ror_ic_sup": 19302.615824881614,
      "chi2": 502.5929886623428,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 2.763215493324031,
+     "ic025": 0.7127721374821132,
+     "ic_significativo": true
     },
     {
      "caso": "I+",
@@ -1548,7 +1598,10 @@
      "ror_ic_sup": 15.619711977319886,
      "chi2": 4.477748904648891,
      "es_senal": false,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.6108934900208012,
+     "ic025": -0.365644163580498,
+     "ic_significativo": false
     },
     {
      "caso": "I−",
@@ -1564,7 +1617,10 @@
      "ror_ic_sup": 15.558036085726904,
      "chi2": 4.448218573898266,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 0.6084773818191845,
+     "ic025": -0.3680602717821147,
+     "ic_significativo": false
     },
     {
      "caso": "X−",
@@ -1580,7 +1636,10 @@
      "ror_ic_sup": 38.48343443611508,
      "chi2": 3.98726852820695,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 1.0650765579032366,
+     "ic025": -0.9853667979386814,
+     "ic_significativo": false
     }
    ]
   },
@@ -1590,6 +1649,13 @@
    "senales": 11,
    "ror_significativas": 12,
    "senal_y_ror": 9,
+   "ic_significativas": 9,
+   "cruce_ic_prr": {
+    "senal_e_ic": 8,
+    "senal_sin_ic": 3,
+    "ic_sin_senal": 1,
+    "ninguna": 6
+   },
    "filas": [
     {
      "caso": "PU",
@@ -1607,7 +1673,10 @@
      "ror_ic_sup": 104930.48013804563,
      "chi2": 646.9261401366401,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 3.364572432295856,
+     "ic025": 1.837106804909909,
+     "ic_significativo": true
     },
     {
      "caso": "I0+",
@@ -1625,7 +1694,10 @@
      "ror_ic_sup": 9.66080440587124,
      "chi2": 10.336838671699256,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 1.3852505769200953,
+     "ic025": 0.00926161085433073,
+     "ic_significativo": true
     },
     {
      "caso": "S1",
@@ -1643,7 +1715,10 @@
      "ror_ic_sup": 13852.08724543261,
      "chi2": 690.4602379780075,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 4.206810069562121,
+     "ic025": 3.317186452697553,
+     "ic_significativo": true
     },
     {
      "caso": "S2",
@@ -1661,7 +1736,10 @@
      "ror_ic_sup": 19302.615824881614,
      "chi2": 502.5929886623428,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 2.763215493324031,
+     "ic025": 0.7127721374821132,
+     "ic_significativo": true
     },
     {
      "caso": "S4",
@@ -1679,7 +1757,10 @@
      "ror_ic_sup": 35.07469577980908,
      "chi2": 3.487162942127026,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 0.9995998626958432,
+     "ic025": -1.0508434931460748,
+     "ic_significativo": false
     },
     {
      "caso": "S5",
@@ -1697,7 +1778,10 @@
      "ror_ic_sup": 41.55793181768848,
      "chi2": 4.440054965112609,
      "es_senal": true,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 1.1196853731723215,
+     "ic025": -0.9307579826695964,
+     "ic_significativo": false
     },
     {
      "caso": "S6",
@@ -1715,7 +1799,10 @@
      "ror_ic_sup": 7.36519639960332,
      "chi2": 6.992100520094993,
      "es_senal": false,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.5088267563632379,
+     "ic025": -0.12609018880685163,
+     "ic_significativo": false
     },
     {
      "caso": "S3",
@@ -1733,7 +1820,10 @@
      "ror_ic_sup": 5.552034538400492,
      "chi2": 0.6824415627165941,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 0.3827197790061155,
+     "ic025": -1.3540377080629766,
+     "ic_significativo": false
     },
     {
      "caso": "I0−",
@@ -1751,7 +1841,10 @@
      "ror_ic_sup": 9.482512189752955,
      "chi2": 10.043593400876844,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 1.3673495169664298,
+     "ic025": -0.00863944909933494,
+     "ic_significativo": false
     },
     {
      "caso": "B0",
@@ -1769,7 +1862,10 @@
      "ror_ic_sup": 58602.41182230293,
      "chi2": 519.0085291896493,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 3.0935452357085316,
+     "ic025": 1.3567877486394395,
+     "ic_significativo": true
     },
     {
      "caso": "C0",
@@ -1787,7 +1883,10 @@
      "ror_ic_sup": 58602.41182230293,
      "chi2": 519.0085291896493,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 3.0935452357085316,
+     "ic025": 1.3567877486394395,
+     "ic_significativo": true
     },
     {
      "caso": "P+",
@@ -1805,7 +1904,10 @@
      "ror_ic_sup": 59.81221878767858,
      "chi2": 12.085436617000054,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.9735787231669044,
+     "ic025": 0.08395510630233649,
+     "ic_significativo": true
     },
     {
      "caso": "P−",
@@ -1823,7 +1925,10 @@
      "ror_ic_sup": 59.574609928395866,
      "chi2": 12.028569472320106,
      "es_senal": false,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.9707291552861356,
+     "ic025": 0.08110553842156767,
+     "ic_significativo": true
     },
     {
      "caso": "X+",
@@ -1841,7 +1946,10 @@
      "ror_ic_sup": 38.665902088784456,
      "chi2": 4.014101594108004,
      "es_senal": true,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 1.0684297146501238,
+     "ic025": -0.9820136411917942,
+     "ic_significativo": false
     },
     {
      "caso": "H5",
@@ -1859,7 +1967,10 @@
      "ror_ic_sup": 19302.615824881614,
      "chi2": 502.5929886623428,
      "es_senal": true,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 2.763215493324031,
+     "ic025": 0.7127721374821132,
+     "ic_significativo": true
     },
     {
      "caso": "I+",
@@ -1877,7 +1988,10 @@
      "ror_ic_sup": 15.619711977319886,
      "chi2": 4.477748904648891,
      "es_senal": false,
-     "ror_significativo": true
+     "ror_significativo": true,
+     "ic": 0.6108934900208012,
+     "ic025": -0.365644163580498,
+     "ic_significativo": false
     },
     {
      "caso": "I−",
@@ -1895,7 +2009,10 @@
      "ror_ic_sup": 15.558036085726904,
      "chi2": 4.448218573898266,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 0.6084773818191845,
+     "ic025": -0.3680602717821147,
+     "ic_significativo": false
     },
     {
      "caso": "X−",
@@ -1913,7 +2030,10 @@
      "ror_ic_sup": 38.48343443611508,
      "chi2": 3.98726852820695,
      "es_senal": false,
-     "ror_significativo": false
+     "ror_significativo": false,
+     "ic": 1.0650765579032366,
+     "ic025": -0.9853667979386814,
+     "ic_significativo": false
     }
    ]
   }
