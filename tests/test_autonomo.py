@@ -1221,3 +1221,20 @@ def test_cada_sesion_recorta_estado_antes_de_lanzarse(entorno):
     assert e["m"].main(["--una"]) == 0
     assert (e["privado"] / "estado.md").stat().st_size <= 5 * 1024
     assert (e["privado"] / "estado_archivo.md").exists()
+
+
+@pytest.mark.parametrize("nombre", ["estado.md", "estado_archivo.md", "estado.md.tmp"])
+def test_recortar_estado_no_sigue_enlaces_simbolicos(entorno, nombre):
+    """Revisión de seguridad de la 0.20: un enlace plantado en la carpeta privada no se sigue."""
+    e = entorno
+    secciones = estado_largo(e["privado"])
+    destino = e["tmp"] / "fuera.md"
+    destino.write_text("no tocar\n", encoding="utf-8")
+    ruta = e["privado"] / nombre
+    if nombre == "estado.md":
+        ruta.unlink()
+    ruta.symlink_to(destino)
+    assert e["m"].recortar_estado(e["m"].Rutas(str(e["privado"])), 5) == 0
+    assert destino.read_text(encoding="utf-8") == "no tocar\n"
+    if nombre != "estado.md":
+        assert (e["privado"] / "estado.md").read_text(encoding="utf-8") == "".join(secciones)

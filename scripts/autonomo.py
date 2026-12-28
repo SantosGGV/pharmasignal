@@ -232,7 +232,9 @@ def recortar_estado(rutas, tope_kb):
     RESUMENES_VIVOS más recientes y todo lo que no es un resumen (decisiones de Santos, puertas, tareas): eso
     nunca se archiva solo. Devuelve los bytes finales de estado.md (0 si no existe)."""
     estado = rutas.privado / "estado.md"
-    if not tope_kb or not estado.is_file() or estado.is_symlink():
+    archivo, temporal = rutas.privado / "estado_archivo.md", estado.with_name("estado.md.tmp")
+    # Ningún enlace simbólico se sigue: ni estado.md ni los dos ficheros que se escriben (revisión de seguridad 0.20).
+    if not tope_kb or not estado.is_file() or any(r.is_symlink() for r in (estado, archivo, temporal)):
         return 0
     texto = estado.read_text(encoding="utf-8")
     tope = int(tope_kb * 1024)
@@ -253,10 +255,9 @@ def recortar_estado(rutas, tope_kb):
         return len(texto.encode("utf-8"))
     quedan = cabecera + "".join(s for j, s in enumerate(secciones) if j not in archivadas)
     movidas = "".join(secciones[i] if secciones[i].endswith("\n") else secciones[i] + "\n" for i in archivadas)
-    escribir_privado(rutas.privado / "estado_archivo.md",
+    escribir_privado(archivo,
                      f"\n<!-- Archivado por autonomo.py el {ahora().date().isoformat()} (tope de estado.md: "
                      f"{tope_kb} KB) -->\n{movidas}", anadir=True)
-    temporal = estado.with_name("estado.md.tmp")
     escribir_privado(temporal, quedan)
     os.replace(temporal, estado)
     return len(quedan.encode("utf-8"))
