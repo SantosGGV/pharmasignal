@@ -23,6 +23,6 @@ Para elegir la siguiente tarea:
 3. Salta las tareas bloqueadas por una puerta dura pendiente y dilo.
 4. Devuelve: id, motivo en una línea y las tareas que quedan bloqueadas.
 
-Al cerrar una tarea, cambia su Estado en la hoja privada (solo esa columna) y actualiza $PHARMASIGNAL_PRIVADO/estado.md: fase, tareas hechas, en curso y pendientes, puertas abiertas, y si la fase va en fecha.
+Al cerrar una tarea, cambia su Estado en la hoja privada (solo esa columna) y actualiza $PHARMASIGNAL_PRIVADO/estado.md: fase, tareas hechas, en curso y pendientes, puertas abiertas, y si la fase va en fecha. estado.md tiene un tope de 5 KB (`[autonomia] estado_max_kb`, 0.20): reescribe sus secciones en vez de añadir otras, un resumen nuevo como mucho de cinco líneas, y nunca borres una decisión de Santos ni una puerta abierta. Lo antiguo vive en `$PHARMASIGNAL_PRIVADO/estado_archivo.md`; `autonomo.py` mueve allí los resúmenes más viejos antes de cada sesión.
 
 Nunca lees terminos_prohibidos.txt ni los ficheros de horas.

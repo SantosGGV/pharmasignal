@@ -66,7 +66,8 @@ jobs:
           pip-audit --no-deps --disable-pip -r requirements-traduccion.txt --ignore-vuln PYSEC-2026-3075
 
       - name: Ejecutar las pruebas
-        run: pytest tests/ -v
+        # En paralelo con pytest-xdist (0.20, ADR 0106): un proceso por núcleo y cada fichero en el suyo.
+        run: pytest tests/ -v -n auto --dist loadfile
 
   imagen:
     name: Construcción de la imagen de la interfaz

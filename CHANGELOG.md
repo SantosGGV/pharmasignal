@@ -5,6 +5,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Rendimiento del equipo (0.20, ADR 0106): `docs/parches/0.20-rendimiento.patch` con el hook `.claude/hooks/rendimiento.py`, que deniega el `sleep` a ciegas y el encargo sin `subagent_type` (en modo autónomo, solo agentes del equipo); el supervisor, limitado a `Agent(…)` del equipo; estadistico en sonnet; arquitecto y cientifico en esfuerzo high (xhigh si cambia el método); dictámenes de dos páginas como mucho; y `CLAUDE.md` de 31,6 a 13,7 KB, con lo descriptivo en `docs/claude/` y la tabla de dónde quedó cada línea en `docs/claude/README.md`. Lo aplica Santos con `git apply` (0.20).
+- Pruebas en paralelo con pytest-xdist 3.9.0 y execnet 2.1.2 en `requirements-dev.txt`: `scripts/git/pruebas.sh` y el CI usan `-n auto --dist loadfile`; sin xdist, en serie y con aviso (0.20).
+- `autonomo.py`: `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` en el entorno de la sesión, y `estado.md` con tope (`[autonomia] estado_max_kb = 5`): antes de cada sesión, los resúmenes más antiguos pasan a `estado_archivo.md` (0.20).
 - Medición del sesgo de España en FAERS frente a EE. UU. (1.12): `src/analisis/medir_sesgo_pais.py`, sin Spark, con `outputs/sesgo_pais.json` y 50 pruebas en `tests/test_medir_sesgo_pais.py`. La regla preregistrada se confirma y es coherente con la norma de la FDA: 74.803 casos de España y 5.446.043 de EE. UU.; diferencia de 53,42 pp en graves (IC95 53,26 a 53,58) y de 58,76 pp en `EXP`. Una señal no es causalidad y una tasa de notificación no es una incidencia (1.12).
 - Aviso sin cifras sobre el sesgo fuera de EE. UU. en la vista geográfica y en el pie del mapa, en español e inglés (1.12, CF2). Prueba: `tests/test_aviso_geografico.py`.
 - Dictámenes del científico de la 1.12, previo y final, en `docs/ciencia/` (1.12).

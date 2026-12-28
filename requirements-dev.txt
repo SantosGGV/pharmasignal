@@ -3,5 +3,8 @@ pre-commit==4.7.0
 bandit==1.9.4
 pip-audit==2.10.1
 pytest==9.1.1
+# Pruebas en paralelo (0.20, ADR 0106), con su dependencia execnet. MIT las dos.
+pytest-xdist==3.9.0
+execnet==2.1.2
 # virtualenv (dependencia de pre-commit) fijada en la última que acepta el packaging de requirements.txt.
 virtualenv==21.14.5
