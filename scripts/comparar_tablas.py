@@ -4,8 +4,9 @@ comparar_tablas.py
 Comprueba que una reconstrucción no cambia ninguna cifra (tarea 0.4), sin Spark.
 
     python scripts/comparar_tablas.py foto --etiqueta antes-0.4 [--capas bronce plata oro]
-    python scripts/comparar_tablas.py comparar <foto_antes.json> <foto_despues.json>
+    python scripts/comparar_tablas.py comparar <foto_antes.json> <foto_despues.json> [--columnas-nuevas]
     python scripts/comparar_tablas.py cruzar data/oro/<tabla> --antes V --despues W [--claves c1 c2]
+        [--columnas-nuevas]
     python scripts/comparar_tablas.py empates
     python scripts/comparar_tablas.py agregada data/oro/<tabla> --antes V --despues W --empates <fichero>
     python scripts/comparar_tablas.py senales --antes V --despues W
@@ -25,6 +26,13 @@ puede sumar en otro orden y mover el último bit. Se confirma con «cruzar», qu
 lee las dos versiones Delta de la tabla (solo para tablas pequeñas, como las
 de oro) y las compara fila a fila con esa tolerancia; con --claves, cruza por
 esas columnas y cuenta cuántas filas cambian en cada una de las demás.
+
+Columnas nuevas (1.4): sin opciones, una tabla que gana columnas «difiere: esquema».
+Con --columnas-nuevas se comparan las columnas que ya estaban (nombre, tipo y orden
+relativo) y se enumeran las nuevas; una columna perdida o que cambia de tipo sigue
+siendo una diferencia. «comparar» solo puede cotejar las columnas comunes una a una
+(el hash de filas de la foto incluye las nuevas), así que las marca «revisar columnas
+nuevas»: que cada fila sigue igual lo confirma «cruzar --columnas-nuevas».
 
 Empate conocido de la deduplicación (docs/criterio.md, se arregla en la 1.0):
 cuando un caso tiene el mismo caseversion en dos trimestres, la fila que queda en
@@ -240,21 +248,74 @@ def _cerca(a, b, rtol):
     return math.isclose(a, b, rel_tol=rtol, abs_tol=0.0)
 
 
-def comparar_fotos(antes, despues, rtol):
-    """Devuelve {tabla o fichero: estado} con estado «igual», «revisar float: …» o «difiere: …»."""
+def _floats_cerca(a, d, columnas, rtol):
+    """True si las columnas float de dos fotos tienen los mismos nulos y NaN y su suma,
+    mínimo y máximo caen dentro de rtol."""
+    return all(a["columnas"][c]["nulos"] == d["columnas"][c]["nulos"]
+               and a["columnas"][c]["nan"] == d["columnas"][c]["nan"]
+               and all(_cerca(a["columnas"][c][k], d["columnas"][c][k], rtol)
+                       for k in ("suma", "min", "max"))
+               for c in columnas)
+
+
+def _cambios_de_esquema(antes, despues):
+    """Entre dos esquemas [(nombre, tipo, …)]: (motivos de diferencia, columnas nuevas).
+
+    Los motivos son las columnas perdidas, las comunes que cambian de tipo o de
+    nulabilidad y el cambio de su orden relativo.
+    """
+    a = {c[0]: list(c[1:]) for c in antes}
+    d = {c[0]: list(c[1:]) for c in despues}
+    motivos = []
+    perdidas = [n for n in a if n not in d]
+    if perdidas:
+        motivos.append("columnas perdidas: " + ", ".join(perdidas))
+    cambian = [n for n in a if n in d and a[n] != d[n]]
+    if cambian:
+        motivos.append("columnas que cambian de tipo: " + ", ".join(cambian))
+    if [n for n in a if n in d] != [n for n in d if n in a]:
+        motivos.append("orden de las columnas comunes")
+    return motivos, [n for n in d if n not in a]
+
+
+def _comparar_comunes(a, d, nuevas, rtol):
+    """Estado de una tabla con columnas nuevas, mirando las comunes una a una."""
+    lista = ", ".join(nuevas)
+    distintas = sorted(c for c in a["columnas"] if a["columnas"][c] != d["columnas"][c])
+    floats = {c for c, est in a["columnas"].items() if "suma" in est}
+    malas = [c for c in distintas if c not in floats or not _floats_cerca(a, d, [c], rtol)]
+    if malas:
+        return f"difiere: columnas {', '.join(malas)} (nuevas: {lista})"
+    detalle = f"; float dentro de rtol: {', '.join(distintas)}" if distintas else ""
+    return f"revisar columnas nuevas: {lista} (comunes iguales una a una{detalle})"
+
+
+def comparar_fotos(antes, despues, rtol, columnas_nuevas=False):
+    """Devuelve {tabla o fichero: estado} con estado «igual», «revisar …» o «difiere: …».
+
+    Con «columnas_nuevas», una tabla que solo gana columnas no difiere por el
+    esquema: se comparan las comunes y se enumeran las nuevas.
+    """
     estados = {}
     for rel in sorted(set(antes["tablas"]) | set(despues["tablas"])):
         a, d = antes["tablas"].get(rel), despues["tablas"].get(rel)
         if a is None or d is None:
             estados[rel] = "difiere: solo está " + ("después" if a is None else "antes")
             continue
-        motivos = []
+        motivos, nuevas = [], []
         if a["filas"] != d["filas"]:
             motivos.append(f"filas {a['filas']:,} → {d['filas']:,}")
         if a["esquema"] != d["esquema"]:
-            motivos.append("esquema")
+            if columnas_nuevas:
+                de_esquema, nuevas = _cambios_de_esquema(a["esquema"], d["esquema"])
+                motivos += de_esquema
+            else:
+                motivos.append("esquema")
         if motivos:
             estados[rel] = "difiere: " + ", ".join(motivos)
+            continue
+        if nuevas:
+            estados[rel] = _comparar_comunes(a, d, nuevas, rtol)
             continue
         if a["hash_filas"] == d["hash_filas"]:
             estados[rel] = "igual"
@@ -263,11 +324,7 @@ def comparar_fotos(antes, despues, rtol):
         floats = {c for c, est in a["columnas"].items() if "suma" in est}
         if (a["hash_filas_sin_float"] == d["hash_filas_sin_float"]
                 and set(distintas) <= floats
-                and all(a["columnas"][c]["nulos"] == d["columnas"][c]["nulos"]
-                        and a["columnas"][c]["nan"] == d["columnas"][c]["nan"]
-                        and all(_cerca(a["columnas"][c][k], d["columnas"][c][k], rtol)
-                                for k in ("suma", "min", "max"))
-                        for c in distintas)):
+                and _floats_cerca(a, d, distintas, rtol)):
             estados[rel] = "revisar float: " + ", ".join(distintas)
         else:
             estados[rel] = "difiere: columnas " + (", ".join(distintas) or "(orden de valores entre filas)")
@@ -289,14 +346,30 @@ def _cargar_pequena(ruta, version, max_filas):
     return dt.to_pandas()
 
 
-def cruzar(ruta, v_antes, v_despues, rtol, max_filas, claves=None):
+def nuevas_columnas(ruta, v_antes, v_despues):
+    """Columnas de la versión «después» que no estaban en la versión «antes»."""
+    from deltalake import DeltaTable
+    a, d = (DeltaTable(str(ruta), version=v).to_pyarrow_dataset().schema.names
+            for v in (v_antes, v_despues))
+    return [c for c in d if c not in a]
+
+
+def cruzar(ruta, v_antes, v_despues, rtol, max_filas, claves=None, columnas_nuevas=False):
     """Compara dos versiones de una tabla pequeña: claves (columnas no float) y floats con rtol.
 
     Con «claves», cruza por esas columnas y compara todas las demás.
+    Con «columnas_nuevas», compara solo las columnas que ya estaban en «antes»
+    (con su tipo y su orden); las perdidas son una diferencia.
     Devuelve una lista de diferencias en texto; vacía si son iguales.
     """
     a = _cargar_pequena(ruta, v_antes, max_filas)
     d = _cargar_pequena(ruta, v_despues, max_filas)
+    if columnas_nuevas:
+        motivos, _ = _cambios_de_esquema([(c, str(a[c].dtype)) for c in a.columns],
+                                         [(c, str(d[c].dtype)) for c in d.columns])
+        if motivos:
+            return motivos
+        d = d[list(a.columns)]
     if claves:
         return _cruzar_por_claves(a, d, list(claves), rtol)
     if list(a.columns) != list(d.columns) or a.dtypes.tolist() != d.dtypes.tolist():
@@ -532,11 +605,15 @@ def main(argv=None, candado=None):
     p_comp = sub.add_parser("comparar", help="compara dos fotos")
     p_comp.add_argument("antes")
     p_comp.add_argument("despues")
+    p_comp.add_argument("--columnas-nuevas", action="store_true",
+                        help="compara las columnas comunes y enumera las nuevas")
     p_cruz = sub.add_parser("cruzar", help="compara fila a fila dos versiones de una tabla pequeña")
     p_cruz.add_argument("tabla", help="ruta relativa a la base, p. ej. data/oro/senales_prr_ror")
     p_cruz.add_argument("--antes", type=int, required=True)
     p_cruz.add_argument("--despues", type=int, required=True)
     p_cruz.add_argument("--claves", nargs="+", help="cruza por estas columnas y compara las demás")
+    p_cruz.add_argument("--columnas-nuevas", action="store_true",
+                        help="compara las columnas que ya estaban y enumera las nuevas")
     sub.add_parser("empates", help="saca de bronce los casos con empate en la deduplicación")
     p_acot = sub.add_parser("acotar", help="claves cuyas filas cambian entre dos versiones (tablas grandes)")
     p_acot.add_argument("tabla", help="ruta relativa a la base, p. ej. data/plata/demo_curado")
@@ -557,7 +634,7 @@ def main(argv=None, candado=None):
     if args.orden == "comparar":
         antes = json.loads(Path(args.antes).read_text(encoding="utf-8"))
         despues = json.loads(Path(args.despues).read_text(encoding="utf-8"))
-        estados = comparar_fotos(antes, despues, config.COMPARADOR_RTOL)
+        estados = comparar_fotos(antes, despues, config.COMPARADOR_RTOL, args.columnas_nuevas)
         for rel, estado in estados.items():
             print(f"igual  {rel}" if estado == "igual" else f"{estado}  ← {rel}")
         iguales = sum(e == "igual" for e in estados.values())
@@ -638,7 +715,10 @@ def main(argv=None, candado=None):
                     return SALIDA_DIFERENCIAS if fuera else 0
                 return SALIDA_DIFERENCIAS if cambian else 0
             diferencias = cruzar(ruta, args.antes, args.despues, config.COMPARADOR_RTOL,
-                                 config.COMPARADOR_CRUZAR_MAX_FILAS, args.claves)
+                                 config.COMPARADOR_CRUZAR_MAX_FILAS, args.claves, args.columnas_nuevas)
+            if args.columnas_nuevas:
+                nuevas = nuevas_columnas(ruta, args.antes, args.despues)
+                print(f"columnas nuevas: {', '.join(nuevas) or 'ninguna'}")
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             return lanzador.SALIDA_USO
