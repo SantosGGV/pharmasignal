@@ -5,7 +5,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
-- IC y IC025 con BCPNN en `senales_prr_ror` y `senales_principio_activo`, en `desproporcion.py`: columnas `ic`, `ic025` e `ic_significativo` (IC025 > 0), con δ(a) exacta (ADR 0103). No entran en `es_senal`. Sin medir sobre datos reales (1.4, d915936).
+- Medida de la 1.4 sobre datos reales (ejecución `20261229-51e71700`): N 8.730.721 y 859.334 combinaciones sin cambio en las señales PRR (455.796); 380.258 señales según criterio BCPNN, 361.334 de ellas también PRR. Script `scripts/ciencia/medir_1_4.py` (7032b7d) y salida en `outputs/medida_1.4_20261229-51e71700.json` (1.4).
+- `scripts/comparar_tablas.py`, modo `cruzar --columnas-nuevas`, para medir H1 con `ic`, `ic025` e `ic_significativo` (002795a, fd14b0d) (1.4).
+- Dictamen final del científico de la 1.4, en `docs/ciencia/` (1.4).
+- IC y IC025 con BCPNN en `senales_prr_ror` y `senales_principio_activo`, en `desproporcion.py`: columnas `ic`, `ic025` e `ic_significativo` (IC025 > 0), con δ(a) exacta (ADR 0103). No entran en `es_senal`. Medidas sobre datos reales en la ejecución `20261229-51e71700`, sin cambio en las señales PRR (1.4, d915936).
 - Decisiones 0107 (la corrección de `d` pasa a la 1.5) y 0108 (`a + b ≥ 200` pasa a la 1.3), del dictamen previo de la 1.4 (1.4).
 - `docs/criterio.md`, sección «Señal según criterio BCPNN (1.4)»: dónde se usa, límites del dictamen previo y destino de «Conjuntos listos»; α = ½ y 0,025 en «Otros umbrales» (1.4).
 - Dictamen previo del científico de la 1.4 (IC y IC025 con BCPNN), aprobado con condiciones, en `docs/ciencia/` (7c026fa) (1.4).
@@ -116,6 +119,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - Decisiones 0026 a 0042 de la 0.5: muestra sintética, dos pruebas con hook, alcance, esperado a mano y huella, preregistro, umbrales, recálculo a ciegas, mutaciones en copia, fallos fijados, determinismo, P5, `rtol`, fallo sin Java o memoria, precondición de rama y rutas exactas (0.5).
 
 ### Cambiado
+- `docs/criterio.md` (1.4): cifras BCPNN de `senales_prr_ror` v10 (ejecución `20261229-51e71700`), «Señal global» (455.796 PRR, 454.045 confirmadas, 1.751 y 26.395), N de la tabla 2x2 (8.730.721), «Multiplicidad» (859.334 combinaciones) y la fila «Umbral duro frágil» con la banda medida.
+- `docs/claude/comandos.md` (1.4): `cruzar --columnas-nuevas` y `scripts/ciencia/medir_1_4.py`.
 - `docs/criterio.md`, «España y geografía»: la viñeta «Límite de la fuente» pasa al resultado de la 1.12, con cifras y versiones. Se añaden las viñetas del indicador de graves y de R11 (1.12).
 - `docs/criterio.md`, «Fallos conocidos»: casos que salen medidos (133.312 casos; 16 de los 40 países con ≥ 5.000 casos superan el 2 %), `COUNTRY NOT SPECIFIED` medido en plata y `pais_solo_espacios` a la 3.1 (1.12). «Columnas sin vigilar» y «Sin validar» se actualizan (1.12).
 - Pie del mapa «Gravedad de lo que se notifica» y eje de la gráfica del peso de España, con su nota (1.12, CF2).
@@ -173,6 +178,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 - La clave `curated` de `[rutas]` en `config.toml`, `RUTAS_CURATED` en `src/config.py` y la carpeta `data/curated/` (0.9).
 
 ### Corregido
+- `scripts/comparar_tablas.py`, `cruzar --columnas-nuevas`: compara los tipos de Arrow y no los de pandas (f81bc0c) (1.4).
 - La edad en horas (`HR`) se convierte a años. Antes quedaba nula: 208 casos medidos el 05/12 (ADR 0092) (1.0).
 - Empates de `caseversion` entre trimestres: el desempate ya no depende del orden de lectura (144 casos medidos en raw) (1.0).
 - Atascos del modo autónomo: con `motivo=atasco`, `scripts/autonomo.py` para con estado «parado», aviso y código 1, en vez de relanzar la sesión hasta el tope diario (7 sesiones seguidas: gitleaks, en `~/.local/bin`, no estaba en el PATH de las sesiones, y la caché de pre-commit estaba vacía). Las sesiones llevan en el PATH la copia instalada de gitleaks y no se lanzan si no lo encuentran. `scripts/autonomo.sh --instalar` puebla la caché de pre-commit con `install-hooks` y la configuración de `origin/main`, y se niega si el clon tiene cambios sin commit; el bucle no lanza ninguna sesión si a la caché le falta algún repo (ADR 0087) (0.16).
