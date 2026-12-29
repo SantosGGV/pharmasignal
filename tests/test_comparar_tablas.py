@@ -386,6 +386,26 @@ def test_cruzar_con_columnas_nuevas_compara_fila_a_fila(tmp_path):
     assert ct.cruzar(ruta, 0, 3, RTOL, 100, columnas_nuevas=True) == ["columnas perdidas: prr"]
 
 
+@pytest.mark.parametrize("cambio,motivo", [
+    pytest.param(
+        lambda df: df.assign(casos=df["casos"].astype("float64")),
+        "columnas que cambian de tipo: casos",
+        marks=pytest.mark.xfail(strict=True, reason="cruzar compara tipos de pandas: un entero "
+                                "con nulos ya se lee como float64 y el cambio a double no se ve")),
+    (lambda df: df[["casos", "farmaco", "prr", "es_senal", "ic", "ic_significativo"]],
+     "orden de las columnas comunes"),
+    (lambda df: df.iloc[:4], "filas 5"),
+])
+def test_columnas_nuevas_no_tapa_tipo_orden_ni_filas(tmp_path, cambio, motivo):
+    ruta = tmp_path / "t"
+    write_deltalake(str(ruta), _df())
+    _reescribir(ruta, cambio(_con_nuevas(_df())))
+    a, d = _como_fotos(_foto(tmp_path, _df(), "a"), ct.foto_tabla(ruta, 2))
+    estado = ct.comparar_fotos(a, d, RTOL, columnas_nuevas=True)["data/oro/t"]
+    assert estado.startswith("difiere") and motivo in estado
+    assert any(motivo in f for f in ct.cruzar(ruta, 0, 1, RTOL, 100, columnas_nuevas=True))
+
+
 def test_orden_comparar_con_columnas_nuevas(tmp_path, capsys):
     a, d = _como_fotos(_foto(tmp_path, _df(), "a"), _foto(tmp_path, _con_nuevas(_df()), "b"))
     (tmp_path / "a.json").write_text(json.dumps(a))
