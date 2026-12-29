@@ -387,11 +387,8 @@ def test_cruzar_con_columnas_nuevas_compara_fila_a_fila(tmp_path):
 
 
 @pytest.mark.parametrize("cambio,motivo", [
-    pytest.param(
-        lambda df: df.assign(casos=df["casos"].astype("float64")),
-        "columnas que cambian de tipo: casos",
-        marks=pytest.mark.xfail(strict=True, reason="cruzar compara tipos de pandas: un entero "
-                                "con nulos ya se lee como float64 y el cambio a double no se ve")),
+    (lambda df: df.assign(casos=df["casos"].astype("float64")),
+     "columnas que cambian de tipo: casos"),
     (lambda df: df[["casos", "farmaco", "prr", "es_senal", "ic", "ic_significativo"]],
      "orden de las columnas comunes"),
     (lambda df: df.iloc[:4], "filas 5"),

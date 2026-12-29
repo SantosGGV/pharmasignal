@@ -346,12 +346,17 @@ def _cargar_pequena(ruta, version, max_filas):
     return dt.to_pandas()
 
 
+def _esquema_de_version(ruta, version):
+    """Esquema de Arrow de una versión, como [(nombre, tipo, nullable)], igual que en la foto."""
+    from deltalake import DeltaTable
+    esquema = DeltaTable(str(ruta), version=version).to_pyarrow_dataset().schema
+    return [(f.name, str(f.type), f.nullable) for f in esquema]
+
+
 def nuevas_columnas(ruta, v_antes, v_despues):
     """Columnas de la versión «después» que no estaban en la versión «antes»."""
-    from deltalake import DeltaTable
-    a, d = (DeltaTable(str(ruta), version=v).to_pyarrow_dataset().schema.names
-            for v in (v_antes, v_despues))
-    return [c for c in d if c not in a]
+    a, d = (_esquema_de_version(ruta, v) for v in (v_antes, v_despues))
+    return _cambios_de_esquema(a, d)[1]
 
 
 def cruzar(ruta, v_antes, v_despues, rtol, max_filas, claves=None, columnas_nuevas=False):
@@ -359,14 +364,15 @@ def cruzar(ruta, v_antes, v_despues, rtol, max_filas, claves=None, columnas_nuev
 
     Con «claves», cruza por esas columnas y compara todas las demás.
     Con «columnas_nuevas», compara solo las columnas que ya estaban en «antes»
-    (con su tipo y su orden); las perdidas son una diferencia.
+    (con su tipo y su orden); las perdidas son una diferencia. El tipo es el de
+    Arrow, no el de pandas, que lee como float64 un entero con nulos.
     Devuelve una lista de diferencias en texto; vacía si son iguales.
     """
     a = _cargar_pequena(ruta, v_antes, max_filas)
     d = _cargar_pequena(ruta, v_despues, max_filas)
     if columnas_nuevas:
-        motivos, _ = _cambios_de_esquema([(c, str(a[c].dtype)) for c in a.columns],
-                                         [(c, str(d[c].dtype)) for c in d.columns])
+        motivos, _ = _cambios_de_esquema(_esquema_de_version(ruta, v_antes),
+                                         _esquema_de_version(ruta, v_despues))
         if motivos:
             return motivos
         d = d[list(a.columns)]
