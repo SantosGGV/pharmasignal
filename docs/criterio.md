@@ -40,6 +40,7 @@ Otros umbrales no están en `config.toml`:
 - **Listados de consola:** `a ≥ 50` y `a ≥ 20` (GLP-1) en `prr_ror.py`, y `reportes ≥ 1000` en `analisis_geografico.py`.
 - **Tablas guardadas del constructor, sin efecto en la señal:** `reportes ≥ 10` en `expl_farmaco_indicacion` (`analisis_explorador.py`), y las constantes `TOP_REACCIONES_POR_FARMACO` (15), `TOP_FARMACOS_POR_REACCION` (15) y `TOP_INDICACIONES_POR_FARMACO` (10) en `analisis_explorador_cruces.py`.
 - **Fórmula:** la corrección de 0,5 y el 1,96 del IC95.
+- **BCPNN (1.4):** α = ½ (Norén et al., 2013) y el nivel 0,025 del límite inferior. Son constantes de `desproporcion.py`, no de `config.toml`, porque son la definición del método.
 
 ## Datos que entran
 
@@ -84,7 +85,7 @@ PRR y ROR se calculan juntos en la tabla global. Van juntos en la descarga del p
 
 ## Señal según criterio BCPNN (1.4)
 
-Método de Norén et al. (2013), con α = ½. Es un criterio aparte: **no entra en `es_senal`** ni cambia el criterio PRR. Columnas `ic`, `ic025` e `ic_significativo` (ADR 0101).
+Método de Norén et al. (2013), con α = ½. Es un criterio aparte: **no entra en `es_senal`** ni cambia el criterio PRR. Columnas `ic`, `ic025` e `ic_significativo` (ADR 0103).
 
 - O = a, real (sin corrección de 0,5).
 - E = (a + b)(a + c) / N, con conteos reales antes de la corrección.
@@ -95,6 +96,21 @@ Método de Norén et al. (2013), con α = ½. Es un criterio aparte: **no entra 
 - Nombre en interfaz y logs: «señal según criterio BCPNN (IC025 > 0)», en inglés «BCPNN-criterion signal». Nunca «confirmada».
 
 Los dos fallos conocidos sobre la tabla 2x2 no se corrigen en la 1.4: la corrección de `d` pasa a la 1.5 (D7) y `a + b ≥ 200` a la 1.3 (D8); ver «Fallos conocidos».
+
+**Dónde se usa.** `desproporcion.py`, en las dos tablas de oro (`senales_prr_ror` y `senales_principio_activo`), y `prr_ror.py`, en la consola. Las constantes `ALFA_BCPNN` (½) y `NIVEL_IC025` (0,025) están en `desproporcion.py`, con su cita.
+
+**Límites.** Vienen del dictamen previo de la 1.4, §3. Una señal es una hipótesis de trabajo, no una prueba de causalidad, y un IC025 > 0 no confirma nada.
+
+- **Sin estratificar.** El IC no se ajusta por edad, sexo ni periodo. Norén et al. (2006) proponen un ajuste de tipo Mantel–Haenszel, que queda fuera de esta tarea.
+- **Enmascaramiento.** E usa los márgenes de toda la base. Un fármaco dominante infla el fondo de sus reacciones y baja el IC de las demás (Maignen et al., 2014). Candidata: la 1.3.
+- **Duplicados.** Inflan O. Con a = 3 o 4, un solo duplicado puede decidir la marca. IC025 trata O como casos independientes y no lo corrige. Van a la 1.7 y la 1.8.
+- **Multiplicidad.** Cada una de las 868.093 combinaciones de `senales_prr_ror` tiene su propio límite. La contracción reduce los falsos positivos de los sucesos raros, pero no controla la tasa de falsos descubrimientos.
+- **Límite de credibilidad, no contraste.** `ic_significativo` es un límite de credibilidad bayesiano, no una significación frecuentista. Con mucha `a`, IC025 > 0 se cumple con un exceso pequeño: con 1.000 casos basta una razón contraída > 1,065. Un IC+ con mucha `a` no es una señal fuerte. Por eso se publica el IC junto al IC025.
+- **Infranotificación y notoriedad.** El O/E es relativo a lo notificado en FAERS, no a la exposición. El IC no es una incidencia ni un riesgo. Ni la infranotificación ni la notoriedad se corrigen aquí.
+- **Concordancia no es validez.** PRR y BCPNN son dos umbrales sobre los mismos datos, y ninguno es patrón de oro. La validez se mide en la 1.9 y la 1.10.
+- **Efecto en «Conjuntos listos».** La vista «Conjuntos listos» de la interfaz mostrará las columnas nuevas (`ic`, `ic025` e `ic_significativo`) sin explicación. Destino: la 2.5 y la 3.9.
+
+**Cifras.** Sobre datos reales: sin medir. La reconstrucción está pendiente (paso 5 de la [bitácora de la 1.4](bitacora/2026-12-29_1.4-bcpnn.md)).
 
 ## España y geografía
 

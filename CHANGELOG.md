@@ -5,8 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- IC y IC025 con BCPNN en `senales_prr_ror` y `senales_principio_activo`, en `desproporcion.py`: columnas `ic`, `ic025` e `ic_significativo` (IC025 > 0), con δ(a) exacta (ADR 0103). No entran en `es_senal`. Sin medir sobre datos reales (1.4, d915936).
+- Decisiones 0107 (la corrección de `d` pasa a la 1.5) y 0108 (`a + b ≥ 200` pasa a la 1.3), del dictamen previo de la 1.4 (1.4).
+- `docs/criterio.md`, sección «Señal según criterio BCPNN (1.4)»: dónde se usa, límites del dictamen previo y destino de «Conjuntos listos»; α = ½ y 0,025 en «Otros umbrales» (1.4).
 - Dictamen previo del científico de la 1.4 (IC y IC025 con BCPNN), aprobado con condiciones, en `docs/ciencia/` (7c026fa) (1.4).
-- Decisión 0101: el IC025 de la 1.4 usa δ(a) exacta en vez de la ecuación 13, que supera la tolerancia (error de 0,0493 log2 frente a 0,005) (1.4).
+- Decisión 0103: el IC025 de la 1.4 usa δ(a) exacta en vez de la ecuación 13, que supera la tolerancia (error de 0,0493 log2 frente a 0,005) (1.4).
 - Rendimiento del equipo (0.20, ADR 0106): `docs/parches/0.20-rendimiento.patch` con el hook `.claude/hooks/rendimiento.py`, que deniega el `sleep` a ciegas y el encargo sin `subagent_type` (en modo autónomo, solo agentes del equipo); el supervisor, limitado a `Agent(…)` del equipo; estadistico en sonnet; arquitecto y cientifico en esfuerzo high (xhigh si cambia el método); dictámenes de dos páginas como mucho; y `CLAUDE.md` de 31,6 a 13,7 KB, con lo descriptivo en `docs/claude/` y la tabla de dónde quedó cada línea en `docs/claude/README.md`. Lo aplica Santos con `git apply` (0.20).
 - Pruebas en paralelo con pytest-xdist 3.9.0 y execnet 2.1.2 en `requirements-dev.txt`: `scripts/git/pruebas.sh` y el CI usan `-n auto --dist loadfile`; sin xdist, en serie y con aviso (0.20).
 - `autonomo.py`: `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` en el entorno de la sesión, y `estado.md` con tope (`[autonomia] estado_max_kb = 5`): antes de cada sesión, los resúmenes más antiguos pasan a `estado_archivo.md` (0.20).
