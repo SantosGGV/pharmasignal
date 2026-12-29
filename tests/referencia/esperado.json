@@ -2043,7 +2043,7 @@
    "id": "d_menos_1",
    "regla": "d = N − a − b − c + 0,5 con a, b y c ya corregidas (d real − 1), y χ² con N (los reportes con pares), no con la suma de las casillas corregidas",
    "inicio": "`d` sin +0,5: queda en d real − 1",
-   "destino": "1.4",
+   "destino": "1.5",
    "en_la_muestra": {
     "d_corregida": false,
     "n": 1030,

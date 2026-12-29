@@ -24,9 +24,9 @@ mutación declarada en el LEEME («Mutaciones») tiene que mover al menos una ci
   método de la 1.1: dos RxCUI con el mismo nombre son dos unidades).
 - Medidas: PRR y chi cuadrado de Evans, Waller y Davis (2001); ROR y su IC95 de
   Woolf, como en Rothman, Lanes y Sacks (2004). La corrección de las casillas es
-  la de criterio.md, con el fallo conocido de d = d real − 1 (destino 1.4)
+  la de criterio.md, con el fallo conocido de d = d real − 1 (destino 1.5, ADR 0107)
   mientras `d_corregida` sea falso.
-- 1.4 (dictamen previo, docs/ciencia/2026-12-26_1.4-dictamen-previo.md; ADR 0101): IC
+- 1.4 (dictamen previo, docs/ciencia/2026-12-26_1.4-dictamen-previo.md; ADR 0103): IC
   e IC025 del BCPNN de Norén, Hopstadius y Bate (2013), §3.1, ec. 11-13, con α = ½
   (origen: Bate et al. 1998; intervalos: Norén et al. 2006). O = a real, E = (a + b)(a + c)
   / N con las casillas reales, IC = log2[(O + ½)/(E + ½)] e IC025 = IC − δ(O). δ sale

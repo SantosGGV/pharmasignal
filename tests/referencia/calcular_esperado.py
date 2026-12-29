@@ -43,7 +43,7 @@ Calcula tests/referencia/esperado.json, las cifras que la prueba de referencia
   principios activos con el mismo nombre y distinto RxCUI (revisión de método de
   la 1.1). La contrasta con la tabla «Oro por principio activo» del LEEME.
 - Desde la 1.4 (dictamen previo, docs/ciencia/2026-12-26_1.4-dictamen-previo.md, y
-  ADR 0101) calcula el IC y el IC025 del BCPNN (Bate et al. 1998, Eur J Clin
+  ADR 0103) calcula el IC y el IC025 del BCPNN (Bate et al. 1998, Eur J Clin
   Pharmacol 54:315-321; Norén et al. 2006, Stat Med 25:3740-3757; Norén, Hopstadius
   y Bate 2013, Stat Methods Med Res 22:57-69, §3.1, ec. 11-13, con α = ½): O = a
   real, E = (a + b)(a + c) / N con las casillas reales, IC = log2[(O + ½)/(E + ½)] e
@@ -124,7 +124,7 @@ FALLOS = [
      "regla": "d = N − a − b − c + 0,5 con a, b y c ya corregidas (d real − 1), y χ² con N "
               "(los reportes con pares), no con la suma de las casillas corregidas",
      "inicio": "`d` sin +0,5: queda en d real − 1",
-     "destino": "1.4"},
+     "destino": "1.5"},
     {"id": "pais_solo_espacios",
      "regla": "D4 y G1: un reporter_country de solo espacios queda como texto vacío y es NACIONAL",
      "inicio": "Un `reporter_country` de solo espacios queda como `\"\"` y acaba en nivel `NACIONAL`",
@@ -623,7 +623,7 @@ def cuantil_gamma_semientera(n, p):
 
 
 def delta_ic025(a):
-    """δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1), en Decimal (ADR 0101)."""
+    """δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1), en Decimal (ADR 0103)."""
     with localcontext() as ctx:
         ctx.prec = PRECISION + 10
         s = _decimal(Fraction(a) + ALFA_BCPNN)
@@ -646,7 +646,7 @@ def medidas(n, a_real, b_real, c_real, u, d_corregida=False):
     """Fila de la tabla 2x2 corregida y sus medidas, exactas.
 
     criterio.md: +0,5 en a, b y c; d = N − a − b − c + 0,5 con a, b y c ya
-    corregidas (d real − 1, fallo conocido con destino 1.4). Con
+    corregidas (d real − 1, fallo conocido con destino 1.5, ADR 0107). Con
     d_corregida=True, d = d real + 0,5. χ² lleva N en los dos casos. Desde la 1.4,
     también ic, ic025 e ic_significativo (bcpnn), con las casillas reales: no
     dependen de la corrección ni de d.

@@ -667,7 +667,7 @@ def medidas(n, a_real, b_real, c_real):
     """PRR y chi2 en Fraction y límite inferior del IC95 del ROR en Decimal.
 
     Corrección de docs/criterio.md: +0,5 en a, b y c y d = N - a - b - c + 0,5
-    con a, b y c ya corregidas (d real - 1, fallo conocido con destino 1.4).
+    con a, b y c ya corregidas (d real - 1, fallo conocido con destino 1.5, ADR 0107).
     """
     a, b, c = (Fraction(x) + CORRECCION for x in (a_real, b_real, c_real))
     d = n - a - b - c + CORRECCION

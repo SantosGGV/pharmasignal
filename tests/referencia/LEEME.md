@@ -80,7 +80,7 @@ Una línea por regla, con su origen en el commit `d8f2a9d`. Las de ingesta descr
 
 ## Oro
 
-Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py` ni de `desproporcion.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.4).
+Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py` ni de `desproporcion.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.5, ADR 0107).
 
 En la tabla de diseño, A, B y C son las casillas reales (antes de corregir): A, los reportes con el fármaco como `PS` y la reacción; B, los del fármaco sin la reacción; C, los de la reacción sin el fármaco; y D = N − A − B − C, todos sobre los reportes que forman al menos un par.
 
@@ -229,21 +229,21 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 <!-- referencia:mutaciones:inicio -->
 | Id | Argumento de `calcular` | Modela (fichero y regla) | Cifra que mueve: antes → después |
 | --- | --- | --- | --- |
-| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:212` | P+ (LAMBDA) `es_senal`: sí → no; señales 10 → 9 |
-| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:212` | P− (MU) `es_senal`: no → sí; señales 10 → 11 |
-| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `desproporcion.py:214` | X+ (NU) `es_senal`: sí → no |
-| `chi2-` | `chi2_min` = 4 · 0,995 | `desproporcion.py:214` | X− (XI) `es_senal`: no → sí |
-| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:216-217` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 11 → 10 |
-| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:216-217` | I− (PI) `ror_significativo`: no → sí; 11 → 12 |
-| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:151` y `:213` | Combinaciones 17 → 11 (salen S2, S4, S5, X+, X− y H5) |
-| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:151` y `:213` | Combinaciones 17 → 22 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
-| `sin_correccion` | `correccion` = 0 | +0,5 en `desproporcion.py:161-167` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 10 → 12 y todos los valores |
-| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:165-167`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 17 combinaciones |
-| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `desproporcion.py:197-205` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 17 χ² |
-| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `desproporcion.py:197-205` | X+ (NU) `es_senal`: sí → no (también S5); señales 10 → 8 y todos los χ² |
-| `n_demo_curado` | `n_base` = `"demo"` | N en `desproporcion.py:109` | N: 1030 → 1039 (los 9 reportes sin pares) |
-| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `desproporcion.py:93-104`, y `countDistinct` en `:129-138`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
-| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:93` | RHO entra con a = 4,5 (4 reales); combinaciones 17 → 18 |
+| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:calcular_senales` (`es_senal`) | P+ (LAMBDA) `es_senal`: sí → no; señales 10 → 9 |
+| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:calcular_senales` (`es_senal`) | P− (MU) `es_senal`: no → sí; señales 10 → 11 |
+| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `desproporcion.py:calcular_senales` (`es_senal`) | X+ (NU) `es_senal`: sí → no |
+| `chi2-` | `chi2_min` = 4 · 0,995 | `desproporcion.py:calcular_senales` (`es_senal`) | X− (XI) `es_senal`: no → sí |
+| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:calcular_senales` (`ror_significativo`) | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 11 → 10 |
+| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:calcular_senales` (`ror_significativo`) | I− (PI) `ror_significativo`: no → sí; 11 → 12 |
+| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:calcular_senales` (filtro de combinaciones y `es_senal`) | Combinaciones 17 → 11 (salen S2, S4, S5, X+, X− y H5) |
+| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:calcular_senales` (filtro de combinaciones y `es_senal`) | Combinaciones 17 → 22 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
+| `sin_correccion` | `correccion` = 0 | +0,5 de la corrección de continuidad en `desproporcion.py:calcular_senales` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 10 → 12 y todos los valores |
+| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:calcular_senales`, fallo conocido con destino 1.5 (ADR 0107) | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 17 combinaciones |
+| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² (`chi2`) en `desproporcion.py:calcular_senales` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 17 χ² |
+| `chi2_yates` | `yates` = verdadero | χ² (`chi2`) sin Yates en `desproporcion.py:calcular_senales` | X+ (NU) `es_senal`: sí → no (también S5); señales 10 → 8 y todos los χ² |
+| `n_demo_curado` | `n_base` = `"demo"` | N en `desproporcion.py:contar_n` | N: 1030 → 1039 (los 9 reportes sin pares) |
+| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `desproporcion.py:pares_por_caso`, y `countDistinct` en `desproporcion.py:calcular_senales`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
+| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:pares_por_caso` | RHO entra con a = 4,5 (4 reales); combinaciones 17 → 18 |
 | `sin_deduplicar` | `deduplicar` = falso | `src/curacion/curar_demo.py:56-65` | N: 1030 → 1033 (vuelven la v9, la v1 con ZETA y la v1 de ES), y a, b y c de ALFA |
 | `caseversion_texto` | `caseversion_texto` = verdadero | `curar_demo.py:57` y `:62` | a de S1 (ALFA): 13,5 → 12,5 (queda la v9 y no la v10) |
 | `sin_alinear` | `alinear` = falso | `src/curacion/curar_drug.py:71` y `src/curacion/curar_reac.py:63` | THETA entra con a = 3,5 (3 reales, con la huérfana); N 1030 → 1039 (3 versiones antiguas, la huérfana y 5 reportes de eliminados) |
@@ -267,7 +267,7 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 | `conflicto_sin_marcar` | `marcar_conflicto` = falso | PA3 | `pa_origen` `conflicto`: 1 → ninguno (U4 pasa a `prod_ai`) |
 | `pa_solo_ps` | `pa_roles` = solo `PS` | PA1, todos los roles | `pa_origen` `prod_ai`: 9 → 8 (la fila `SS` de U1) |
 | `campos_mezclados` | `campo_separado` = falso | PA2, solo el campo `drugname_norm` | `pa_origen` `conflicto`: 1 → 2 (U3 empareja con el señuelo) |
-| `contar_filas_pa` | `contar` = `"filas"` | Pares distintos por reporte también por principio activo (PA5, amenaza 5 del dictamen previo de la 1.1), `desproporcion.py:93-104` | a de PU (`principio uno` con `reaccion pa uno`): 5,5 → 6,5 (U5 tiene dos filas `PS` con ese principio activo) |
+| `contar_filas_pa` | `contar` = `"filas"` | Pares distintos por reporte también por principio activo (PA5, amenaza 5 del dictamen previo de la 1.1), `desproporcion.py:pares_por_caso` | a de PU (`principio uno` con `reaccion pa uno`): 5,5 → 6,5 (U5 tiene dos filas `PS` con ese principio activo) |
 | `unidad_sin_tipo` | `unidad_con_tipo` = falso | PA5, `unidad_tipo` (D2), `src/analisis/desproporcion.py:con_unidad_pa`; la unidad es solo el nombre, sin tipo ni RxCUI | `farmaco colision` con `reaccion pa cuatro` entra con a = 4,5 (PC y GC fundidas) |
 | `unidad_sin_rxcui` | `unidad_con_rxcui` = falso | PA5, `rxcui_pa` en la clave (revisión de método de la 1.1), `desproporcion.py:CLAVE_PA` y `con_unidad_pa` | `principio uno` con `reaccion pa tres` entra con a = 4,5 (PT y PR fundidas) |
 | `ic025+` | `ic025_umbral` = 0 + 0,025 | `senal.ic025_umbral` en `desproporcion.py:columnas_bcpnn` (1.4) | I0+ (ALEPH) `ic_significativo`: sí → no; señales BCPNN 8 → 7 |
