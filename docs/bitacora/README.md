@@ -4,6 +4,7 @@ Una entrada por sesión de trabajo, la más reciente arriba. Plantilla: [PLANTIL
 
 | Fecha | Tarea | Resumen | Entrada |
 | --- | --- | --- | --- |
+| 2026-12-31 | 1.7 | Plan de la medición de candidatos a duplicado entre remitentes distintos, con reglas del dictamen previo (29/12) y la base leída sin copiarla; sin código ni datos todavía; decisiones en ADR 0107 | [2026-12-31_1.7-duplicados-reglas.md](2026-12-31_1.7-duplicados-reglas.md) |
 | 2026-12-28 | 0.20 | Rendimiento del equipo: hook contra el `sleep` a ciegas y los encargos sin tipo, estadistico en sonnet, CLAUDE.md de 31,6 a 13,7 KB, `estado.md` a 5 KB y pruebas en paralelo con xdist (ADR 0106) | [2026-12-28_0.20-rendimiento.md](2026-12-28_0.20-rendimiento.md) |
 | 2026-12-26 | 1.12 (cierre) | Sesgo por país medido: España 74.803 casos frente a 5.446.043 de EE. UU., 53,4 pp en graves; regla confirmada y coherente con la norma de la FDA (no es causa demostrada); ADR 0101 y 0102; CF1 y CF2 hechos; pendientes las revisiones de metodo, calidad y seguridad | [2026-12-25_1.12-sesgo-espana.md](2026-12-25_1.12-sesgo-espana.md) |
 | 2026-12-25 | 1.12 | Plan de la medición de sesgo por país (España frente a EE. UU., 2020Q1–2025Q2), sin Spark y con regla preregistrada; en espera del dictamen previo del cientifico (paso 1) | [2026-12-25_1.12-sesgo-espana.md](2026-12-25_1.12-sesgo-espana.md) |

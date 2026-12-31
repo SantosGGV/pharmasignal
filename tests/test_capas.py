@@ -48,6 +48,7 @@ def test_fases_escriben_cada_una_en_su_capa():
         "validacion": ([config.RUTAS_PLATA], []),
         "analisis": ([config.RUTAS_PLATA], [config.RUTAS_ORO]),
         "control": ([config.RUTAS_ORO], [config.RUTAS_OUTPUTS]),
+        "duplicados": ([config.RUTAS_PLATA], [config.RUTAS_REVISION]),
     }
     for fase in config.LANZADOR_FASES:
         assert (fase["entrada"], fase["salida"]) == esperado[fase["nombre"]], fase["nombre"]
@@ -65,7 +66,8 @@ def test_cada_fase_lee_lo_que_escribio_una_anterior():
 
 def test_desde_cada_fase_la_primera_entrada_es_su_capa():
     entradas = {"curacion": config.RUTAS_BRONCE, "validacion": config.RUTAS_PLATA,
-                "analisis": config.RUTAS_PLATA, "control": config.RUTAS_ORO}
+                "analisis": config.RUTAS_PLATA, "control": config.RUTAS_ORO,
+                "duplicados": config.RUTAS_PLATA}
     for nombre, capa in entradas.items():
         plan = lanzador.seleccionar(config.LANZADOR_FASES, desde=nombre)
         assert plan[0]["entrada"] == [capa]

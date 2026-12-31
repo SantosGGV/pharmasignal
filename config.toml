@@ -147,6 +147,22 @@ casi_duplicados_alarma = 3
 # Precisión por encima de 1 - azar + este margen: contradicción que se investiga.
 precision_azar_margen = 0.15
 
+[curacion.duplicados_tecnico]
+# Parámetros de ejecución de la 1.7, fuera de la preregistración de arriba. Se
+# fijan también antes de la primera ejecución con datos.
+# Memoria del driver de Spark para la fase «duplicados».
+memoria_driver = "12g"
+# Particiones de shuffle de la fase (AQE las junta si sobran).
+particiones_shuffle = 600
+# Ancho, en meses, de los tramos de edad con los que se parte un bloque que pasa
+# del tope (y con los que la pasada de 1 a 7 días reparte la clave). Define los
+# sub-bloques que se cuentan contra el tope; tiene que superar la tolerancia de
+# edad de la regla relajada, para que baste con mirar los tramos vecinos.
+tramo_edad_meses = 24
+# Casos de E, por el orden de la muestra, del primer lote en el que se buscan
+# casi-candidatos; si no salen suficientes, se multiplica por 10.
+casi_lote = 20000
+
 [interfaz]
 # Respaldo mínimo, en casos, para que una señal según criterio PRR se muestre
 # como «señal con respaldo» en la interfaz. validar_senales.py aplica el mismo
@@ -361,6 +377,16 @@ entrada = ["oro"]
 salida = ["outputs"]
 escribe_tablas = false
 
+[[lanzador.fases]]
+nombre = "duplicados"
+# Candidatos a duplicado entre remitentes (1.7). La última: mide sobre la plata y
+# escribe en data/_base_1.7, que Git ignora. Si para (código 4 o 5), el resto del
+# pipeline ya ha terminado.
+scripts = ["src/curacion/medir_duplicados.py"]
+entrada = ["plata"]
+salida = ["revision"]
+escribe_tablas = true
+
 # Scripts que el lanzador no ejecuta. --lista avisa de ellos.
 [[lanzador.fuera]]
 script = "src/curacion/traducir_terminos.py"
@@ -411,6 +437,10 @@ motivo = "no escribe tablas: lee raw, bronce y plata y solo decide si el pipelin
 [[referencia.fuera]]
 script = "src/analisis/validar_senales.py"
 motivo = "sus controles son pares fármaco-reacción reales, que la muestra sintética no contiene"
+
+[[referencia.fuera]]
+script = "src/curacion/medir_duplicados.py"
+motivo = "mide candidatos a duplicado y no toca ninguna tabla del pipeline; la muestra sintética no está pensada para sus reglas, que tienen sus pruebas propias (tests/test_duplicados_pipeline.py, con --referencia)"
 
 [rxnorm]
 # Normalización de nombres de fármacos con RxNorm (1.1). Lo lee el módulo de

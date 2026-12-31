@@ -319,6 +319,32 @@ CURACION_DUPLICADOS_CASI_DUPLICADOS_ALARMA = _dup["casi_duplicados_alarma"]
 CURACION_DUPLICADOS_PRECISION_AZAR_MARGEN = _dup["precision_azar_margen"]
 
 
+def _validar_duplicados_tecnico(sec, duplicados):
+    """Comprueba [curacion.duplicados_tecnico] (1.7): los parámetros de ejecución."""
+    donde = "[curacion.duplicados_tecnico]"
+    for clave in ("memoria_driver", "particiones_shuffle", "tramo_edad_meses", "casi_lote"):
+        if clave not in sec:
+            raise KeyError(f"config.toml: falta «{clave}» en {donde}")
+    memoria = sec["memoria_driver"]
+    if not isinstance(memoria, str) or not memoria.endswith("g") or not memoria[:-1].isdigit():
+        raise ValueError(f"config.toml: «memoria_driver» de {donde} es un entero seguido de «g»")
+    for clave in ("particiones_shuffle", "tramo_edad_meses", "casi_lote"):
+        if isinstance(sec[clave], bool) or not isinstance(sec[clave], int) or sec[clave] <= 0:
+            raise ValueError(f"config.toml: «{clave}» de {donde} tiene que ser un entero mayor que 0")
+    # Basta con mirar los tramos vecinos si el ancho supera la tolerancia de edad.
+    if not sec["tramo_edad_meses"] > duplicados["edad_dif_max_meses_relajada"]:
+        raise ValueError(f"config.toml: «tramo_edad_meses» de {donde} tiene que superar "
+                         "«edad_dif_max_meses_relajada»")
+
+
+_validar_duplicados_tecnico(_cfg["curacion"]["duplicados_tecnico"], _dup)
+_dup_tec = _cfg["curacion"]["duplicados_tecnico"]
+CURACION_DUPLICADOS_TECNICO_MEMORIA_DRIVER = _dup_tec["memoria_driver"]
+CURACION_DUPLICADOS_TECNICO_PARTICIONES_SHUFFLE = _dup_tec["particiones_shuffle"]
+CURACION_DUPLICADOS_TECNICO_TRAMO_EDAD_MESES = _dup_tec["tramo_edad_meses"]
+CURACION_DUPLICADOS_TECNICO_CASI_LOTE = _dup_tec["casi_lote"]
+
+
 def _validar_controles(sec):
     """Comprueba tipos y rangos de [controles]; falla con un mensaje claro si no encajan."""
     esperados = {

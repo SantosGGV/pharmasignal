@@ -28,7 +28,7 @@ from src import config, lanzador, sello
 
 RAIZ = Path(__file__).resolve().parents[1]
 
-NOMBRES_FASES = ["ingesta", "curacion", "validacion", "analisis", "control"]
+NOMBRES_FASES = ["ingesta", "curacion", "validacion", "analisis", "control", "duplicados"]
 
 
 def _nombres_scripts(fase):
