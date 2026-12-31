@@ -26,6 +26,10 @@ ejecuciones = "data/ejecuciones"
 comparaciones = "outputs/comparaciones"
 # Controles por trimestre (0.6): los JSON de cada ejecución de los controles.
 controles = "outputs/controles"
+# Ficheros de la revisión a mano de duplicados (1.7): fichas y etiquetas, con
+# datos de casos, así que no se versionan. Tiene que quedar dentro de
+# data/_base_*/, que Git ignora.
+revision = "data/_base_1.7"
 
 [senal]
 # Criterio de señal de Evans et al. (2001): PRR >= 2, a >= 3 y chi2 >= 4.
@@ -48,6 +52,100 @@ eliminados_max_cifras = 9
 # Horas por año con las que curar_demo.py pasa la edad en horas (age_cod HR) a
 # años: 365 días de 24 horas, como DY / 365 (1.0).
 horas_por_anio = 8760
+
+[curacion.duplicados]
+# Duplicados entre remitentes distintos, por reglas (1.7). La tarea mide: no
+# borra casos ni cambia tablas, criterio ni cifras de señales. Valores
+# preregistrados en docs/ciencia/2026-12-29_1.7-dictamen-previo.md (condición 1):
+# van con commit antes de la primera ejecución con datos y después no se tocan;
+# toda desviación va al dictamen final.
+
+# Normalizaciones (§3).
+# Valores de país (ya en mayúsculas) que cuentan como nulos.
+paises_nulos = ["COUNTRY NOT SPECIFIED"]
+# El agregado europeo es compatible con cualquiera de los códigos del EEE
+# (UE-27, NO e IS).
+pais_agregado_ue = "EU"
+paises_eee = [
+  "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR",
+  "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI",
+  "SK",
+  "IS", "NO",
+]
+# Códigos de age_cod cuya edad no se compara (cuenta como nula): DEC es una década.
+edad_cod_nulos = ["DEC"]
+# Remitente: en mayúsculas, estos signos pasan a AND, se quita la puntuación y,
+# como palabras sueltas, las de la lista y el AND final. Si queda vacío, se usa
+# el nombre sin quitar palabras. Los de remitentes_nulos cuentan como nulos.
+remitente_signos_and = ["&", "+"]
+remitente_palabras = [
+  "INC", "LLC", "LTD", "LIMITED", "CO", "COMPANY", "CORP", "CORPORATION", "PLC",
+  "AG", "GMBH", "SA", "AB", "BV", "BVBA", "NV", "PTE", "PVT", "PRIVATE",
+  "PHARM", "PHARMA", "PHARMACEUTICAL", "PHARMACEUTICALS", "BIOPHARMACEUTICALS",
+  "THERAPEUTICS", "HEALTHCARE", "LABORATORIES", "USA",
+]
+remitentes_nulos = ["UNKNOWN", "UNKNOWN MANUFACTURER"]
+
+# Regla estricta (S1) y relajada (§3). La relajada contiene a la estricta.
+# Fecha del acontecimiento: diferencia máxima en días.
+fecha_dif_max_dias = 0
+fecha_dif_max_dias_relajada = 7
+# Edad en meses, round(age_years * 12): diferencia máxima. Las de «menores» se
+# aplican cuando los dos casos tienen menos de edad_menores_meses.
+edad_menores_meses = 24
+edad_dif_max_meses = 11
+edad_dif_max_meses_menores = 1
+edad_dif_max_meses_relajada = 23
+edad_dif_max_meses_menores_relajada = 3
+# Solapamiento. Estricta: Jaccard de rxcui_pa (todos los roles) y de pt_norm.
+jaccard_farmacos_min = 0.5
+jaccard_reacciones_min = 0.5
+# Relajada: fármacos comunes / tamaño del conjunto menor, y reacciones comunes.
+solape_farmacos_min_relajada = 0.5
+reacciones_comunes_min_relajada = 1
+# Fallos admitidos entre fecha, edad y sexo (en la relajada, edad o sexo nulos
+# cuentan como fallo; sexo M frente a F no se admite nunca).
+fallos_max = 0
+fallos_max_relajada = 1
+
+# Bloques (§3): clave rxcui_pa + pt_norm + zona + fecha. Un bloque con más casos
+# que el tope se parte por sexo y edad y, si aún lo supera, se excluye. Si los
+# casos afectados pasan de esta proporción de E, se para y vuelve al científico.
+bloque_max_casos = 1000
+bloque_afectados_max_prop = 0.005
+
+# Control de azar (§4): días que se desplazan las fechas de un lado.
+desplazamientos_dias = [182, 357]
+
+# Muestra para la revisión a mano (§5): orden por sha256("<semilla>|" + caseid).
+semilla = "20261229"
+muestra_total = 200
+muestra_estricta = 80
+muestra_relajada = 100
+muestra_casi = 20
+# Casi-candidatos: cumplen la estricta en edad, sexo y país, con estos mínimos de
+# fármacos y reacciones comunes y la fecha a esta distancia en días (inclusive).
+casi_fecha_dif_min_dias = 8
+casi_fecha_dif_max_dias = 30
+casi_farmacos_comunes_min = 1
+casi_reacciones_comunes_min = 1
+
+# Publicación y falsación (§2 y §7).
+# Cambio relativo del recuento con el orden inverso a partir del cual, si se
+# supera, se publica el rango.
+orden_inverso_cambio_max = 0.10
+# Países del desglose descriptivo: casos evaluables mínimos.
+pais_min_casos_evaluables = 5000
+# La estricta se descarta si la cota superior de su precisión es menor que esto o
+# su proporción de pares por azar es mayor que la siguiente.
+precision_cota_superior_min = 0.50
+azar_estricta_max = 0.30
+# «No se puede saber» por encima de esta proporción: solo se publica el rango.
+no_se_sabe_max_prop = 0.30
+# Casi-candidatos duplicados a partir de los cuales la tasa es un mínimo.
+casi_duplicados_alarma = 3
+# Precisión por encima de 1 - azar + este margen: contradicción que se investiga.
+precision_azar_margen = 0.15
 
 [interfaz]
 # Respaldo mínimo, en casos, para que una señal según criterio PRR se muestre
