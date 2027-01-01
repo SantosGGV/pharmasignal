@@ -24,8 +24,16 @@ mutación declarada en el LEEME («Mutaciones») tiene que mover al menos una ci
   método de la 1.1: dos RxCUI con el mismo nombre son dos unidades).
 - Medidas: PRR y chi cuadrado de Evans, Waller y Davis (2001); ROR y su IC95 de
   Woolf, como en Rothman, Lanes y Sacks (2004). La corrección de las casillas es
-  la de criterio.md, con el fallo conocido de d = d real − 1 (destino 1.4)
+  la de criterio.md, con el fallo conocido de d = d real − 1 (destino 1.5, ADR 0107)
   mientras `d_corregida` sea falso.
+- 1.4 (dictamen previo, docs/ciencia/2026-12-26_1.4-dictamen-previo.md; ADR 0103): IC
+  e IC025 del BCPNN de Norén, Hopstadius y Bate (2013), §3.1, ec. 11-13, con α = ½
+  (origen: Bate et al. 1998; intervalos: Norén et al. 2006). O = a real, E = (a + b)(a + c)
+  / N con las casillas reales, IC = log2[(O + ½)/(E + ½)] e IC025 = IC − δ(O). δ sale
+  por otro camino que el del oráculo Decimal y el del pipeline: la forma cerrada de la
+  gamma de forma semientera en coma flotante, con `math.erf`, invertida por bisección.
+  Cuatro reglas modelan las mutaciones BCPNN de D9 (umbral, contracción, casillas
+  corregidas y la ecuación 13, que aquí solo existe para la mutación).
 
 Los datos son sintéticos: una señal de la muestra es un artefacto de su diseño y
 no significa nada clínico. Una señal no es causalidad.
@@ -98,7 +106,19 @@ REGLAS = {
     # 1.1: PA5 (oro por principio activo)
     "unidad_con_tipo": True,          # False: la unidad es solo el nombre (una grafía se funde con un IN igual)
     "unidad_con_rxcui": True,         # False: sin rxcui_pa en la clave (dos IN con el mismo nombre se funden)
+    # 1.4: BCPNN (Norén et al. 2013, §3.1)
+    "ic025_umbral": None,             # None: el de criterio.md
+    "ic_alfa": 0.5,                   # contracción del IC; 0: IC = log2(O/E) (δ sigue con O + ½)
+    "ic_celdas_corregidas": False,    # True: O y E con las casillas corregidas (+0,5) en vez de las reales
+    "ic025_ecuacion_13": False,       # True: δ de la ecuación 13 (3,3 y 2) en vez de la exacta
 }
+
+# 1.4: tolerancia absoluta de ic e ic025, que cruzan el cero (dictamen previo, §2.4).
+TOLERANCIA_IC = 1e-9
+COLUMNAS_IC = ("ic", "ic025")
+# 1.4: nivel del límite inferior (percentil 2,5 %), a mano, y tope de la forma cerrada en float.
+NIVEL_IC025 = 0.025
+A_MAX_FORMA_CERRADA = 500
 
 
 def leer_umbrales(ruta=CRITERIO):
@@ -385,6 +405,38 @@ def _unidad_pa(drug, r):
     return d
 
 
+def _p_semientera(n, x):
+    """P(n + ½, x) = erf(√x) − Σ_{k<n} e^−x x^(k+½) / Γ(k + 3/2), en coma flotante."""
+    termino = math.exp(-x) * math.sqrt(x) / (math.sqrt(math.pi) / 2)
+    suma = 0.0
+    for k in range(n):
+        suma += termino
+        termino *= x / (k + 1.5)
+    return math.erf(math.sqrt(x)) - suma
+
+
+def delta_ic025(o):
+    """δ(O) = log2(O + ½) − log2 G⁻¹(0,025; O + ½, 1), con G⁻¹ por bisección (200 pasos)
+    sobre la forma cerrada. Solo para O ≤ A_MAX_FORMA_CERRADA (la muestra llega a 24)."""
+    o = int(o)
+    if not 0 <= o <= A_MAX_FORMA_CERRADA:
+        raise ValueError(f"O fuera del alcance del modelo: {o}")
+    s = o + 0.5
+    bajo, alto = 0.0, s + 20 * math.sqrt(s) + 20
+    for _ in range(200):
+        medio = (bajo + alto) / 2
+        if _p_semientera(o, medio) < NIVEL_IC025:
+            bajo = medio
+        else:
+            alto = medio
+    return math.log2(s / ((bajo + alto) / 2))
+
+
+def _delta_ecuacion_13(o):
+    """Solo para la mutación `ic025_aproximado`: ecuación 13 de Norén et al. (2013)."""
+    return 3.3 * (o + 0.5) ** -0.5 + 2 * (o + 0.5) ** -1.5
+
+
 def _oro(plata, r, claves=("drugname_norm",)):
     claves = list(claves)
     d = plata["drug_curado"]
@@ -430,6 +482,17 @@ def _oro(plata, r, claves=("drugname_norm",)):
         chi2 = n_chi * dif ** 2 / ((a + b) * (c + dd) * (a + c) * (b + dd))
     es_senal = (prr >= r["prr_min"]) & (a_real >= r["casos_min"]) & (chi2 >= r["chi2_min"])
     ror_sig = ic_inf > r["ror_ic_inf_umbral"]
+    # 1.4: BCPNN con las casillas reales (o, con la mutación, las corregidas).
+    nf, nr = t["nf"].astype(float), t["nr"].astype(float)
+    if r["ic_celdas_corregidas"]:
+        o_ic, e_ic = a, (a + b) * (a + c) / n
+    else:
+        o_ic, e_ic = a_real, nf * nr / n
+    alfa = r["ic_alfa"]
+    ic = np.log2((o_ic + alfa) / (e_ic + alfa))
+    desplazamiento = _delta_ecuacion_13 if r["ic025_ecuacion_13"] else delta_ic025
+    ic025 = ic - t["a"].map(lambda o: desplazamiento(int(o))).astype(float)
+    ic_sig = ic025 > r["ic025_umbral"]
     filas = []
     for i in range(len(t)):
         clave_fila_ = {k: t.at[i, k] for k in claves}
@@ -439,7 +502,8 @@ def _oro(plata, r, claves=("drugname_norm",)):
                       "a": float(a[i]), "b": float(b[i]), "c": float(c[i]), "d": float(dd[i]),
                       "prr": float(prr[i]), "ror": float(ror[i]), "ror_ic_inf": float(ic_inf[i]),
                       "ror_ic_sup": float(ic_sup[i]), "chi2": float(chi2[i]),
-                      "es_senal": bool(es_senal[i]), "ror_significativo": bool(ror_sig[i])})
+                      "es_senal": bool(es_senal[i]), "ror_significativo": bool(ror_sig[i]),
+                      "ic": float(ic[i]), "ic025": float(ic025[i]), "ic_significativo": bool(ic_sig[i])})
     return n, filas
 
 
@@ -566,7 +630,17 @@ def _resumen_oro(n, filas):
             "senales": sum(f["es_senal"] for f in filas),
             "ror_significativas": sum(f["ror_significativo"] for f in filas),
             "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
+            **resumen_bcpnn(filas),
             "filas": filas}
+
+
+def resumen_bcpnn(filas):
+    """1.4: señales según criterio BCPNN y cruce con el criterio PRR, por sus dos marcas."""
+    def cuantas(senal, ic):
+        return sum(f["es_senal"] == senal and f["ic_significativo"] == ic for f in filas)
+    return {"ic_significativas": sum(f["ic_significativo"] for f in filas),
+            "cruce_ic_prr": {"senal_e_ic": cuantas(True, True), "senal_sin_ic": cuantas(True, False),
+                             "ic_sin_senal": cuantas(False, True), "ninguna": cuantas(False, False)}}
 
 
 def clave_fila(f):
@@ -592,7 +666,8 @@ def calcular(muestra=MUESTRA, **reglas):
         raise TypeError(f"reglas desconocidas: {sorted(desconocidas)}")
     r = {**REGLAS, **reglas}
     umbrales = leer_umbrales()
-    for clave in ("prr_min", "chi2_min", "ror_ic_inf_umbral", "casos_min", "trimestres_recodificados"):
+    for clave in ("prr_min", "chi2_min", "ror_ic_inf_umbral", "casos_min", "trimestres_recodificados",
+                  "ic025_umbral"):
         if r[clave] is None:
             r[clave] = umbrales[clave]
     bronce = {t: _leer(muestra, t) for t in TABLAS}
@@ -605,7 +680,8 @@ def calcular(muestra=MUESTRA, **reglas):
         "d_corregida": r["d_corregida"],
         "umbrales": {"senal": {"prr_min": float(r["prr_min"]), "casos_min": int(r["casos_min"]),
                                "chi2_min": float(r["chi2_min"]),
-                               "ror_ic_inf_umbral": float(r["ror_ic_inf_umbral"])},
+                               "ror_ic_inf_umbral": float(r["ror_ic_inf_umbral"]),
+                               "ic025_umbral": float(r["ic025_umbral"])},
                      "geografia": {"trimestres_recodificados": list(r["trimestres_recodificados"])}},
         "bronce": {**{t.lower(): {"filas": len(df), "por_trimestre": _dist(df["trimestre"])}
                       for t, df in bronce.items()},
@@ -638,7 +714,8 @@ def proyectar(x):
 
 
 def diferencias(obtenido, esperado, rtol, ruta=""):
-    """Rutas en que difieren: enteros, booleanos y textos exactos; float con rtol."""
+    """Rutas en que difieren: enteros, booleanos y textos exactos; float con rtol, salvo
+    ic e ic025 (1.4), con la tolerancia absoluta TOLERANCIA_IC, porque cruzan el cero."""
     if isinstance(obtenido, dict) and isinstance(esperado, dict):
         salida = []
         for k in sorted(set(obtenido) | set(esperado)):
@@ -658,6 +735,9 @@ def diferencias(obtenido, esperado, rtol, ruta=""):
             return [ruta]
         if not isinstance(obtenido, (int, float)) or not isinstance(esperado, (int, float)):
             return [ruta]
-        iguales = obtenido == esperado or math.isclose(obtenido, esperado, rel_tol=rtol)
+        if ruta.rsplit(".", 1)[-1] in COLUMNAS_IC:
+            iguales = math.isclose(obtenido, esperado, rel_tol=0.0, abs_tol=TOLERANCIA_IC)
+        else:
+            iguales = obtenido == esperado or math.isclose(obtenido, esperado, rel_tol=rtol)
         return [] if iguales else [ruta]
     return [] if (type(obtenido) is type(esperado) and obtenido == esperado) else [ruta]

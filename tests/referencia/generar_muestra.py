@@ -124,6 +124,11 @@ COMBINACIONES = [
     # 1.0 (H5): sin ningún caso eliminado en a, a + b ni a + c; lleva un HR y un
     # age_cod nulo con edad. Los eliminados rodean a ALFA, BETA y GAMMA, no a esta.
     ("H5", "OMEGA", 3, 1, 1, 0, None, "a = 3 sin eliminados cerca (H5); lleva un HR y una edad sin unidad"),
+    # 1.4 (D9, dictamen previo, §6): par I0±, mismo O = a y distinto C (solo cambia E). El
+    # IC025 exacto (BCPNN, Norén 2013, alfa = 1/2) cae a +0,009 y a -0,009 de cero; los dos
+    # miembros dan es_senal y ror_significativo iguales, así que el par prueba solo el IC025.
+    ("I0+", "ALEPH", 6, 26, 58, 0, "ic025", "IC025 del BCPNN justo por encima de 0"),
+    ("I0-", "GIMEL", 6, 26, 59, 0, "ic025", "IC025 del BCPNN justo por debajo de 0"),
 ]
 # Edades fijas de los primeros reportes con el par de una combinación (1.0): 36 horas
 # (HR, 36 / 8760 años) y una edad de 7 sin unidad (nula, regla R6 del dictamen).
@@ -137,8 +142,16 @@ RESULTADO_DISENADO = {
     "S7": (False, False, True), "B0": (True, True, True), "C0": (True, True, True),
     "P+": (True, True, True), "P-": (True, False, True), "X+": (True, True, False),
     "X-": (True, False, False), "I+": (True, False, True), "I-": (True, False, False),
-    "H5": (True, True, True),
+    "H5": (True, True, True), "I0+": (True, True, True), "I0-": (True, True, True),
 }
+# 1.4 (dictamen previo, §6): el IC025 exacto de cada miembro del par I0± tiene que caer en
+# estas bandas (positiva y negativa), y ninguna otra combinación puede estar a menos de
+# MARGEN_IC025_OTROS de cero (la más cercana, según el dictamen, está a +0,081).
+BANDA_IC025 = {"I0+": (Fraction(5, 1000), Fraction(20, 1000)), "I0-": (Fraction(-20, 1000), Fraction(-5, 1000))}
+MARGEN_IC025_OTROS = Fraction(5, 100)
+ALFA_IC = Fraction(1, 2)       # Norén 2013: alfa1 = alfa2 = 1/2
+COLA_IC025 = Fraction(25, 1000)
+PI_DECIMAL = "3.14159265358979323846264338327950288419716939937510582097494459"
 # Testigo de los roles: «FARMACO RHO» como PS en 2 reportes y como SS y C en otros
 # 2 con la misma reacción (a = 2; con todos los roles serían 4).
 TESTIGO = ("RHO", 2)
@@ -654,7 +667,7 @@ def medidas(n, a_real, b_real, c_real):
     """PRR y chi2 en Fraction y límite inferior del IC95 del ROR en Decimal.
 
     Corrección de docs/criterio.md: +0,5 en a, b y c y d = N - a - b - c + 0,5
-    con a, b y c ya corregidas (d real - 1, fallo conocido con destino 1.4).
+    con a, b y c ya corregidas (d real - 1, fallo conocido con destino 1.5, ADR 0107).
     """
     a, b, c = (Fraction(x) + CORRECCION for x in (a_real, b_real, c_real))
     d = n - a - b - c + CORRECCION
@@ -666,6 +679,57 @@ def medidas(n, a_real, b_real, c_real):
         se = (1 / da + 1 / db + 1 / dc + 1 / dd).sqrt()
         ic_inf = ((da * dd / (db * dc)).ln() - Z_IC95 * se).exp()
     return prr, chi2, ic_inf
+
+
+def _erf_sqrt(x):
+    """erf(sqrt(x)) en Decimal, con la serie de Maclaurin (x pequeño: la forma de las `a` de la muestra)."""
+    pi = Decimal(PI_DECIMAL)
+    z = x.sqrt()
+    total, termino, n = Decimal(0), z, 0
+    while abs(termino) > Decimal(10) ** -90:
+        total += termino / (2 * n + 1)
+        n += 1
+        termino = -termino * x / n
+    return 2 * total / pi.sqrt()
+
+
+def _gamma_inferior_regularizada(a, x):
+    """P(a + 1/2, x) con a entero, por la forma cerrada con erf: erf(sqrt(x)) menos la suma de
+    e^-x x^(k+1/2) / Gamma(k + 3/2) para k de 0 a a - 1 (oráculo de la 1.4, dictamen previo §4)."""
+    pi = Decimal(PI_DECIMAL)
+    gamma = pi.sqrt() / 2                      # Gamma(3/2)
+    resta = Decimal(0)
+    for k in range(a):
+        resta += (-x).exp() * x.sqrt() * x ** k / gamma
+        gamma *= Decimal(2 * k + 3) / 2          # Gamma(k + 5/2) = Gamma(k + 3/2) (k + 3/2)
+    return _erf_sqrt(x) - resta
+
+
+def delta_exacta(a):
+    """δ(a) = log2(a + 1/2) - log2 G^-1(0,025; a + 1/2, 1), en Decimal a 50 cifras y por bisección."""
+    with localcontext() as ctx:
+        ctx.prec = 100
+        objetivo = Decimal(COLA_IC025.numerator) / Decimal(COLA_IC025.denominator)
+        bajo, alto = Decimal("1e-12"), Decimal(a) + 60 + 10 * Decimal(a + 1).sqrt()
+        for _ in range(400):
+            medio = (bajo + alto) / 2
+            if _gamma_inferior_regularizada(a, medio) < objetivo:
+                bajo = medio
+            else:
+                alto = medio
+        cuantil = (bajo + alto) / 2
+        return ((Decimal(a) + Decimal("0.5")) / cuantil).ln() / Decimal(2).ln()
+
+
+def ic025_exacto(n, a_real, b_real, c_real):
+    """(IC, IC025) del BCPNN de Norén 2013 con alfa = 1/2: O = a y E = (a + b)(a + c) / N con las
+    casillas reales, sin corregir; IC025 = IC - δ(a). Decimal a 50 cifras."""
+    with localcontext() as ctx:
+        ctx.prec = 60
+        medio = Decimal("0.5")
+        e = Decimal((a_real + b_real) * (a_real + c_real)) / Decimal(n)
+        ic = ((Decimal(a_real) + medio) / (e + medio)).ln() / Decimal(2).ln()
+        return ic, ic - delta_exacta(a_real)
 
 
 def comprobar(ficheros):
@@ -714,11 +778,18 @@ def comprobar(ficheros):
                 assert abs(dist) >= MARGEN_OTROS, f"{cod}: {nombre} a {float(dist):.3g} del umbral"
         es_senal = prr >= u["prr_min"] and a >= u["casos_min"] and chi2 >= u["chi2_min"]
         ror_sig = ic > Decimal(umbral["ic"].numerator) / umbral["ic"].denominator
+        ic_bcpnn, ic025 = ic025_exacto(n, a, b, c) if a >= u["casos_min"] else (None, None)
+        if cod in BANDA_IC025:
+            inferior, superior = BANDA_IC025[cod]
+            assert Fraction(ic025) >= inferior and Fraction(ic025) <= superior, f"{cod}: IC025 = {float(ic025):.6f}"
+        elif ic025 is not None:
+            assert abs(Fraction(ic025)) >= MARGEN_IC025_OTROS, f"{cod}: IC025 = {float(ic025):.4f}, demasiado cerca de 0"
         obtenido = (a >= u["casos_min"], es_senal, ror_sig)
         assert obtenido == RESULTADO_DISENADO[cod], f"{cod}: da {obtenido}, no {RESULTADO_DISENADO[cod]}"
         resumen.append({"codigo": cod, "farmaco": clave[0], "reaccion": clave[1], "a": a, "b": b, "c": c,
                         "d": n - a - b - c, "prr": prr, "chi2": chi2, "ic_inf": ic, "distancias": distancias,
-                        "par": par, "es_senal": es_senal, "ror_significativo": ror_sig})
+                        "par": par, "es_senal": es_senal, "ror_significativo": ror_sig,
+                        "ic": ic_bcpnn, "ic025": ic025})
     # Dentro de cada par, el umbral del par cambia de lado y nada más.
     for par in ("prr", "chi2", "ic"):
         m = [r for r in resumen if r["par"] == par]
@@ -726,6 +797,12 @@ def comprobar(ficheros):
         decide = "ror_significativo" if par == "ic" else "es_senal"
         otro = "es_senal" if par == "ic" else "ror_significativo"
         assert m[0][decide] != m[1][decide] and m[0][otro] == m[1][otro], par
+    # 1.4: el par I0± comparte A, B, es_senal y ror_significativo; cambia C en una unidad y el
+    # IC025 cambia de lado de cero, con el mismo δ(a).
+    mas, menos = (next(r for r in resumen if r["codigo"] == c) for c in ("I0+", "I0-"))
+    assert (mas["a"], mas["b"]) == (menos["a"], menos["b"]) and menos["c"] == mas["c"] + 1
+    assert mas["ic025"] > 0 > menos["ic025"] and mas["es_senal"] == menos["es_senal"]
+    assert mas["ror_significativo"] == menos["ror_significativo"]
     # S2 y S7 son señal por PRR y chi2: solo decide a.
     for r in resumen:
         if r["codigo"] in ("S2", "S7"):

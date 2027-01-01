@@ -144,7 +144,7 @@ def cifras_obtenidas(ref):
     drug, reac = plata["drug_curado"], plata["reac_curado"]
     n = len(set(drug.loc[drug["rol"] == "PS", "primaryid"]) & set(reac["primaryid"]))
     def filas_oro(tabla):
-        return [{k: (bool(v) if k in ("es_senal", "ror_significativo")
+        return [{k: (bool(v) if k in ("es_senal", "ror_significativo", "ic_significativo")
                      else v if v is None or isinstance(v, str) else float(v))
                  for k, v in f.items()}
                 for f in DeltaTable(str(_tabla(ref, config.RUTAS_ORO, tabla))).to_pyarrow_table().to_pylist()]
@@ -154,6 +154,8 @@ def cifras_obtenidas(ref):
                 "senales": sum(f["es_senal"] for f in filas),
                 "ror_significativas": sum(f["ror_significativo"] for f in filas),
                 "senal_y_ror": sum(f["es_senal"] and f["ror_significativo"] for f in filas),
+                # 1.4: señales según criterio BCPNN y su cruce con el PRR (mismo resumen que el esperado).
+                **ind.resumen_bcpnn(filas),
                 "filas": filas}
 
     filas = filas_oro("senales_prr_ror")
@@ -399,6 +401,27 @@ MUTACIONES_REALES = {
         'lit(float(N)) - col("a") - col("b") - col("c") + lit(2.0)',
         [f"oro.senales_prr_ror.filas.{_par_mut('mu')}", f"oro.senales_prr_ror.filas.{_par_mut('pi')}",
          "d_corregida"],
+    ),
+    # 1.4: δ exacta (ADR 0103) cambiada por la ecuación 13 de Norén et al. (2013),
+    # δ₁₃ = 3,3·(O + ½)^−½ + 2·(O + ½)^−3/2, como `ic025_ecuacion_13` del modelo en pandas.
+    # I0+ (ALEPH) deja de ser señal según criterio BCPNN: δ₁₃(6) − δ(6) = 0,0391 > 0,0093.
+    "ic025_aproximado": (
+        "src/analisis/desproporcion.py",
+        "return math.log2(forma / cuantil_gamma(forma, NIVEL_IC025))",
+        "return 3.3 * forma ** -0.5 + 2 * forma ** -1.5",
+        [f"oro.senales_prr_ror.filas.{_par_mut('aleph')}.ic_significativo"],
+    ),
+    # 1.4: O y E con las casillas corregidas (+0,5 en a, b y c) en vez de las reales (D4),
+    # como `ic_celdas_corregidas` del modelo: O = a + ½ y E = (a + b + 1)(a + c + 1) / N.
+    # I0− (GIMEL) pasa a ser señal según criterio BCPNN.
+    "ic_celdas_corregidas": (
+        "src/analisis/desproporcion.py",
+        '    o = col("a").cast("double")\n'
+        '    e = col("n_farmaco").cast("double") * col("n_reaccion").cast("double") / lit(float(N))\n',
+        '    o = col("a").cast("double") + lit(0.5)\n'
+        '    e = (col("n_farmaco").cast("double") + lit(1.0)) * (col("n_reaccion").cast("double")'
+        ' + lit(1.0)) / lit(float(N))\n',
+        [f"oro.senales_prr_ror.filas.{_par_mut('gimel')}.ic_significativo"],
     ),
 }
 

@@ -51,6 +51,7 @@ SENAL_PRR_MIN = _cfg["senal"]["prr_min"]
 SENAL_CASOS_MIN = _cfg["senal"]["casos_min"]
 SENAL_CHI2_MIN = _cfg["senal"]["chi2_min"]
 SENAL_ROR_IC_INF_UMBRAL = _cfg["senal"]["ror_ic_inf_umbral"]
+SENAL_IC025_UMBRAL = _cfg["senal"]["ic025_umbral"]
 
 INGESTA_ELIMINADOS_MAX_CIFRAS = _cfg["ingesta"]["eliminados_max_cifras"]
 CURACION_HORAS_POR_ANIO = _cfg["curacion"]["horas_por_anio"]
