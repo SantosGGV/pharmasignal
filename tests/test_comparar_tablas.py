@@ -333,3 +333,82 @@ def test_senales_cuenta_combinaciones_senales_y_confirmadas(tmp_path):
     write_deltalake(str(ruta), pd.DataFrame({"es_senal": [True, True, False, None],
                                              "ror_significativo": [True, False, True, True]}))
     assert ct.cifras_senales(ruta, 0) == {"combinaciones": 4, "senales_prr": 2, "confirmadas": 1}
+
+
+# --- Columnas nuevas (1.4: ic, ic025 e ic_significativo) ------------------------------
+
+def _con_nuevas(df):
+    return df.assign(ic=df["prr"] / 2, ic_significativo=df["prr"] > 1.5)
+
+
+def _reescribir(ruta, df):
+    write_deltalake(str(ruta), df, mode="overwrite", schema_mode="overwrite")
+
+
+def test_fotos_con_columnas_nuevas_enumera_y_compara_las_comunes(tmp_path):
+    a, d = _como_fotos(_foto(tmp_path, _df(), "a"), _foto(tmp_path, _con_nuevas(_df()), "b"))
+    # Sin el modo, como hasta la 1.4.
+    assert ct.comparar_fotos(a, d, RTOL)["data/oro/t"] == "difiere: esquema"
+    estado = ct.comparar_fotos(a, d, RTOL, columnas_nuevas=True)["data/oro/t"]
+    assert estado == "revisar columnas nuevas: ic, ic_significativo (comunes iguales una a una)"
+
+
+def test_fotos_con_columnas_nuevas_y_una_comun_cambiada_difieren(tmp_path):
+    cambiado = _con_nuevas(_df())
+    cambiado.loc[0, "prr"] *= 1.01
+    a, d = _como_fotos(_foto(tmp_path, _df(), "a"), _foto(tmp_path, cambiado, "b"))
+    estado = ct.comparar_fotos(a, d, RTOL, columnas_nuevas=True)["data/oro/t"]
+    assert estado == "difiere: columnas prr (nuevas: ic, ic_significativo)"
+
+
+def test_fotos_con_una_columna_perdida_difieren_tambien_en_ese_modo(tmp_path):
+    perdida = _con_nuevas(_df()).drop(columns=["prr"])
+    a, d = _como_fotos(_foto(tmp_path, _df(), "a"), _foto(tmp_path, perdida, "b"))
+    estado = ct.comparar_fotos(a, d, RTOL, columnas_nuevas=True)["data/oro/t"]
+    assert estado == "difiere: columnas perdidas: prr"
+
+
+def test_cruzar_con_columnas_nuevas_compara_fila_a_fila(tmp_path):
+    ruta = tmp_path / "t"
+    write_deltalake(str(ruta), _df())
+    _reescribir(ruta, _con_nuevas(_df()).iloc[::-1])
+    assert ct.cruzar(ruta, 0, 1, RTOL, 100) == ["esquema distinto"]
+    assert ct.cruzar(ruta, 0, 1, RTOL, 100, columnas_nuevas=True) == []
+    assert ct.cruzar(ruta, 0, 1, RTOL, 100, claves=["casos"], columnas_nuevas=True) == []
+    assert ct.nuevas_columnas(ruta, 0, 1) == ["ic", "ic_significativo"]
+    # Valores intercambiados entre filas: cada columna suma lo mismo, pero el cruce lo ve.
+    cruzados = _con_nuevas(_df())
+    cruzados.loc[[0, 1], "prr"] = cruzados.loc[[1, 0], "prr"].to_numpy()
+    _reescribir(ruta, cruzados)
+    assert ct.cruzar(ruta, 0, 2, RTOL, 100, claves=["casos"], columnas_nuevas=True) == \
+        ["prr: 2 filas cambian (suma de diferencias absolutas 1.5)"]
+    _reescribir(ruta, _con_nuevas(_df()).drop(columns=["prr"]))
+    assert ct.cruzar(ruta, 0, 3, RTOL, 100, columnas_nuevas=True) == ["columnas perdidas: prr"]
+
+
+@pytest.mark.parametrize("cambio,motivo", [
+    (lambda df: df.assign(casos=df["casos"].astype("float64")),
+     "columnas que cambian de tipo: casos"),
+    (lambda df: df[["casos", "farmaco", "prr", "es_senal", "ic", "ic_significativo"]],
+     "orden de las columnas comunes"),
+    (lambda df: df.iloc[:4], "filas 5"),
+])
+def test_columnas_nuevas_no_tapa_tipo_orden_ni_filas(tmp_path, cambio, motivo):
+    ruta = tmp_path / "t"
+    write_deltalake(str(ruta), _df())
+    _reescribir(ruta, cambio(_con_nuevas(_df())))
+    a, d = _como_fotos(_foto(tmp_path, _df(), "a"), ct.foto_tabla(ruta, 2))
+    estado = ct.comparar_fotos(a, d, RTOL, columnas_nuevas=True)["data/oro/t"]
+    assert estado.startswith("difiere") and motivo in estado
+    assert any(motivo in f for f in ct.cruzar(ruta, 0, 1, RTOL, 100, columnas_nuevas=True))
+
+
+def test_orden_comparar_con_columnas_nuevas(tmp_path, capsys):
+    a, d = _como_fotos(_foto(tmp_path, _df(), "a"), _foto(tmp_path, _con_nuevas(_df()), "b"))
+    (tmp_path / "a.json").write_text(json.dumps(a))
+    (tmp_path / "d.json").write_text(json.dumps(d))
+    # Sigue saliendo con 1: las filas se confirman con «cruzar».
+    assert ct.main(["comparar", str(tmp_path / "a.json"), str(tmp_path / "d.json"),
+                    "--columnas-nuevas"]) == 1
+    salida = capsys.readouterr().out
+    assert "ic, ic_significativo" in salida and "1 a revisar" in salida and "0 distintas" in salida

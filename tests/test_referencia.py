@@ -198,7 +198,8 @@ def test_esperado_registra_los_umbrales_de_config():
     u = _esperado()["umbrales"]
     assert u["senal"] == {"prr_min": config.SENAL_PRR_MIN, "casos_min": config.SENAL_CASOS_MIN,
                           "chi2_min": config.SENAL_CHI2_MIN,
-                          "ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL}
+                          "ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL,
+                          "ic025_umbral": config.SENAL_IC025_UMBRAL}
     assert u["geografia"]["trimestres_recodificados"] == list(config.GEOGRAFIA_TRIMESTRES_RECODIFICADOS)
 
 
@@ -245,10 +246,10 @@ def test_esperado_por_principio_activo():
     prr, pa = e["senales_prr_ror"], e["senales_principio_activo"]
     assert pa["n"] == prr["n"] == gen.N_OBJETIVO
     assert pa["combinaciones"] == prr["combinaciones"] + 1 == len(pa["filas"])
-    assert (pa["senales"], pa["ror_significativas"], pa["senal_y_ror"]) == (
-        prr["senales"] + 1, prr["ror_significativas"] + 1, prr["senal_y_ror"] + 1)
+    assert (pa["senales"], pa["ror_significativas"], pa["senal_y_ror"], pa["ic_significativas"]) == (
+        prr["senales"] + 1, prr["ror_significativas"] + 1, prr["senal_y_ror"] + 1, prr["ic_significativas"] + 1)
     medidas = ("a", "b", "c", "d", "prr", "ror", "ror_ic_inf", "ror_ic_sup", "chi2", "es_senal",
-               "ror_significativo")
+               "ror_significativo", "ic", "ic025", "ic_significativo")
     por_grafia = {(f["drugname_norm"], f["pt_norm"]): {k: f[k] for k in ("caso",) + medidas} for f in prr["filas"]}
     sin_pa = {(f["unidad"], f["pt_norm"]): {k: f[k] for k in ("caso",) + medidas}
               for f in pa["filas"] if f["unidad_tipo"] == "sin_pa"}
@@ -271,6 +272,49 @@ def test_esperado_por_principio_activo():
     # Revisión de método de la 1.1: «principio uno» con 990001 (T3, T4) y con 990003 (T5, T6)
     # son dos unidades con a = 2 en «reaccion pa tres»; fundidas tendrían a = 4 y entrarían.
     assert not [f for f in pa["filas"] if f["pt_norm"] == "reaccion pa tres"]
+
+
+def test_esperado_bcpnn_del_par_i0():
+    """1.4 (dictamen previo, §6): el par I0± con los valores del oráculo en Decimal del
+    generador, que el revisor de método verificó después con mpmath y scipy (error 0,0), con
+    tolerancia absoluta (cruzan el cero), y el mismo es_senal en los dos."""
+    filas = {f["drugname_norm"]: f for f in _esperado()["oro"]["senales_prr_ror"]["filas"]}
+    aleph, gimel = filas["farmaco aleph"], filas["farmaco gimel"]
+    assert aleph["ic"] == pytest.approx(1.3852505769, abs=1e-9)
+    assert aleph["ic025"] == pytest.approx(0.00926161085, abs=1e-9)
+    assert gimel["ic"] == pytest.approx(1.3673495170, abs=1e-9)
+    assert gimel["ic025"] == pytest.approx(-0.00863944910, abs=1e-9)
+    assert (aleph["ic_significativo"], gimel["ic_significativo"]) == (True, False)
+    assert aleph["es_senal"] == gimel["es_senal"] and aleph["ror_significativo"] == gimel["ror_significativo"]
+    # Bandas del dictamen y ninguna otra combinación a menos de 0,05 de cero.
+    assert 0.005 <= aleph["ic025"] <= 0.020 and -0.020 <= gimel["ic025"] <= -0.005
+    otras = [f for k, f in filas.items() if k not in ("farmaco aleph", "farmaco gimel")]
+    assert min(abs(f["ic025"]) for f in otras) > 0.05
+    # El IC usa las casillas reales: a guardada − 0,5 es O; E = (a + b)(a + c) / N reales.
+    e = (6 + 26) * (6 + 58) / 1030
+    assert aleph["ic"] == pytest.approx(math.log2(6.5 / (e + 0.5)), abs=1e-12)
+
+
+def test_cruce_bcpnn_y_prr_del_esperado():
+    """1.4: recuentos BCPNN y cruce con el criterio PRR coherentes con las filas (§4.4 del
+    dictamen: MU es IC+ sin señal PRR; EPSILON y NU, señal PRR con IC−; y GIMEL)."""
+    for tabla in ("senales_prr_ror", "senales_principio_activo"):
+        o = _esperado()["oro"][tabla]
+        assert o["ic_significativas"] == sum(f["ic_significativo"] for f in o["filas"])
+        assert sum(o["cruce_ic_prr"].values()) == o["combinaciones"]
+        assert o["cruce_ic_prr"]["senal_e_ic"] + o["cruce_ic_prr"]["senal_sin_ic"] == o["senales"]
+    filas = {f["caso"]: f for f in _esperado()["oro"]["senales_prr_ror"]["filas"]}
+    assert {c for c, f in filas.items() if f["ic_significativo"] and not f["es_senal"]} == {"P−"}
+    assert {c for c, f in filas.items() if f["es_senal"] and not f["ic_significativo"]} == {"S5", "X+", "I0−"}
+
+
+@pytest.mark.parametrize("o", [3, 4, 6, 11, 13, 24])
+def test_delta_por_los_tres_caminos_de_los_oraculos(o):
+    """1.4: δ(O) de las `a` de la muestra por los tres caminos (Decimal por Newton, Decimal por
+    bisección en el generador y forma cerrada en float del modelo en pandas), a ≤ 1e-9."""
+    decimal = float(esp.delta_ic025(o))
+    assert float(gen.delta_exacta(o)) == pytest.approx(decimal, abs=1e-9)
+    assert ind.delta_ic025(o) == pytest.approx(decimal, abs=1e-9)
 
 
 def test_esperado_aplica_el_dictamen_de_la_1_1():
@@ -405,7 +449,8 @@ def test_cada_fallo_fijado_tiene_su_fila_en_criterio():
 # Medidas del esperado contra valores calculados a mano (Evans 2001 para PRR y
 # chi cuadrado, Rothman 2004 para el ROR), con la corrección de docs/criterio.md:
 # a, b y c + 0,5 y d = N - a - b - c + 0,5 con a, b y c ya corregidas.
-U = {"prr_min": Fraction(2), "casos_min": 3, "chi2_min": Fraction(4), "ror_ic_inf_umbral": Fraction(1)}
+U = {"prr_min": Fraction(2), "casos_min": 3, "chi2_min": Fraction(4), "ror_ic_inf_umbral": Fraction(1),
+     "ic025_umbral": Fraction(0)}
 
 
 @pytest.mark.parametrize("n,abc,d,prr,ror,chi2_num,chi2_den", [
@@ -479,8 +524,8 @@ MUTACIONES = [
      FILAS + (_par("omicron"), "ror_significativo"), True, False),
     ("ic-", {"ror_ic_inf_umbral": config.SENAL_ROR_IC_INF_UMBRAL * (1 - RESOLUCION)},
      FILAS + (_par("pi"), "ror_significativo"), False, True),
-    ("casos_min+1", {"casos_min": config.SENAL_CASOS_MIN + 1}, TOTAL + ("combinaciones",), 15, 9),
-    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 15, 20),
+    ("casos_min+1", {"casos_min": config.SENAL_CASOS_MIN + 1}, TOTAL + ("combinaciones",), 17, 11),
+    ("casos_min-1", {"casos_min": config.SENAL_CASOS_MIN - 1}, TOTAL + ("combinaciones",), 17, 22),
     ("sin_correccion", {"correccion": 0.0}, FILAS + (IOTA, "ror_significativo"), True, False),
     ("d_corregida", {"d_corregida": True}, FILAS + (BETA, "d"), 1024.0, 1025.5),
     ("chi2_n_mas_medio", {"chi2_n_extra": 0.5}, FILAS + (BETA, "chi2"), 502.592989, 502.836960),
@@ -501,7 +546,7 @@ MUTACIONES = [
     ("horas_8766", {"horas_por_anio": 8766.0},
      ("plata", "demo_curado", "age_years", "0.00410958904109589"), 1, None),
     ("empate_trimestre_asc", {"desempate_trimestre": "asc"},
-     ("plata", "demo_curado", "reporter_country", '"DE"'), 72, 71),
+     ("plata", "demo_curado", "reporter_country", '"DE"'), 71, 70),
     # 1.1: R2, R5 y R6 corregidas (dictamen previo de la 1.1, D7). Con cada regla de la 1.0,
     # una variante de ALFA vuelve a ser otro fármaco.
     ("r2_sin_cerrar", {"parentesis_sin_cerrar": False}, FILAS + (ALFA, "a"), 13.5, 12.5),
@@ -527,6 +572,16 @@ MUTACIONES = [
     # Revisión de método de la 1.1: dos RxCUI con el mismo nombre (990001 y 990003) se funden.
     ("unidad_sin_rxcui", {"unidad_con_rxcui": False},
      FILAS_PA + ("principio_activo: principio uno | reaccion pa tres", "a"), None, 4.5),
+    # 1.4: BCPNN (D9 y §6 del dictamen previo de la 1.4). El par I0± (ALEPH y GIMEL) cae a ±0,009
+    # de cero; el umbral se mueve ±0,025 y voltea un miembro.
+    ("ic025+", {"ic025_umbral": config.SENAL_IC025_UMBRAL + 0.025},
+     FILAS + (_par("aleph"), "ic_significativo"), True, False),
+    ("ic025-", {"ic025_umbral": config.SENAL_IC025_UMBRAL - 0.025},
+     FILAS + (_par("gimel"), "ic_significativo"), False, True),
+    ("ic_sin_contraccion", {"ic_alfa": 0.0}, FILAS + (_par("gimel"), "ic_significativo"), False, True),
+    ("ic_celdas_corregidas", {"ic_celdas_corregidas": True},
+     FILAS + (_par("gimel"), "ic_significativo"), False, True),
+    ("ic025_aproximado", {"ic025_ecuacion_13": True}, FILAS + (_par("aleph"), "ic_significativo"), True, False),
 ]
 
 

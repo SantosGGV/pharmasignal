@@ -19,6 +19,7 @@ Las cifras se midieron el 06/11/2026 sobre los 24 trimestres 2020q1–2025q4, an
 | `senal.casos_min` | `3` | Casos mínimos para evaluar una combinación global (≥) | `prr_ror.py`, `medir_escalabilidad.py` |
 | `senal.chi2_min` | `4.0` | χ² mínimo de una señal (≥), global y de España | `prr_ror.py`, `analisis_geografico.py` |
 | `senal.ror_ic_inf_umbral` | `1.0` | El límite inferior del IC95 del ROR debe superarlo (>) para `ror_significativo` | `prr_ror.py` |
+| `senal.ic025_umbral` | `0.0` | El IC025 del BCPNN debe superarlo (>) para `ic_significativo` (1.4) | `prr_ror.py`, `senales_principio_activo` |
 | `interfaz.min_casos_respaldo` | `20` | Casos mínimos de una «señal con respaldo» (≥) | `streamlit_app.py`, `validar_senales.py` |
 | `listados.trivial_min_c` | `100` | Filtro de señales triviales: `c` corregida (≥) | `prr_ror.py` (consola), `streamlit_app.py` |
 | `listados.trivial_min_reportes_farmaco` | `200` | Filtro de señales triviales: `a + b` corregidas (≥) | `prr_ror.py` (consola), `streamlit_app.py` |
@@ -39,6 +40,7 @@ Otros umbrales no están en `config.toml`:
 - **Listados de consola:** `a ≥ 50` y `a ≥ 20` (GLP-1) en `prr_ror.py`, y `reportes ≥ 1000` en `analisis_geografico.py`.
 - **Tablas guardadas del constructor, sin efecto en la señal:** `reportes ≥ 10` en `expl_farmaco_indicacion` (`analisis_explorador.py`), y las constantes `TOP_REACCIONES_POR_FARMACO` (15), `TOP_FARMACOS_POR_REACCION` (15) y `TOP_INDICACIONES_POR_FARMACO` (10) en `analisis_explorador_cruces.py`.
 - **Fórmula:** la corrección de 0,5 y el 1,96 del IC95.
+- **BCPNN (1.4):** α = ½ (Norén et al., 2013) y el nivel 0,025 del límite inferior. Son constantes de `desproporcion.py`, no de `config.toml`, porque son la definición del método.
 
 ## Datos que entran
 
@@ -51,7 +53,7 @@ Otros umbrales no están en `config.toml`:
 
 ## Tabla 2x2 y corrección
 
-`a` son los reportes con el fármaco y la reacción; `a + b`, los del fármaco; `a + c`, los de la reacción. En `prr_ror.py`, N son los reportes que forman al menos un par fármaco-reacción: 8.783.781.
+`a` son los reportes con el fármaco y la reacción; `a + b`, los del fármaco; `a + c`, los de la reacción. En `prr_ror.py`, N son los reportes que forman al menos un par fármaco-reacción: 8.730.721 (`senales_prr_ror` v10, ejecución `20261229-51e71700`).
 
 Las combinaciones con menos casos que el mínimo se descartan antes de corregir y no llegan a la tabla. Después:
 
@@ -71,15 +73,75 @@ Medidas:
 
 | Nombre (interfaz y logs) | English | Significado | Cifra |
 | --- | --- | --- | --- |
-| Señales según criterio PRR | PRR-criterion signals | `es_senal` | 460.897 de 868.093 combinaciones |
-| Señales confirmadas | Confirmed signals | `es_senal` y `ror_significativo` a la vez; hoy solo aparece en el log de `prr_ror.py` | 459.213 |
+| Señales según criterio PRR | PRR-criterion signals | `es_senal` | 455.796 de 859.334 combinaciones |
+| Señales confirmadas | Confirmed signals | `es_senal` y `ror_significativo` a la vez; hoy solo aparece en el log de `prr_ror.py` | 454.045 |
 | Señales con respaldo | Supported signals | `es_senal` y al menos 20 casos reales | Depende de la consulta |
 
 «Confirmada» solo significa que se cumplen a la vez dos criterios estadísticos: no es una confirmación clínica ni causal.
 
-Hay 1.684 señales sin ROR significativo y 26.689 combinaciones con ROR significativo que no son señal.
+Cifras de `senales_prr_ror` v10, ejecución `20261229-51e71700`: hay 1.751 señales sin ROR significativo y 26.395 combinaciones con ROR significativo que no son señal.
 
 PRR y ROR se calculan juntos en la tabla global. Van juntos en la descarga del panel de señales, en «Conjuntos listos» y en `outputs/validacion_senales.csv`. En pantalla, el panel de señales no enseña el ROR, y Inicio, la vista por familias y el constructor muestran solo el PRR máximo, con el nombre «veces» (ver «Fallos conocidos»). La consola de `validar_senales.py` imprime solo el PRR. España no calcula ROR.
+
+## Señal según criterio BCPNN (1.4)
+
+Método de Norén et al. (2013), con α = ½. Es un criterio aparte: **no entra en `es_senal`** ni cambia el criterio PRR. Columnas `ic`, `ic025` e `ic_significativo` (ADR 0103).
+
+- O = a, real (sin corrección de 0,5).
+- E = (a + b)(a + c) / N, con conteos reales antes de la corrección.
+- IC = log2[(O + ½) / (E + ½)]
+- **IC025 = ic − δ(a)**, con δ(a) = log2(a + ½) − log2 G⁻¹(0,025; a + ½, 1). No se usa la aproximación de la ecuación 13, cuyo error llega a 0,0493 log2 en O = 16.
+- `ic_significativo` es cierta si IC025 > `senal.ic025_umbral` (0,0).
+- Se mantiene el filtro a ≥ 3.
+- Nombre en interfaz y logs: «señal según criterio BCPNN (IC025 > 0)», en inglés «BCPNN-criterion signal». Nunca «confirmada».
+
+Los dos fallos conocidos sobre la tabla 2x2 no se corrigen en la 1.4: la corrección de `d` pasa a la 1.5 (D7) y `a + b ≥ 200` a la 1.3 (D8); ver «Fallos conocidos».
+
+**Dónde se usa.** `desproporcion.py`, en las dos tablas de oro (`senales_prr_ror` y `senales_principio_activo`), y `prr_ror.py`, en la consola. Las constantes `ALFA_BCPNN` (½) y `NIVEL_IC025` (0,025) están en `desproporcion.py`, con su cita.
+
+**Límites.** Vienen del dictamen previo de la 1.4, §3. Una señal es una hipótesis de trabajo, no una prueba de causalidad, y un IC025 > 0 no confirma nada.
+
+- **Sin estratificar.** El IC no se ajusta por edad, sexo ni periodo. Norén et al. (2006) proponen un ajuste de tipo Mantel–Haenszel, que queda fuera de esta tarea.
+- **Enmascaramiento.** E usa los márgenes de toda la base. Un fármaco dominante infla el fondo de sus reacciones y baja el IC de las demás (Maignen et al., 2014). Candidata: la 1.3.
+- **Duplicados.** Inflan O. Con a = 3 o 4, un solo duplicado puede decidir la marca. IC025 trata O como casos independientes y no lo corrige. Van a la 1.7 y la 1.8.
+- **Multiplicidad.** Cada una de las 859.334 combinaciones de `senales_prr_ror` (v10, ejecución `20261229-51e71700`; antes, 868.093) tiene su propio límite. La contracción reduce los falsos positivos de los sucesos raros, pero no controla la tasa de falsos descubrimientos.
+- **Límite de credibilidad, no contraste.** `ic_significativo` es un límite de credibilidad bayesiano, no una significación frecuentista. Con mucha `a`, IC025 > 0 se cumple con un exceso pequeño: con 1.000 casos basta una razón contraída > 1,065. Un IC+ con mucha `a` no es una señal fuerte. Por eso se publica el IC junto al IC025.
+- **Infranotificación y notoriedad.** El O/E es relativo a lo notificado en FAERS, no a la exposición. El IC no es una incidencia ni un riesgo. Ni la infranotificación ni la notoriedad se corrigen aquí.
+- **Concordancia no es validez.** PRR y BCPNN son dos umbrales sobre los mismos datos, y ninguno es patrón de oro. La validez se mide en la 1.9 y la 1.10.
+- **Efecto en «Conjuntos listos».** La vista «Conjuntos listos» de la interfaz mostrará las columnas nuevas (`ic`, `ic025` e `ic_significativo`) sin explicación. Destino: la 2.5 y la 3.9.
+
+**Cifras sobre datos reales** (`senales_prr_ror` v10, ejecución `20261229-51e71700`, medida de la 1.4). Las columnas nuevas de `senales_principio_activo` no se publican (guarda C6).
+
+- Combinaciones: 859.334. Señales según criterio PRR: 455.796, sin cambio. Señales según criterio BCPNN (IC025 > 0): 380.258. Cumplen los dos criterios: 361.334.
+- Hasta a = 12, toda señal BCPNN es también PRR. Desde a = 13, toda señal PRR es también BCPNN. Es efecto de cómo se construyen los dos umbrales, no una confirmación entre criterios.
+
+Por estratos de `a` (casos reales):
+
+| `a` real | Combinaciones | PRR+ | IC+ | Las dos | Solo PRR | Solo BCPNN | Solo PRR, sin bandas | Solo BCPNN, sin bandas |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3–4 | 312.903 | 160.770 | 91.383 | 91.383 | 69.387 | **0** | 64.419 | 0 |
+| 5–12 | 309.513 | 164.223 | 139.148 | 139.148 | 25.075 | **0** | 20.300 | 0 |
+| 13–16 | 50.267 | 26.514 | 27.154 | 26.514 | 0 | 640 | 0 | 60 |
+| 17–19 | 25.356 | 13.489 | 14.406 | 13.489 | **0** | 917 | 0 | 434 |
+| *5–19* | 385.136 | 204.226 | 180.708 | 179.151 | 25.075 | 1.557 | 20.300 | 494 |
+| ≥ 20 | 161.295 | 90.800 | 108.167 | 90.800 | **0** | 17.367 | 0 | 13.882 |
+| **Total** | 859.334 | 455.796 | 380.258 | 361.334 | 94.462 | 18.924 | 84.719 | 14.376 |
+
+En negrita, los ceros duros. «Sin bandas» quita las filas a ≤ 0,05 en log2 de cualquiera de los dos umbrales.
+
+Estabilidad: marcas dentro de su banda (a ≤ w en log2 del umbral):
+
+| `a` real | BCPNN, w = 0,05 | PRR, w = 0,05 | BCPNN, w = 0,10 | PRR, w = 0,10 | Señales BCPNN que cambian con la ecuación 13 (no se usa) |
+| --- | --- | --- | --- | --- | --- |
+| 3–4 | 4,18 % | 0,73 % | **8,35 %** | 1,46 % | 1,79 % |
+| 5–19 | 2,20 % | 1,28 % | 4,38 % | 2,67 % | 1,87 % |
+| ≥ 20 | 1,57 % | 1,87 % | 3,16 % | 3,67 % | 1,31 % |
+| Total | 2,50 % | 1,21 % | 4,99 % | 2,44 % | 1,69 % |
+
+- Con a = 3, quitar un caso borra cualquier marca de los dos criterios. Por eso dependen de un solo caso 49.879 señales BCPNN (13,1 % del total) y 99.371 señales PRR (21,8 %). El 4,18 % de 3–4 no se lee como «estable».
+- La ecuación 13 cambiaría 6.435 de las 380.258 señales BCPNN (1,69 %; límite 2 %), todas de + a − y con IC025 en (0; 0,0493]. Por eso se vetó y el IC025 usa δ exacta.
+- Predicciones blandas S1 a S4: se cumplen. S5 (alarma si más del 5 % de las marcas cae en su banda): con w = 0,05 no salta; con w = 0,10 salta en BCPNN, a = 3–4 (8,35 %).
+- Esta medida no mide sensibilidad ni especificidad. Veredicto del dictamen final: favorable con condiciones, en [2026-12-29_1.4-dictamen-final.md](ciencia/2026-12-29_1.4-dictamen-final.md).
 
 ## España y geografía
 
@@ -118,11 +180,11 @@ No se corrigen todavía. Cada uno tiene su destino.
 
 | Fallo | Efecto medido | Destino |
 | --- | --- | --- |
-| `d` sin +0,5: queda en d real − 1, en `prr_ror.py`, `analisis_geografico.py` y `medir_escalabilidad.py`; `tests/test_prr_ror.py` lo da por bueno | Con `d` corregida, y también con N + 2 en χ², no cambia ninguna señal global ni de España | Fase 1, con la 1.4 |
-| `a + b ≥ 200` se compara con valores corregidos: equivale a 199 reportes reales | 227 combinaciones con 199 reportes; 186 son señal y 183 de ellas pasan también `c ≥ 100` | Fase 1, con la 1.4 |
+| `d` sin +0,5: queda en d real − 1, en `prr_ror.py`, `analisis_geografico.py` y `medir_escalabilidad.py`; `tests/test_prr_ror.py` lo da por bueno | Con `d` corregida, y también con N + 2 en χ², no cambia ninguna señal global ni de España | Fase 1, en la 1.5 (D7 de la 1.4: la 1.4 no la corrige; la 1.5 la corrige con su ADR) |
+| `a + b ≥ 200` se compara con valores corregidos: equivale a 199 reportes reales | 227 combinaciones con 199 reportes; 186 son señal y 183 de ellas pasan también `c ≥ 100` | Fase 1, en la 1.3 (D8 de la 1.4: la 1.4 no lo corrige; la 1.3 lo corrige con su ADR) |
 | Filas hijas duplicadas en los casos de empate de la deduplicación: aunque la 1.0 ya desempata (trimestre más reciente) y `demo_curado` deja una sola fila, DRUG, REAC, OUTC, INDI, THER y RPSR se alinean solo por `primaryid`, que es el mismo en los dos trimestres, y conservan las filas de los dos | Medido en raw el 12/12 (sin Spark): 144 casos con empate, los 144 con `primaryid` en dos trimestres y con filas hijas en los dos; sobran del orden de 1.101 filas de DRUG, 477 de REAC, 137 de OUTC, 560 de INDI, 176 de THER y 58 de RPSR (suma aproximada). Los análisis cuentan reportes distintos, así que `a`, `b`, `c` y N no cambian por esto; sí podrían cambiar recuentos de filas | Fallo anterior a la 1.0 que esta no corrige (alinear por `primaryid` y `trimestre` cambiaría las tablas hijas, y la 1.0 no lo pide). A decidir con la 1.7 y la 1.8 (duplicados) |
 | Reaparecidos: un `caseid` eliminado que vuelve a aparecer en un trimestre posterior a su lista sale igual, sin suponer que la FDA lo reabrió | Se cuentan con el control `eliminado_reaparecido` (solo vigilado). Con la semántica B cambian 13 de 859.315 combinaciones, ninguna de forma material (3 con `a` ≥ 20, por la fragilidad del umbral). Los 33 vienen de listas de 2020Q2 a 2021Q3 | Decisión [ADR 0095](decisiones/0095-exclusion-total-tras-h7.md): se mantiene la regla (semántica A). Dictamen final, sección 6 |
-| Umbral duro frágil: `es_senal` exige PRR ≥ 2, y las señales con `a` ≥ 20 cercanas a 2 pueden cambiar de lado con un caso o una corrección pequeña | 152 señales con `a` ≥ 20 están menos de un 0,61 % por encima de PRR = 2 (dictamen final, sección 6). Con la semántica B, 3 de las 13 que cambian tienen `a` ≥ 20 | Fase 1, con la 1.4, 1.5 y 1.6: banda de tolerancia alrededor del umbral (F3 del dictamen final) |
+| Umbral duro frágil: `es_senal` exige PRR ≥ 2, y las señales con `a` ≥ 20 cercanas a 2 pueden cambiar de lado con un caso o una corrección pequeña | 152 señales con `a` ≥ 20 están menos de un 0,61 % por encima de PRR = 2 (dictamen final, sección 6). Con la semántica B, 3 de las 13 que cambian tienen `a` ≥ 20. Medido en la 1.4 (ejecución `20261229-51e71700`, `senales_prr_ror` v10): el 1,21 % de las marcas de PRR cae dentro de una banda de w = 0,05 en log2 alrededor del umbral, y el 2,44 % con w = 0,10 (por estratos, en «Señal según criterio BCPNN (1.4)») | Fase 1, con la 1.4 (medida), la 1.5 y la 1.6: banda de tolerancia alrededor del umbral (F3 del dictamen final) |
 | Casos que salen del análisis nacional: la última versión cae en un trimestre recodificado, en cualquier país (en el EEE, la versión queda como `EU`) | 133.312 casos en todos los países (medido en la 1.12). España, 1.411 (1,85 %); EE. UU., 76.708 (1,39 %). En 16 de los 40 países con ≥ 5.000 casos sale ≥ 2 %, y el máximo es ZA, con un 9,3 %. Los que salen tienen más graves que los que quedan (+2,8 pp en España y +9,5 en EE. UU.; en los 40, como mucho 6,7). Sumarlos movería ES − US 0,08 pp | Medido en la 1.12, sin tarea. Se cumple la condición preregistrada para recomendar una (≥ 2 % en algún país); la decide Santos (P5) |
 | Ventanas distintas al comparar: España usa 22 trimestres y el PRR global 24 | Afecta a la lectura de las 1.410 exclusivas de la versión 8 (comprobado con scripts/ciencia/consulta.py; antes de la 1.0, 1.443). Sin medir cuánto | Con la 1.6 |
 | España sin ROR | `geo_senales_espana` no tiene columnas de ROR | Con la 1.6 |

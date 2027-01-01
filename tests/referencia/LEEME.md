@@ -24,7 +24,7 @@ Se ejecutan, con el lanzador y sobre una base temporal: `ingesta_faers.py`; `cur
 - `muestra/faers_ascii_2025q{2,3}/ASCII/{DEMO,DRUG,REAC,OUTC,INDI,THER,RPSR}25Q{2,3}.txt`: la muestra. Ningún fichero pasa de 1024 KB.
 - `calcular_esperado.py`: calcula `esperado.json` con la biblioteca estándar, sin importar `src/`, `pyspark`, `scripts/` ni el generador. Lee la muestra partiendo por `$`, aplica la especificación de plata de este documento y la fórmula de `docs/criterio.md` con los umbrales de su tabla `criterio:valores`. `Fraction` en conteos, PRR, ROR y χ² y `Decimal` a 50 cifras en el IC; pasa a float solo al escribir. Antes de devolver nada contrasta N y cada fila con la tabla de diseño de abajo y, desde la 1.1, las filas de principio activo con la tabla «Casos de principio activo». Lee el diccionario de `muestra/rxnorm/` partiendo por tabulador y calcula la huella con `hashlib`, sin `src/ingesta/fuentes`. Se ejecuta con `python tests/referencia/calcular_esperado.py`; con `--d-corregida` imprime el resultado con d real + 0,5 y no escribe.
 - `calculo_independiente.py`: segundo cálculo, en pandas y en coma flotante, escrito aparte del esperado y sin importar `src/`, `pyspark`, `scripts/`, el generador ni `calcular_esperado.py`. Lee con `read_csv(sep="$", dtype=str, keep_default_na=False)` y convierte a mano solo el campo vacío en nulo, como Spark (la muestra tiene el país «NA»). `calcular(muestra, **reglas)` devuelve la estructura de `esperado.json` sin sus textos; cada regla es un argumento, que es lo que usan las mutaciones (abajo).
-- `esperado.json`: umbrales de `[senal]` y `trimestres_recodificados`; filas de bronce; agregados de plata (filas, `primaryid` distintos, roles, `drugname_norm`, `pt_norm`, sexo, edad, países, `nivel_geografico`, `geo_analizable` y las tablas de desenlace, indicación, terapia y fuente); oro con N, combinaciones, señales según el criterio PRR, ROR significativos, los dos a la vez y cada fila; los eliminados (`bronce.deleted` y `eliminados`: líneas con id, líneas vacías descartadas, `caseid` distintos, con y sin `DEMO`, reaparecidos, filas de `DEMO` y casos excluidos, y los casos de antes y de después de excluir; 1.0), en `drug_curado` (1.1) las distribuciones de `prod_ai_norm`, `rxcui_pa`, `principio_activo` y `pa_origen` y `pa_casos` (las filas de la tabla de principio activo), las edades `HR` convertidas y con unidad nula (1.0), el interruptor `d_corregida` (falso) y `fallos_fijados`: cada fallo conocido de `docs/criterio.md` que el esperado reproduce, con su regla, el inicio literal de su fila en «Fallos conocidos», su tarea destino y lo que deja en la muestra.
+- `esperado.json`: umbrales de `[senal]` y `trimestres_recodificados`; filas de bronce; agregados de plata (filas, `primaryid` distintos, roles, `drugname_norm`, `pt_norm`, sexo, edad, países, `nivel_geografico`, `geo_analizable` y las tablas de desenlace, indicación, terapia y fuente); oro con N, combinaciones, señales según el criterio PRR, ROR significativos, los dos a la vez, señales según el criterio BCPNN (`ic_significativas`, 1.4), su cruce con el criterio PRR (`cruce_ic_prr`) y cada fila, con `ic`, `ic025` e `ic_significativo` desde la 1.4; los eliminados (`bronce.deleted` y `eliminados`: líneas con id, líneas vacías descartadas, `caseid` distintos, con y sin `DEMO`, reaparecidos, filas de `DEMO` y casos excluidos, y los casos de antes y de después de excluir; 1.0), en `drug_curado` (1.1) las distribuciones de `prod_ai_norm`, `rxcui_pa`, `principio_activo` y `pa_origen` y `pa_casos` (las filas de la tabla de principio activo), las edades `HR` convertidas y con unidad nula (1.0), el interruptor `d_corregida` (falso) y `fallos_fijados`: cada fallo conocido de `docs/criterio.md` que el esperado reproduce, con su regla, el inicio literal de su fila en «Fallos conocidos», su tarea destino y lo que deja en la muestra.
 - `muestra/faers_ascii_2025q2/DELETED/DELETE25Q2.txt` y `muestra/faers_ascii_2025q3/Deleted/ADR25Q3DeletedCases.txt` (1.0): las listas de casos eliminados, solo con cifras, espacios y tabuladores. Un solo `caseid` repite `caseversion` entre trimestres, a propósito (el empate).
 - `muestra/rxnorm/` (1.1): diccionario de equivalencias sintético, con el formato de `data/diccionarios/rxnorm/` (16 `equivalencias_<h>.tsv` con la huella sha256 de la clave, `unidades.tsv` y `meta.json`, versión `sintetica`). Lo escribe el generador desde `DICCIONARIO` y `UNIDADES`; `tests/test_referencia.py` comprueba que pasa `equivalencias.verificar` y que es byte a byte lo que escribe `equivalencias.escribir`. Los principios activos y los RxCUI (99000x) son inventados. La prueba de extremo a extremo no lo copia a raw: apunta `PHARMASIGNAL_EQUIVALENCIAS` a esta carpeta.
 - `.gitattributes`: `muestra/** -text`, para que git no pase el CRLF de DRUG a LF (el `.gitattributes` de la raíz normaliza todo a LF).
@@ -80,7 +80,7 @@ Una línea por regla, con su origen en el commit `d8f2a9d`. Las de ingesta descr
 
 ## Oro
 
-Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py` ni de `desproporcion.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.4).
+Sale solo de `docs/criterio.md`, secciones «Tabla 2x2 y corrección» y «Señal global», con los umbrales de su tabla `criterio:valores` y el sospechoso primario de «Datos que entran». No se copia nada de `prr_ror.py` ni de `desproporcion.py`. Se reproduce el comportamiento actual, incluido el fallo conocido de d = d real − 1 (destino 1.5, ADR 0107).
 
 En la tabla de diseño, A, B y C son las casillas reales (antes de corregir): A, los reportes con el fármaco como `PS` y la reacción; B, los del fármaco sin la reacción; C, los de la reacción sin el fármaco; y D = N − A − B − C, todos sobre los reportes que forman al menos un par.
 
@@ -91,27 +91,31 @@ En la tabla de diseño, A, B y C son las casillas reales (antes de corregir): A,
 Margen: cada combinación está a más del 5 % de cada umbral, salvo el miembro de un par en el umbral de su par, que está a entre 1e-6 y el 0,5 %. Así, mover un umbral en su resolución cambia solo un miembro de su par.
 
 <!-- referencia:diseno:inicio -->
-| Caso | Fármaco y reacción | Qué aísla | A | B | C | D | `es_senal` | `ror_significativo` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1 | ALFA | Señal clara; lleva los casos de curación | 13 | 4 | 1 | 1012 | sí | sí |
-| S2 | BETA | a = 3 justo, señal por PRR y χ² | 3 | 1 | 1 | 1025 | sí | sí |
-| S3 | GAMMA | PRR < 2 con a ≥ 3 | 4 | 6 | 300 | 720 | no | no |
-| S4 | DELTA | PRR ≥ 2 y χ² < 4 | 3 | 1 | 319 | 707 | no | no |
-| S5 | EPSILON | `es_senal` sin `ror_significativo` | 3 | 1 | 283 | 743 | sí | no |
-| S6 | ETA | `ror_significativo` sin `es_senal` | 24 | 6 | 550 | 450 | no | sí |
-| S7 | THETA | a = 2: fuera de la tabla; con a ≥ 2 sería señal por PRR y χ² | 2 | 1 | 1 | 1026 | fuera | fuera (su IC supera 1) |
-| B0 | IOTA | b real = 0 | 4 | 0 | 3 | 1023 | sí | sí |
-| C0 | KAPPA | c real = 0 | 4 | 3 | 0 | 1023 | sí | sí |
-| P+ | LAMBDA | PRR justo por encima de 2 | 13 | 1 | 456 | 560 | sí | sí |
-| P− | MU | PRR justo por debajo de 2 | 13 | 1 | 457 | 559 | no | sí |
-| X+ | NU | χ² justo por encima de 4 | 3 | 1 | 298 | 728 | sí | no |
-| X− | XI | χ² justo por debajo de 4 | 3 | 1 | 299 | 727 | no | no |
-| I+ | OMICRON | IC inferior justo por encima de 1 | 11 | 2 | 546 | 471 | no | sí |
-| I− | PI | IC inferior justo por debajo de 1 | 11 | 2 | 547 | 470 | no | no |
-| H5 | OMEGA | a = 3 sin ningún eliminado en a, a + b ni a + c; lleva un `HR` y una edad sin unidad (1.0) | 3 | 1 | 1 | 1025 | sí | sí |
-| Testigo | RHO | Solo `PS`: con todos los roles, a = 4 | 2 | 0 | 2 | 1026 | fuera | fuera |
+| Caso | Fármaco y reacción | Qué aísla | A | B | C | D | `es_senal` | `ror_significativo` | `ic_significativo` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S1 | ALFA | Señal clara; lleva los casos de curación | 13 | 4 | 1 | 1012 | sí | sí | sí |
+| S2 | BETA | a = 3 justo, señal por PRR y χ² | 3 | 1 | 1 | 1025 | sí | sí | sí |
+| S3 | GAMMA | PRR < 2 con a ≥ 3 | 4 | 6 | 300 | 720 | no | no | no |
+| S4 | DELTA | PRR ≥ 2 y χ² < 4 | 3 | 1 | 319 | 707 | no | no | no |
+| S5 | EPSILON | `es_senal` sin `ror_significativo` | 3 | 1 | 283 | 743 | sí | no | no |
+| S6 | ETA | `ror_significativo` sin `es_senal` | 24 | 6 | 550 | 450 | no | sí | no |
+| S7 | THETA | a = 2: fuera de la tabla; con a ≥ 2 sería señal por PRR y χ² | 2 | 1 | 1 | 1026 | fuera | fuera (su IC supera 1) | fuera |
+| B0 | IOTA | b real = 0 | 4 | 0 | 3 | 1023 | sí | sí | sí |
+| C0 | KAPPA | c real = 0 | 4 | 3 | 0 | 1023 | sí | sí | sí |
+| P+ | LAMBDA | PRR justo por encima de 2 | 13 | 1 | 456 | 560 | sí | sí | sí |
+| P− | MU | PRR justo por debajo de 2 | 13 | 1 | 457 | 559 | no | sí | sí |
+| X+ | NU | χ² justo por encima de 4 | 3 | 1 | 298 | 728 | sí | no | no |
+| X− | XI | χ² justo por debajo de 4 | 3 | 1 | 299 | 727 | no | no | no |
+| I+ | OMICRON | IC inferior justo por encima de 1 | 11 | 2 | 546 | 471 | no | sí | no |
+| I− | PI | IC inferior justo por debajo de 1 | 11 | 2 | 547 | 470 | no | no | no |
+| H5 | OMEGA | a = 3 sin ningún eliminado en a, a + b ni a + c; lleva un `HR` y una edad sin unidad (1.0) | 3 | 1 | 1 | 1025 | sí | sí | sí |
+| I0+ | ALEPH | IC025 del BCPNN justo por encima de 0 (1.4) | 6 | 26 | 58 | 940 | sí | sí | sí |
+| I0− | GIMEL | IC025 del BCPNN justo por debajo de 0 (1.4) | 6 | 26 | 59 | 939 | sí | sí | no |
+| Testigo | RHO | Solo `PS`: con todos los roles, a = 4 | 2 | 0 | 2 | 1026 | fuera | fuera | fuera |
 
 En cada par cambian solo C (en una unidad) y la columna que decide su umbral: `es_senal` en PRR y χ², `ror_significativo` en el IC. La otra columna es igual en los dos miembros. En el código del generador los pares se escriben `P-`, `X-` e `I-`.
+
+**1.4, par I0± (D9 del plan, dictamen previo §6).** ALEPH (I0+) y GIMEL (I0−) tienen el mismo O = a = 6 y la misma B = 26; cambia C en una unidad (58 y 59), así que solo cambia E = (a + b)(a + c) / N con las casillas reales, y con ella el IC025 del BCPNN (Norén 2013, α = ½: IC = log2[(O + ½) / (E + ½)], IC025 = IC − δ(O)). Valores exactos con δ(6) = 1,375988966 (forma cerrada con erf, en `Decimal` a 50 cifras en `generar_muestra.py`): I0+ tiene IC = 1,385250577 e IC025 = +0,009261611; I0− tiene IC = 1,367349517 e IC025 = −0,008639449. Los dos están en las bandas [+0,005; +0,020] y [−0,020; −0,005] del dictamen, así que desplazar el umbral ±0,025 voltea exactamente un miembro (y ninguna otra combinación: la más cercana, MU, está a +0,0811 y todas las diseñadas están a más de 0,05 de cero); con la ecuación 13 (δ₁₃ − δ(6) = 0,0391 > 0,020) I0+ pasaría a IC−. Los dos dan `es_senal` (PRR 3,36 y 3,30; χ² 10,3 y 10,0, sin Yates) y `ror_significativo` (límite inferior 1,605 y 1,577) iguales, a más del 5 % de cada umbral, y entran en N = 1030 sustituyendo a 64 reportes de relleno; N y las casillas de las 16 combinaciones anteriores no cambian. `senales_prr_ror` pasa de 15 a 17 combinaciones (señales 8 → 10, ROR significativos 9 → 11 y los dos a la vez 6 → 8) y `senales_principio_activo` de 16 a 18. Cambian también, por el relleno que se desplaza, el reparto de países, sexos, edades y fechas de plata (p. ej. `DE` 72 → 71). Desde el paso 4, el pipeline y los dos oráculos calculan `ic`, `ic025` e `ic_significativo` (columna `ic_significativo` de la tabla de arriba, que `calcular_esperado.py` contrasta): son IC+ ALFA, BETA, IOTA, KAPPA, LAMBDA (+0,0840), MU (+0,0811), OMEGA y ALEPH; la IC− más cercana a cero, aparte de GIMEL, es ETA (−0,126). El cruce con el criterio PRR en `senales_prr_ror`: 7 con las dos marcas, 3 con señal PRR sin IC+ (EPSILON, NU y GIMEL), 1 con IC+ sin señal PRR (MU, a = 13) y 6 con ninguna.
 
 En ALFA, A = 13 incluye desde la 1.1 los tres reportes de «FARMACO ALFA .», «FARMACO ALFA-» y «FARMACO ALFA (50 MG», que hasta la 1.0 eran tres fármacos aparte en su C (10, 4, 4); C = 1 es uno de relleno. Ningún otro par fármaco-reacción pasa de a = 2.
 <!-- referencia:diseno:fin -->
@@ -185,16 +189,16 @@ Diccionario (claves en claro aquí; en disco, solo su huella): `prod_ai` → `pr
 
 ### Oro por principio activo (1.1, paso 7)
 
-`senales_principio_activo` según PA5, con la misma N (1030). Todas las filas `PS` de la tabla de diseño y de relleno son grafías sin principio activo, así que sus 15 combinaciones salen igual que en `senales_prr_ror`, con `unidad_tipo` = `sin_pa` y `unidad` = su `drugname_norm`. Las que cambian son las del bloque de principio activo; A, B, C y D son las casillas reales, como en «Diseño».
+`senales_principio_activo` según PA5, con la misma N (1030). Todas las filas `PS` de la tabla de diseño y de relleno son grafías sin principio activo, así que sus 17 combinaciones salen igual que en `senales_prr_ror`, con `unidad_tipo` = `sin_pa` y `unidad` = su `drugname_norm`. Las que cambian son las del bloque de principio activo; A, B, C y D son las casillas reales, como en «Diseño».
 
 <!-- referencia:oro_pa:inicio -->
-| Caso | `unidad_tipo` | `unidad` | `rxcui_pa` | Reacción | A | B | C | D | `es_senal` | `ror_significativo` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PU | `principio_activo` | `principio uno` | `990001` | `reaccion pa uno` | 5 | 2 | 0 | 1023 | sí | sí |
-| PT | `principio_activo` | `principio uno` | `990001` | `reaccion pa tres` | 2 | 5 | 5 | 1018 | fuera | fuera |
-| PR | `principio_activo` | `principio uno` | `990003` | `reaccion pa tres` | 2 | 0 | 5 | 1023 | fuera | fuera |
-| PC | `principio_activo` | `farmaco colision` | `990004` | `reaccion pa cuatro` | 2 | 0 | 2 | 1026 | fuera | fuera |
-| GC | `sin_pa` | `farmaco colision` | — | `reaccion pa cuatro` | 2 | 0 | 2 | 1026 | fuera | fuera |
+| Caso | `unidad_tipo` | `unidad` | `rxcui_pa` | Reacción | A | B | C | D | `es_senal` | `ror_significativo` | `ic_significativo` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PU | `principio_activo` | `principio uno` | `990001` | `reaccion pa uno` | 5 | 2 | 0 | 1023 | sí | sí | sí |
+| PT | `principio_activo` | `principio uno` | `990001` | `reaccion pa tres` | 2 | 5 | 5 | 1018 | fuera | fuera | fuera |
+| PR | `principio_activo` | `principio uno` | `990003` | `reaccion pa tres` | 2 | 0 | 5 | 1023 | fuera | fuera | fuera |
+| PC | `principio_activo` | `farmaco colision` | `990004` | `reaccion pa cuatro` | 2 | 0 | 2 | 1026 | fuera | fuera | fuera |
+| GC | `sin_pa` | `farmaco colision` | — | `reaccion pa cuatro` | 2 | 0 | 2 | 1026 | fuera | fuera | fuera |
 <!-- referencia:oro_pa:fin -->
 
 A mano: `principio uno` está en las filas `PS` de U1 a U5, T3 y T4 (7 reportes; U5 con dos filas `PS` cuenta una vez); `reaccion pa uno`, en U1 a U5 (5); `reaccion pa tres`, en T1 a T7 (7); `reaccion pa cuatro`, en C1 a C4 (4). PU: A = 5, B = 7 − 5 = 2, C = 5 − 5 = 0, D = 1030 − 7 = 1023; corregidas, 5,5, 2,5, 0,5 y 1022: PRR = (5,5 / 8) / (0,5 / 1022,5) = 1405,9375, ROR = 5,5 · 1022 / (2,5 · 0,5) = 4496,8 y χ² = 1030 · (5621 − 1,25)² / (8 · 1022,5 · 6 · 1024,5) ≈ 646,93: señal según el criterio PRR y con ROR significativo. Contando filas en vez de reportes, A sería 6. PT: T3 y T4 (A = 2, fuera). PC y GC (D2): `farmaco colision` como principio activo (C3 y C4) y como grafía sin principio activo (C1 y C2) son dos unidades con A = 2, fuera de la tabla; fundidas tendrían A = 4 y entrarían. PR (revisión de método de la 1.1): `principio uno` con el RxCUI 990003 está en T5 y T6 (2 reportes, los dos con `reaccion pa tres`): A = 2, B = 0, C = 7 − 2 = 5, D = 1030 − 7 = 1023, fuera de la tabla. PU y PT no cambian. Si la unidad fuera solo el nombre, sin el RxCUI, `principio uno` tendría 9 reportes (U1 a U5 y T3 a T6): con `reaccion pa tres`, A = 4 (T3 a T6) y entraría; PU tendría B = 4. Por grafía ninguna combinación del bloque llega a A = 3.
@@ -225,31 +229,31 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 <!-- referencia:mutaciones:inicio -->
 | Id | Argumento de `calcular` | Modela (fichero y regla) | Cifra que mueve: antes → después |
 | --- | --- | --- | --- |
-| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:212` | P+ (LAMBDA) `es_senal`: sí → no; señales 8 → 7 |
-| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:212` | P− (MU) `es_senal`: no → sí; señales 8 → 9 |
-| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `desproporcion.py:214` | X+ (NU) `es_senal`: sí → no |
-| `chi2-` | `chi2_min` = 4 · 0,995 | `desproporcion.py:214` | X− (XI) `es_senal`: no → sí |
-| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:216-217` | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 9 → 8 |
-| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:216-217` | I− (PI) `ror_significativo`: no → sí; 9 → 10 |
-| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:151` y `:213` | Combinaciones 15 → 9 (salen S2, S4, S5, X+, X− y H5) |
-| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:151` y `:213` | Combinaciones 15 → 20 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
-| `sin_correccion` | `correccion` = 0 | +0,5 en `desproporcion.py:161-167` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 8 → 10 y todos los valores |
-| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:165-167`, fallo conocido con destino 1.4 | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 15 combinaciones |
-| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² en `desproporcion.py:197-205` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 15 χ² |
-| `chi2_yates` | `yates` = verdadero | χ² sin Yates en `desproporcion.py:197-205` | X+ (NU) `es_senal`: sí → no (también S5); señales 8 → 6 y todos los χ² |
-| `n_demo_curado` | `n_base` = `"demo"` | N en `desproporcion.py:109` | N: 1030 → 1039 (los 9 reportes sin pares) |
-| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `desproporcion.py:93-104`, y `countDistinct` en `:129-138`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
-| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:93` | RHO entra con a = 4,5 (4 reales); combinaciones 15 → 16 |
+| `prr+` | `prr_min` = 2 · 1,005 | `senal.prr_min` en `src/analisis/desproporcion.py:calcular_senales` (`es_senal`) | P+ (LAMBDA) `es_senal`: sí → no; señales 10 → 9 |
+| `prr-` | `prr_min` = 2 · 0,995 | `desproporcion.py:calcular_senales` (`es_senal`) | P− (MU) `es_senal`: no → sí; señales 10 → 11 |
+| `chi2+` | `chi2_min` = 4 · 1,005 | `senal.chi2_min` en `desproporcion.py:calcular_senales` (`es_senal`) | X+ (NU) `es_senal`: sí → no |
+| `chi2-` | `chi2_min` = 4 · 0,995 | `desproporcion.py:calcular_senales` (`es_senal`) | X− (XI) `es_senal`: no → sí |
+| `ic+` | `ror_ic_inf_umbral` = 1,005 | `senal.ror_ic_inf_umbral` en `desproporcion.py:calcular_senales` (`ror_significativo`) | I+ (OMICRON) `ror_significativo`: sí → no; ROR significativos 11 → 10 |
+| `ic-` | `ror_ic_inf_umbral` = 0,995 | `desproporcion.py:calcular_senales` (`ror_significativo`) | I− (PI) `ror_significativo`: no → sí; 11 → 12 |
+| `casos_min+1` | `casos_min` = 4 | `senal.casos_min` en `desproporcion.py:calcular_senales` (filtro de combinaciones y `es_senal`) | Combinaciones 17 → 11 (salen S2, S4, S5, X+, X− y H5) |
+| `casos_min-1` | `casos_min` = 2 | `desproporcion.py:calcular_senales` (filtro de combinaciones y `es_senal`) | Combinaciones 17 → 22 (entran S7 y RHO, las dos señal, y los tres pares con a = 2 de los casos de principio activo) |
+| `sin_correccion` | `correccion` = 0 | +0,5 de la corrección de continuidad en `desproporcion.py:calcular_senales` | B0 (IOTA) `ror_significativo`: sí → no (b = 0 da ROR infinito y un IC sin definir); señales 10 → 12 y todos los valores |
+| `d_corregida` | `d_corregida` = verdadero | d en `desproporcion.py:calcular_senales`, fallo conocido con destino 1.5 (ADR 0107) | d de S2 (BETA): 1024 → 1025,5, y todas las medidas de las 17 combinaciones |
+| `chi2_n_mas_medio` | `chi2_n_extra` = 0,5 | N del χ² (`chi2`) en `desproporcion.py:calcular_senales` | χ² de S2 (BETA): 502,592989 → 502,836960, y los 17 χ² |
+| `chi2_yates` | `yates` = verdadero | χ² (`chi2`) sin Yates en `desproporcion.py:calcular_senales` | X+ (NU) `es_senal`: sí → no (también S5); señales 10 → 8 y todos los χ² |
+| `n_demo_curado` | `n_base` = `"demo"` | N en `desproporcion.py:contar_n` | N: 1030 → 1039 (los 9 reportes sin pares) |
+| `contar_filas` | `contar` = `"filas"` | Pares distintos dentro del reporte, `desproporcion.py:pares_por_caso`, y `countDistinct` en `desproporcion.py:calcular_senales`: se cuentan filas de pares y no reportes. Quitar solo los `.distinct()` no movería nada, porque `countDistinct` ya cuenta reportes | a de S1 (ALFA): 13,5 → 16,5, por el reporte con `PS` y reacción repetidos |
+| `todos_los_roles` | `roles` = todos | Solo `PS` en `desproporcion.py:pares_por_caso` | RHO entra con a = 4,5 (4 reales); combinaciones 17 → 18 |
 | `sin_deduplicar` | `deduplicar` = falso | `src/curacion/curar_demo.py:56-65` | N: 1030 → 1033 (vuelven la v9, la v1 con ZETA y la v1 de ES), y a, b y c de ALFA |
 | `caseversion_texto` | `caseversion_texto` = verdadero | `curar_demo.py:57` y `:62` | a de S1 (ALFA): 13,5 → 12,5 (queda la v9 y no la v10) |
 | `sin_alinear` | `alinear` = falso | `src/curacion/curar_drug.py:71` y `src/curacion/curar_reac.py:63` | THETA entra con a = 3,5 (3 reales, con la huérfana); N 1030 → 1039 (3 versiones antiguas, la huérfana y 5 reportes de eliminados) |
 | `sin_parentesis` | `quitar_parentesis` = falso | `curar_drug.py:104` (paréntesis cerrados de R2) | a de S1 (ALFA): 13,5 → 11,5 (R5 deja «(50 mg» y «(comprimidos) (10 mg»); N 1030 → 1032 («(50 MG)» y «(10 MG).» dejan de descartarse) |
-| `pt_sin_minusculas` | `pt_minusculas` = falso | `curar_reac.py:75` | Las 15 reacciones pasan a mayúsculas y ALFA se parte: `farmaco alfa` con `REACCION ALFA` tiene a = 11,5 |
+| `pt_sin_minusculas` | `pt_minusculas` = falso | `curar_reac.py:75` | Las 17 reacciones pasan a mayúsculas y ALFA se parte: `farmaco alfa` con `REACCION ALFA` tiene a = 11,5 |
 | `trimestres_recodificados_vacio` | `trimestres_recodificados` = `[]` | `curar_geografia.py:90-94` | `geo_analizable` verdadero: 517 → 1039 (solo plata) |
-| `sin_eliminados` | `excluir_eliminados` = falso | E1, antes de `curar_demo.py:56-65` (1.0) | N: 1030 → 1034 (vuelven E1, E2, E3 y el reaparecido); ALFA: a 13,5 → 15,5; señales 8 → 10 |
+| `sin_eliminados` | `excluir_eliminados` = falso | E1, antes de `curar_demo.py:56-65` (1.0) | N: 1030 → 1034 (vuelven E1, E2, E3 y el reaparecido); ALFA: a 13,5 → 15,5; señales 10 → 12 |
 | `hr_sin_convertir` | `hr_a_anos` = falso | D2, `HR` (1.0): `curar_demo.py:70-78` | `age_hr_convertidas` 59 → 0 y las `age_years` nulas 461 → 520 |
 | `horas_8766` | `horas_por_anio` = 8766 | divisor de `HR` (1.0) | la edad de 36 horas: 36 / 8760 = 0,004109589 → 0,004106776 (un reporte menos con el valor del esperado) |
-| `empate_trimestre_asc` | `desempate_trimestre` = `"asc"` | desempate de D1 (1.0) | el empate de `caseversion` queda con 2025q2 (FR) y no con 2025q3 (DE): DE 72 → 71 y FR 71 → 72 |
+| `empate_trimestre_asc` | `desempate_trimestre` = `"asc"` | desempate de D1 (1.0) | el empate de `caseversion` queda con 2025q2 (FR) y no con 2025q3 (DE): DE 71 → 70 y FR 71 → 72 |
 | `r2_sin_cerrar` | `parentesis_sin_cerrar` = falso | R2 de la 1.1 | a de S1 (ALFA): 13,5 → 12,5 («FARMACO ALFA (50 MG» vuelve a ser `farmaco alfa (50 mg`) |
 | `r5_puntuacion_1_0` | `cola_no_alfanumerica` = falso (`[.,;]+$`) | R5 de la 1.1 | a de S1 (ALFA): 13,5 → 12,5 («FARMACO ALFA-» vuelve a ser `farmaco alfa-`) |
 | `r6_sin_recorte_final` | `recorte_final` = falso | R6 de la 1.1 | a de S1 (ALFA): 13,5 → 12,5 («\tFarmaco Alfa» queda como ` farmaco alfa`) |
@@ -263,9 +267,14 @@ Cada mutación modela una regla del pipeline como un argumento de `calcular()` e
 | `conflicto_sin_marcar` | `marcar_conflicto` = falso | PA3 | `pa_origen` `conflicto`: 1 → ninguno (U4 pasa a `prod_ai`) |
 | `pa_solo_ps` | `pa_roles` = solo `PS` | PA1, todos los roles | `pa_origen` `prod_ai`: 9 → 8 (la fila `SS` de U1) |
 | `campos_mezclados` | `campo_separado` = falso | PA2, solo el campo `drugname_norm` | `pa_origen` `conflicto`: 1 → 2 (U3 empareja con el señuelo) |
-| `contar_filas_pa` | `contar` = `"filas"` | Pares distintos por reporte también por principio activo (PA5, amenaza 5 del dictamen previo de la 1.1), `desproporcion.py:93-104` | a de PU (`principio uno` con `reaccion pa uno`): 5,5 → 6,5 (U5 tiene dos filas `PS` con ese principio activo) |
+| `contar_filas_pa` | `contar` = `"filas"` | Pares distintos por reporte también por principio activo (PA5, amenaza 5 del dictamen previo de la 1.1), `desproporcion.py:pares_por_caso` | a de PU (`principio uno` con `reaccion pa uno`): 5,5 → 6,5 (U5 tiene dos filas `PS` con ese principio activo) |
 | `unidad_sin_tipo` | `unidad_con_tipo` = falso | PA5, `unidad_tipo` (D2), `src/analisis/desproporcion.py:con_unidad_pa`; la unidad es solo el nombre, sin tipo ni RxCUI | `farmaco colision` con `reaccion pa cuatro` entra con a = 4,5 (PC y GC fundidas) |
 | `unidad_sin_rxcui` | `unidad_con_rxcui` = falso | PA5, `rxcui_pa` en la clave (revisión de método de la 1.1), `desproporcion.py:CLAVE_PA` y `con_unidad_pa` | `principio uno` con `reaccion pa tres` entra con a = 4,5 (PT y PR fundidas) |
+| `ic025+` | `ic025_umbral` = 0 + 0,025 | `senal.ic025_umbral` en `desproporcion.py:columnas_bcpnn` (1.4) | I0+ (ALEPH) `ic_significativo`: sí → no; señales BCPNN 8 → 7 |
+| `ic025-` | `ic025_umbral` = 0 − 0,025 | `desproporcion.py:columnas_bcpnn` | I0− (GIMEL) `ic_significativo`: no → sí; 8 → 9 |
+| `ic_sin_contraccion` | `ic_alfa` = 0 | +½ en O y en E del IC, `desproporcion.py:columnas_bcpnn` (δ sigue con O + ½) | I0− (GIMEL) `ic_significativo`: no → sí, y todos los `ic` e `ic025` |
+| `ic_celdas_corregidas` | `ic_celdas_corregidas` = verdadero | O y E con las casillas corregidas (D4), es decir, el IC calculado después de la corrección de 0,5 en `desproporcion.py:calcular_senales` | I0− (GIMEL) `ic_significativo`: no → sí, y todos los `ic` |
+| `ic025_aproximado` | `ic025_ecuacion_13` = verdadero | δ exacta (ADR 0103) cambiada por la ecuación 13 de Norén et al. (2013) en `desproporcion.py:delta_ic025` | I0+ (ALEPH) `ic_significativo`: sí → no (δ₁₃(6) − δ(6) = 0,0391 > 0,0093), y todos los `ic025` |
 <!-- referencia:mutaciones:fin -->
 
 ## Mutaciones reales
@@ -301,3 +310,11 @@ Código de cada ejecución: el del pipeline, igual que en `main` (`77dd4bd`), co
 - `prod_ai_norm` (R8) y la clave de `rxnorm.clave_prod_ai` coinciden en todo lo que la muestra ejercita. Difieren en un `prod_ai` con un componente de caracteres de control: aquí la clave entera es nula (todo o nada), y `clave_prod_ai` descarta ese componente y se queda con el resto.
 - Un principio activo agrupado no dice nada de causalidad, y una combinación no se reparte entre sus componentes.
 - Revisión de método de la 1.1: el diccionario real tiene dos nombres con dos RxCUI (`betamethasone`, 1514 y 1007039; `meningococcal group B vaccine`, 1593128 y 1601401), que con la clave (`unidad_tipo`, `unidad`) se fundían. La clave de `senales_principio_activo` pasa a (`unidad_tipo`, `unidad`, `rxcui_pa`), con `rxcui_pa` nulo en `sin_pa`. En la muestra, 990003 se llama ahora `principio uno` (caso PR); cambian `esperado.json` (la columna `rxcui_pa` en oro y el nombre de T5 y T6 en plata) y la huella, en el mismo commit. Las cifras de `senales_prr_ror` no cambian.
+
+## Estado de la 1.4 (pasos 2 y 4)
+
+- La muestra lleva el par I0± (ALEPH y GIMEL, ver «Diseño»): `generar_muestra.py` comprueba con `Decimal` (forma cerrada con erf, δ por bisección) que el IC025 de I0+ está en [+0,005; +0,020] y el de I0− en [−0,020; −0,005], que ninguna otra combinación diseñada está a menos de 0,05 de cero y que los dos miembros comparten `es_senal` y `ror_significativo`. En el paso 2 era solo diseño; el paso 4 (abajo) añade el cálculo.
+- `esperado.json` se regeneró con `calcular_esperado.py`; cambian las cifras de oro (15 → 17 combinaciones en `senales_prr_ror` y 16 → 18 en `senales_principio_activo`) y el reparto de plata por el relleno desplazado. Las cifras de «Mutaciones» que cambian están actualizadas arriba; las de «Mutaciones reales» son las de la 0.5 y no se han vuelto a ejecutar.
+- La prueba de extremo a extremo (`pytest tests/test_referencia_pipeline.py -q --referencia`, con el lanzador y su candado, 335 s, MemAvailable mínimo 16,0 GB) pasa con la muestra y el esperado nuevos. La huella (`huella.json`) se regeneró con `--huella-nueva` fuera del repo y se sustituyó a mano; solo cambian hashes de tablas de plata y de oro. Cambiará de nuevo en el paso 4, con las columnas BCPNN.
+- **Paso 4.** `src/analisis/desproporcion.py` calcula `ic`, `ic025` e `ic_significativo` en las dos tablas de oro (`columnas_bcpnn`, con δ(a) exacta en el driver y unida con broadcast; ADR 0103). Los dos oráculos las calculan aparte: `calcular_esperado.py` con la forma cerrada con erf en `Decimal` invertida por Newton (el generador usa la misma forma por bisección) y `calculo_independiente.py` con la forma cerrada en coma flotante (`math.erf`) invertida por bisección; el pipeline, con la serie y la fracción continua de la gamma regularizada y Newton. `ic` e `ic025` se comparan con tolerancia **absoluta** de 1e-9 (`TOLERANCIA_IC` en `calculo_independiente.py`), porque cruzan el cero. Las tablas «Diseño» y «Oro por principio activo» llevan la columna `ic_significativo`, que `calcular_esperado.py` contrasta. Entran las cinco mutaciones BCPNN del modelo en pandas (arriba); las reales (`ic025_aproximado` e `ic_celdas_corregidas`) son el paso 6. Las cifras de oro que ya existían no cambian: el esperado solo añade columnas y recuentos. La huella se regeneró otra vez con `--huella-nueva` fuera del repo y se sustituyó a mano: solo cambian `senales_prr_ror` y `senales_principio_activo` (columnas, esquema y hashes de filas; el número de filas no). La prueba de extremo a extremo pasa con el esperado nuevo (20 pasan y 7 se saltan, 326 s, MemAvailable mínimo 16,1 GB), así que el pipeline da `ic` e `ic025` a menos de 1e-9 del oráculo `Decimal` en las 17 + 18 filas de oro.
+- **Paso 6 (29/12/2026).** Las dos mutaciones reales del BCPNN se ejecutaron sobre el código de `7032b7d` y las dos se detectan, con el lanzador en código 0 y las cifras previstas movidas (`pytest tests/test_referencia_pipeline.py -q --referencia-mutaciones -k "ic025_aproximado or ic_celdas_corregidas or arbol_de_trabajo"`, 5 pasan, 817 s; el árbol de trabajo queda igual). `ic025_aproximado` (ecuación 13 en lugar de δ exacta): cambian 43 cifras del esperado y 2 tablas de la huella, entre ellas ALEPH `ic_significativo`; 417 s, MemAvailable mínimo 17,1 GB. `ic_celdas_corregidas` (O y E con las casillas corregidas): cambian 78 cifras y 2 tablas, entre ellas GIMEL `ic_significativo`; 397 s, MemAvailable mínimo 15,7 GB. Las otras cuatro mutaciones reales, las de la tabla, no se han repetido.
