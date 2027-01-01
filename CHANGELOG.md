@@ -5,6 +5,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Se p
 ## [Sin publicar]
 
 ### Añadido
+- Fase `duplicados` (1.7, ADR 0109): mide candidatos a copia entre remitentes distintos sobre la plata, sin tocar las tablas de señales y con salida en `data/_base_1.7/`. Ejecución `20270101-b60d0158`: 3.226.174 casos evaluables y 579.570 candidatos sobrantes (N1 + N2). Son candidatos, no duplicados; no hay tasa hasta etiquetar.
+- Fichas para revisar y validación de etiquetas en `src/analisis/duplicados_revision.py` (1.7). Las 200 etiquetas son de Santos y aún no existen.
+- Precisiones A1 a A3 del científico en el dictamen previo de la 1.7 (anexo del 01/01/2027), fijadas antes de la primera ejecución con datos (1.7).
 - Medida de la 1.4 sobre datos reales (ejecución `20261229-51e71700`): N 8.730.721 y 859.334 combinaciones sin cambio en las señales PRR (455.796); 380.258 señales según criterio BCPNN, 361.334 de ellas también PRR. Script `scripts/ciencia/medir_1_4.py` (7032b7d) y salida en `outputs/medida_1.4_20261229-51e71700.json` (1.4).
 - `scripts/comparar_tablas.py`, modo `cruzar --columnas-nuevas`, para medir H1 con `ic`, `ic025` e `ic_significativo` (002795a, fd14b0d) (1.4).
 - Dictamen final del científico de la 1.4, en `docs/ciencia/` (1.4).
