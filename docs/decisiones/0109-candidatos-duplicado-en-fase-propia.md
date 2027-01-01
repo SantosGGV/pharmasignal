@@ -1,4 +1,4 @@
-# 0107 · Candidatos a duplicado en una fase propia, con la base leída y fichas locales
+# 0109 · Candidatos a duplicado en una fase propia, con la base leída y fichas locales
 
 - Fecha: 2026-12-31 · Tarea: 1.7 · Estado: aceptada (decidida por el equipo) · Agente que la tomó: arquitecto
 
