@@ -7,12 +7,18 @@ Los casos cubren las variantes del remitente y del país, EU con el EEE, menores
 de 2 años, edades DEC, nulos, fechas a 0–40 días y a los desfases del azar, un
 bloque de más de 1.000 casos que se parte sin perder pares y otro que se excluye
 (con relleno bastante para que los afectados no pasen del 0,5 % de E).
+
+Aparte, una tabla de casos con el resultado escrito a mano (condición 2 del
+dictamen previo). El script se ejecuta desde una copia del código en una carpeta
+temporal, para que la copia versionada de las etiquetas del repositorio no lo
+pare. Las dos pruebas del oráculo no lanzan Spark.
 """
 
 import json
 import os
 import random
 import re
+import shutil
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from pathlib import Path
@@ -126,8 +132,18 @@ def _escribir_plata(base, casos, relleno):
              columna: pa.array([v for _, v in filas], pa.string())}))
 
 
-def _lanzar(base):
-    """La fase «duplicados» con el lanzador y su candado, en la base temporal."""
+def _copiar_codigo(destino):
+    """src/ y config.toml en «destino»: para el script, la raíz del repositorio es esa
+    carpeta y no ve la copia versionada de las etiquetas del repositorio real."""
+    shutil.copytree(config.RAIZ_REPO / "src", destino / "src",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(config.RAIZ_REPO / "config.toml", destino / "config.toml")
+    return destino
+
+
+def _lanzar(base, codigo):
+    """La fase «duplicados» con el lanzador y su candado, en la base temporal y con
+    el script de la copia del código."""
     if memoria_disponible_gb() < config.REFERENCIA_MEMORIA_MIN_GB:
         pytest.fail("Memoria disponible insuficiente: espera y repite; no se fuerza.", pytrace=False)
 
@@ -135,13 +151,15 @@ def _lanzar(base):
         return str(base / Path(ruta).relative_to(config.BASE))
 
     fase = next(f for f in config.LANZADOR_FASES if f["nombre"] == "duplicados")
-    fase = {**fase, "entrada": [aqui(r) for r in fase["entrada"]],
+    scripts = [str(codigo / Path(s).relative_to(config.RAIZ_REPO)) for s in fase["scripts"]]
+    fase = {**fase, "scripts": scripts, "entrada": [aqui(r) for r in fase["entrada"]],
             "salida": [aqui(r) for r in fase["salida"]]}
     with pytest.MonkeyPatch.context() as mp:
         for nombre in [n for n in os.environ if n.startswith("GIT_")]:
             mp.delenv(nombre)
         mp.setenv("PHARMASIGNAL_BASE", str(base))
         rc = lanzador.main(["--solo", "duplicados"], fases=[fase], fuera=[], base=base,
+                           raiz_repo=codigo, raiz_scripts=codigo / "src",
                            logs=aqui(config.RUTAS_LOGS), ejecuciones=aqui(config.RUTAS_EJECUCIONES))
     return rc, Path(aqui(config.RUTAS_REVISION))
 
@@ -182,6 +200,18 @@ class Oraculo:
         d = 7 if ventana else 0
         return sum(self.sub[k, c["sexo"], c["edad"][2] // 24, c["fecha"] + timedelta(days=i)]
                    for i in range(-d, d + 1)) > TOPE
+
+    def afectados(self):
+        """{grupo: casos} de los cuatro grupos del anexo A2."""
+        grupos = {g: set() for g in ("partir_dia", "partir_ventana", "excluir_dia", "excluir_ventana")}
+        for c in self.e:
+            for k in self.claves(c):
+                for nombre, ventana in (("dia", False), ("ventana", True)):
+                    if not self.informado(c) and self.partido(c, k, ventana):
+                        grupos[f"partir_{nombre}"].add(c["caso"])
+                    if self.excluido(c, k, ventana):
+                        grupos[f"excluir_{nombre}"].add(c["caso"])
+        return grupos
 
     def bloqueados(self, a, b, ventana):
         """True si ninguna clave común deja comparar el par."""
@@ -282,13 +312,18 @@ class Oraculo:
                 mejores[despues["caso"]] = (clave, antes, regla)
         return {str(c): (str(a["caso"]), regla) for c, (_, a, regla) in mejores.items()}
 
-    def casi(self):
+    def casi(self, sin_sobrantes=True):
+        """Anexo A1: un sobrante (S1 o S2) no puede ser el caso posterior; sí el
+        precedente. Con sin_sobrantes=False, lo que saldría sin esa exclusión."""
+        sobran = set(self.precedentes(self.pares())) if sin_sobrantes else set()
         por_clave = defaultdict(list)
         for c in self.e:
             for k in self.claves(c):
                 por_clave[k].append(c)
         salida = []
         for x in sorted(self.e, key=lambda c: reglas.huella_orden(SEMILLA, c["caso"])):
+            if str(x["caso"]) in sobran:
+                continue
             mejor = None
             for k in self.claves(x):
                 for y in por_clave[k]:
@@ -308,6 +343,161 @@ class Oraculo:
         return salida
 
 
+def test_el_oraculo_no_da_como_casi_a_un_sobrante():
+    # 2 y 3 son iguales entre sí (3 sobra) y los dos están a 10 días de 1.
+    casos = [_caso(1, init=date(2021, 1, 1)),
+             _caso(2, rem=REMITENTES[9], fecha=INICIO + timedelta(days=10), init=date(2021, 2, 1)),
+             _caso(3, rem=REMITENTES[2], fecha=INICIO + timedelta(days=10), init=date(2021, 3, 1))]
+    o = Oraculo(casos, 0)
+    assert o.precedentes(o.pares()) == {"3": ("2", "S1")}
+    assert o.casi() == [("2", "1")]
+    assert sorted(o.casi(sin_sobrantes=False)) == [("2", "1"), ("3", "1")]
+
+
+def test_el_oraculo_admite_un_sobrante_como_precedente():
+    # 2 sobra (copia de 1) y es el precedente de 3, que está a 10 días.
+    casos = [_caso(1, init=date(2021, 1, 1), sexo="F"),
+             _caso(2, rem=REMITENTES[9], init=date(2021, 2, 1)),
+             _caso(3, rem=REMITENTES[2], fecha=INICIO + timedelta(days=10), init=date(2021, 3, 1))]
+    o = Oraculo(casos, 0)
+    assert o.precedentes(o.pares()) == {"2": ("1", "S1")}
+    # De los dos precedentes posibles de 3, empatan y gana el más antiguo.
+    assert o.casi() == [("3", "1")]
+    casos[0]["rem"] = casos[2]["rem"]
+    o = Oraculo(casos, 0)
+    assert o.precedentes(o.pares()) == {"2": ("1", "S1")} and o.casi() == [("3", "2")]
+
+
+# ── Tabla de casos escrita a mano (condición 2 del dictamen previo) ───────────
+
+def _meses(m):
+    return (m / 12, "YR", m)
+
+
+def _en(dias):
+    return INICIO + timedelta(days=dias)
+
+
+def _pais(codigo):
+    return (codigo, None, codigo)
+
+
+def _iguales(k):
+    """k casos iguales, cada uno de un remitente: sobran k − 1, todos con el primero."""
+    remitentes = [REMITENTES[i] for i in (0, 2, 6, 7, 9)]
+    return [{"rem": r} for r in remitentes[:k]], {i: (0, "S1") for i in range(1, k)}
+
+
+OTRO = {"rem": REMITENTES[9]}
+S1, S2, NADA = {1: (0, "S1")}, {1: (0, "S2")}, {}
+
+
+def _dos(a=None, b=None, esperado=S1):
+    """Un caso base (30 años, F, US, INICIO) y otro de otro remitente, con cambios."""
+    return [a or {}, {**OTRO, **(b or {})}], esperado
+
+
+def _edades(x, y, esperado):
+    return _dos({"edad": _meses(x)}, {"edad": _meses(y)}, esperado)
+
+
+# nombre: ([cambios sobre el caso base, en orden de llegada], {posterior: (precedente, regla)})
+# Los fármacos y las reacciones llevan el nombre delante: cada fila solo casa consigo misma.
+TABLA = {
+    "iguales_2": _iguales(2),
+    "iguales_3": _iguales(3),
+    "iguales_5": _iguales(5),
+    "mismo_remitente": _dos(b={"rem": REMITENTES[1]}, esperado=NADA),
+    # Un fallo pasa por la relajada; dos no pasan.
+    "fallo_fecha": _dos(b={"fecha": _en(1)}, esperado=S2),
+    "fallo_sexo_nulo": _dos(b={"sexo": None}, esperado=S2),
+    "fallo_edad_nula": _dos(b={"edad": (None, None, None)}, esperado=S2),
+    "edad_en_decadas": _dos(b={"edad": (30.0, "DEC", None)}, esperado=S2),
+    "dos_fecha_y_sexo": _dos(b={"fecha": _en(1), "sexo": None}, esperado=NADA),
+    "dos_fecha_y_edad": _dos(b={"fecha": _en(1), "edad": _meses(372)}, esperado=NADA),
+    "dos_sexo_y_edad": _dos({"sexo": None}, {"edad": (None, None, None)}, NADA),
+    "sexos_distintos": _dos(b={"sexo": "M"}, esperado=NADA),
+    # País.
+    "eu_es": _dos({"pais": _pais("EU")}, {"pais": _pais("ES")}),
+    "eu_us": _dos({"pais": _pais("EU")}, {"pais": _pais("US")}, NADA),
+    # Edad en meses.
+    "edad_11": _edades(360, 371, S1),
+    "edad_12": _edades(360, 372, S2),
+    "edad_23": _edades(360, 383, S2),
+    "edad_24": _edades(360, 384, NADA),
+    "menores_1": _edades(10, 11, S1),
+    "menores_2": _edades(10, 12, S2),
+    "menores_3": _edades(10, 13, S2),
+    "menores_4": _edades(10, 14, NADA),
+    # Fecha. A 8 días ya no es candidato (sí casi-candidato).
+    "fecha_7": _dos(b={"fecha": _en(7)}, esperado=S2),
+    "fecha_8": _dos(b={"fecha": _en(8)}, esperado=NADA),
+    # Jaccard justo en 0,5 (1 común de 2 en total) y por debajo (1 de 3).
+    "jaccard_farmacos_en_05": _dos(b={"farmacos": ["f1", "f2"]}),
+    "jaccard_farmacos_bajo_05": _dos(b={"farmacos": ["f1", "f2", "f3"]}, esperado=S2),
+    "jaccard_reacciones_en_05": _dos(b={"reacciones": ["r1", "r2"]}),
+    "jaccard_reacciones_bajo_05": _dos(b={"reacciones": ["r1", "r2", "r3"]}, esperado=S2),
+    # Relajada: comunes / tamaño del menor de los fármacos, justo en 0,5 y por debajo.
+    "solape_farmacos_en_05": _dos({"farmacos": ["f1", "f2"]}, {"farmacos": ["f1", "f3"]}, S2),
+    "solape_farmacos_bajo_05": _dos({"farmacos": ["f1", "f2", "f3"]},
+                                    {"farmacos": ["f1", "f4", "f5"]}, NADA),
+    "sin_reaccion_comun": _dos(b={"reacciones": ["r2"]}, esperado=NADA),
+    # El tercero sobra (copia del segundo): no es casi-candidato del primero (anexo A1).
+    "a1_sobrante": ([{}, {**OTRO, "fecha": _en(10)}, {"rem": REMITENTES[2], "fecha": _en(10)}],
+                    {2: (1, "S1")}),
+}
+# (posterior, precedente) de los casi-candidatos de la tabla.
+CASI_A_MANO = {"fecha_8": (1, 0), "a1_sobrante": (1, 0)}
+
+
+def _casos_de_la_tabla():
+    casos, ids = [], {}
+    for nombre, (cambios, _) in TABLA.items():
+        ids[nombre] = []
+        for campos in cambios:
+            n = 100 + len(casos)
+            caso = _caso(n, **{"init": date(2021, 6, 1) + timedelta(days=n), **campos})
+            for campo in ("farmacos", "reacciones"):
+                caso[campo] = [f"{nombre}_{v}" for v in caso[campo]]
+            casos.append(caso)
+            ids[nombre].append(str(n))
+    return casos, ids
+
+
+@pytest.fixture(scope="module")
+def codigo(tmp_path_factory):
+    return _copiar_codigo(tmp_path_factory.mktemp("codigo"))
+
+
+@pytest.fixture(scope="module")
+def tabla(tmp_path_factory, codigo):
+    base = tmp_path_factory.mktemp("tabla")
+    casos, ids = _casos_de_la_tabla()
+    _escribir_plata(base, casos, 0)
+    rc, revision = _lanzar(base, codigo)
+    assert rc == 0, "la fase falló: mira el log en la base temporal"
+    return revision, ids
+
+
+@referencia
+@pytest.mark.parametrize("nombre", TABLA)
+def test_tabla_de_casos(tabla, nombre):
+    revision, ids = tabla
+    propios = ids[nombre]
+    obtenido = {propios.index(f["caseid"]): (propios.index(f["caseid_precedente"]), f["estrato"])
+                for f in _filas(revision, "duplicados_sobrantes") if f["caseid"] in propios}
+    assert obtenido == TABLA[nombre][1]
+
+
+@referencia
+def test_casi_de_la_tabla(tabla):
+    revision, ids = tabla
+    obtenido = {(f["caseid"], f["caseid_precedente"])
+                for f in _filas(revision, "duplicados_muestra") if f["estrato"] == "casi"}
+    assert obtenido == {(ids[n][posterior], ids[n][anterior])
+                        for n, (posterior, anterior) in CASI_A_MANO.items()}
+
+
 # ── Pruebas ───────────────────────────────────────────────────────────────────
 
 def _filas(carpeta, tabla):
@@ -315,11 +505,11 @@ def _filas(carpeta, tabla):
 
 
 @pytest.fixture(scope="module")
-def medicion(tmp_path_factory):
+def medicion(tmp_path_factory, codigo):
     base = tmp_path_factory.mktemp("duplicados")
     casos = _casos_inventados()
     _escribir_plata(base, casos, RELLENO)
-    rc, revision = _lanzar(base)
+    rc, revision = _lanzar(base, codigo)
     assert rc == 0, "la fase falló: mira el log en la base temporal"
     resumen = next(revision.glob("resumen_*.json"))
     return base, revision, json.loads(resumen.read_text(encoding="utf-8")), Oraculo(casos, RELLENO)
@@ -332,6 +522,14 @@ def test_recuentos_y_bloques(medicion):
     b = resumen["bloques"]
     assert b["partidos_dia"] >= 2 and b["subbloques_excluidos_dia"] == 1
     assert b["casos_afectados_excluir"] == TOPE + 50
+    g = o.afectados()
+    uniones = {**g, "partir": g["partir_dia"] | g["partir_ventana"],
+               "excluir": g["excluir_dia"] | g["excluir_ventana"],
+               "union_cuatro": set().union(*g.values())}
+    assert {n: b[f"casos_afectados_{n}"] for n in uniones} == {n: len(c) for n, c in uniones.items()}
+    tope = g["partir_dia"] | g["excluir_dia"] | g["excluir_ventana"]
+    assert b["casos_afectados"] == len(tope) and b["afectados_prop"] == pytest.approx(len(tope) / o.n_e)
+    assert b["afectados_union_cuatro_prop"] == pytest.approx(len(uniones["union_cuatro"]) / o.n_e)
     assert 0 < b["afectados_prop"] <= b["afectados_max_prop"]
 
 
@@ -358,7 +556,11 @@ def test_sobrantes_y_orden_inverso(medicion):
     assert (resumen["n1"], resumen["n2"]) == (n["S1"], n["S2"])
     estrictos = {a["caso"] for _, a, r, _ in pares if r == "S1"}
     anteriores = {a["caso"] for _, a, _, _ in pares}
-    assert resumen["recuento_orden_inverso"] == {"n1": len(estrictos), "n2": len(anteriores - estrictos)}
+    inverso = (len(estrictos), len(anteriores - estrictos))
+    assert resumen["recuento_orden_inverso"] == {"n1": inverso[0], "n2": inverso[1]}
+    assert resumen["cambio_orden_inverso"] == reglas.cambios_orden_inverso(
+        (n["S1"], n["S2"]), inverso, config.CURACION_DUPLICADOS_ORDEN_INVERSO_CAMBIO_MAX)
+    assert resumen["pares_eu_eu"] == sum(d["pais"][2] == "EU" == a["pais"][2] for d, a, _, _ in pares)
 
 
 @referencia
@@ -400,6 +602,9 @@ def test_muestra(medicion):
         assert {f["caseid"] for f in muestra if f["estrato"] == estrato} == set(orden[:q[estrato]])
     casi = [(f["caseid"], f["caseid_precedente"]) for f in muestra if f["estrato"] == "casi"]
     assert sorted(casi) == sorted(o.casi()) and casi
+    # La exclusión de los sobrantes (anexo A1) cambia de verdad la lista en estos datos.
+    assert o.casi(sin_sobrantes=False) != o.casi()
+    assert not {c for c, _ in casi} & set(precedentes)
     assert muestra == sorted(reglas.numerar_fichas(muestra, SEMILLA), key=lambda f: f["ficha"])
     assert resumen["muestra_sha256"] == reglas.huella_muestra(muestra)
 
@@ -422,29 +627,44 @@ def test_la_salida_no_ensena_estratos(medicion):
 
 
 @referencia
-def test_con_etiquetas_no_regenera(medicion):
+@pytest.mark.parametrize("donde,nombre,texto", [
+    ("revision", reglas.FICHAS_HTML, "<html></html>"),
+    ("revision", reglas.ETIQUETAS_TSV, "ficha\tetiqueta\tmotivo\tmuestra_sha256\n"),
+    ("codigo", reglas.COPIA_ETIQUETAS, "ficha\tetiqueta\n"),
+])
+def test_con_la_revision_empezada_no_regenera(medicion, codigo, donde, nombre, texto):
     base, revision, *_ = medicion
     antes = DeltaTable(str(revision / "duplicados_muestra")).version()
-    etiquetas = revision / "etiquetas.tsv"
-    etiquetas.write_text("ficha\tetiqueta\tmotivo\tmuestra_sha256\n1\tduplicado\ta\tx\n", encoding="utf-8")
+    ruta = {"revision": revision, "codigo": codigo}[donde] / nombre
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(texto, encoding="utf-8")
     try:
-        rc, _ = _lanzar(base)
+        rc, _ = _lanzar(base, codigo)
     finally:
-        etiquetas.unlink()
+        ruta.unlink()
     assert rc == 5
     assert DeltaTable(str(revision / "duplicados_muestra")).version() == antes
+    assert revision.stat().st_mode & 0o777 == 0o700
 
 
 @referencia
-def test_para_si_los_bloques_afectan_demasiado(tmp_path):
+def test_para_si_los_bloques_afectan_demasiado(tmp_path, codigo):
     casos = [_caso(i, rem=REMITENTES[i % 4], sexo=None if i % 2 else "F") for i in range(1, 2 * TOPE + 200)]
-    _escribir_plata(tmp_path, casos, 0)
-    rc, revision = _lanzar(tmp_path)
+    # Diez sin sexo tres días después: su día no se parte, su ventana sí (anexo A2).
+    despues = [_caso(10_000 + i, sexo=None, fecha=INICIO + timedelta(days=3)) for i in range(10)]
+    _escribir_plata(tmp_path, casos + despues, 0)
+    rc, revision = _lanzar(tmp_path, codigo)
     assert rc == 4
     assert not list(revision.glob("duplicados_*"))
     resumen = json.loads(next(revision.glob("resumen_*.json")).read_text(encoding="utf-8"))
     assert set(resumen) == {"ejecucion", "n_total", "n_evaluables", "bloques"}
     b = resumen["bloques"]
+    sin_sexo = sum(c["sexo"] is None for c in casos)
+    con_sexo = len(casos) - sin_sexo
+    assert b["casos_afectados_partir_dia"] == sin_sexo
+    assert b["casos_afectados_partir_ventana"] == b["casos_afectados_partir"] == sin_sexo + 10
+    assert b["casos_afectados_excluir_dia"] == b["casos_afectados_excluir"] == con_sexo
+    assert b["casos_afectados_union_cuatro"] == len(casos) + 10
+    # La unión que decide el tope no cuenta los diez de partir_ventana.
     assert b["casos_afectados"] == len(casos)
-    assert b["casos_afectados_partir"] == sum(c["sexo"] is None for c in casos)
-    assert b["casos_afectados_excluir"] == sum(c["sexo"] is not None for c in casos)
+    assert b["afectados_prop"] == pytest.approx(len(casos) / (len(casos) + 10))

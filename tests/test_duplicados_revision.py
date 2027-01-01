@@ -91,15 +91,96 @@ def _estimacion(dup1, nss1, dup2, nss2):
 
 def test_falsacion_en_los_umbrales():
     lambdas = {"S1": 0.30, "S2": 0.20}
+    igual = {"S1": 1000, "S2": 3000}
     # Justo en el umbral no se supera: cota p1 = 0,50; λ1 = 0,30; dudosos = 54 de 180.
-    r = revision.falsacion(_estimacion(40, 0, 20, 54), lambdas, 2)
+    r = revision.falsacion(_estimacion(40, 0, 20, 54), lambdas, 2, igual)
     assert (r["descartar_estricta"], r["solo_rango"], r["tasa_es_minimo"]) == (False, False, False)
     assert r["contradiccion_revision_azar"] == []
-    assert revision.falsacion(_estimacion(39, 0, 20, 0), lambdas, 0)["descartar_estricta"]
-    assert revision.falsacion(_estimacion(40, 0, 20, 0), {"S1": 0.31, "S2": 0.2}, 0)["descartar_estricta"]
-    r = revision.falsacion(_estimacion(70, 0, 96, 0), lambdas, 3)
+    assert revision.falsacion(_estimacion(39, 0, 20, 0), lambdas, 0, igual)["descartar_estricta"]
+    assert revision.falsacion(_estimacion(40, 0, 20, 0), {"S1": 0.31, "S2": 0.2}, 0, igual)["descartar_estricta"]
+    r = revision.falsacion(_estimacion(70, 0, 96, 0), lambdas, 3, igual)
     assert r["tasa_es_minimo"] and r["contradiccion_revision_azar"] == ["S1", "S2"]
-    assert revision.falsacion(_estimacion(40, 1, 20, 54), lambdas, 0)["solo_rango"]
+    assert revision.falsacion(_estimacion(40, 1, 20, 54), lambdas, 0, igual)["solo_rango"]
+
+
+# ── Orden inverso (anexo A3 del dictamen previo) ──────────────────────────────
+
+def _inverso(n1, n2, estimacion=None):
+    estimacion = _estimacion(40, 0, 20, 0) if estimacion is None else estimacion
+    return revision.falsacion(estimacion, {"S1": 0.1, "S2": 0.1}, 0, {"S1": n1, "S2": n2})["orden_inverso"]
+
+
+def test_orden_inverso_en_el_umbral_no_se_marca():
+    # |1100 − 1000| / 1000 y |2700 − 3000| / 3000 son justo 0,10: no se superan.
+    r = _inverso(1100, 2700)
+    assert r["cambio_relativo"] == {"S1": pytest.approx(0.10), "S2": pytest.approx(0.10)}
+    assert r["publicar_rango"] is False and r["rango"] is None
+
+
+@pytest.mark.parametrize("n1,n2", [(1101, 3000), (899, 3000), (1000, 3301), (1000, 2699)])
+def test_orden_inverso_basta_con_un_estrato(n1, n2):
+    assert _inverso(n1, n2)["publicar_rango"] is True
+
+
+def test_orden_inverso_un_trasvase_no_se_esconde_en_la_suma():
+    r = _inverso(1200, 2800)  # N1 + N2 no cambia
+    assert r["cambio_relativo"] == {"S1": pytest.approx(0.2), "S2": pytest.approx(200 / 3000)}
+    assert r["publicar_rango"] is True
+
+
+def test_orden_inverso_rango_de_n1_n2_y_t():
+    r = _inverso(1200, 3000)
+    l1, u1 = _wilson_a_mano(40, 80)
+    l2, u2 = _wilson_a_mano(20, 100)
+    # T inverso = (1200·0,5 + 3000·0,2) / 100 000, con p1 y p2 del orden directo.
+    inferior = 0.012 - math.hypot(0.012 * (0.5 - l1), 0.03 * (0.2 - l2))
+    superior = 0.012 + math.hypot(0.012 * (u1 - 0.5), 0.03 * (u2 - 0.2))
+    assert r["rango"] == {"N1": [1000, 1200], "N2": [3000, 3000], "T": pytest.approx([0.011, 0.012])}
+    assert (r["directo"]["N1"], r["directo"]["N2"], r["directo"]["T"]) == (1000, 3000, pytest.approx(0.011))
+    assert r["directo"]["ic95"] == pytest.approx([0.008733, 0.013872], abs=5e-7)
+    assert (r["inverso"]["N1"], r["inverso"]["N2"], r["inverso"]["T"]) == (1200, 3000, pytest.approx(0.012))
+    assert r["inverso"]["ic95"] == pytest.approx([inferior, superior])
+    assert r["inverso"]["ic95"] == pytest.approx([0.009624, 0.014958], abs=1e-6)
+    assert "supuesto" in r["supuesto"]
+    # El rango va de menor a mayor aunque el inverso quede por debajo.
+    assert _inverso(800, 3000)["rango"]["N1"] == [800, 1000]
+    assert _inverso(800, 3000)["rango"]["T"] == pytest.approx([0.010, 0.011])
+
+
+def test_orden_inverso_no_cambia_la_t_principal():
+    filas, resumen = _muestra(30, 40)
+    etiquetas = {str(f["ficha"]): (DUP, "a") for f in filas}
+    filas = [{**f, "ficha": str(f["ficha"])} for f in filas]
+    r = revision.calcular(filas, etiquetas, {**resumen, "recuento_orden_inverso": {"n1": 60, "n2": 40}})
+    assert r["confirmables"]["T"] == pytest.approx(70 / 100_000)
+    inverso = r["falsacion"]["orden_inverso"]
+    assert inverso["cambio_relativo"] == {"S1": pytest.approx(1.0), "S2": 0.0}
+    # Estratos revisados enteros: p1 = p2 = 1 sin error, así que (60 + 40) / 100 000 sin intervalo.
+    assert inverso["inverso"]["T"] == pytest.approx(0.001)
+    assert inverso["inverso"]["ic95"] == pytest.approx([0.001, 0.001])
+
+
+def test_orden_inverso_con_casillas_a_cero():
+    vacio = revision.estimar_tasa({"S1": (0, 0, 0, 0), "S2": (500, 180, 18, 0)}, 100_000)
+    r = _inverso(0, 500, vacio)
+    assert r["cambio_relativo"] == {"S1": 0.0, "S2": 0.0} and r["publicar_rango"] is False
+    # Con N directo 0, cualquier N inverso lo activa; sin p1 no hay T del inverso.
+    r = _inverso(3, 500, vacio)
+    assert r["cambio_relativo"]["S1"] is None and r["publicar_rango"] is True
+    assert r["rango"] == {"N1": [0, 3], "N2": [500, 500], "T": None}
+    assert r["inverso"]["T"] is None and r["inverso"]["ic95"] is None
+    # Un estrato que desaparece en el inverso: cambio 1 y T solo del otro.
+    r = _inverso(0, 3000)
+    assert r["cambio_relativo"]["S1"] == pytest.approx(1.0)
+    assert r["inverso"]["T"] == pytest.approx(0.006)
+
+
+def test_orden_inverso_muy_desequilibrado():
+    # a pequeño: 1 duplicado de 2 en S1 frente a 90 000 candidatos en S2.
+    e = revision.estimar_tasa({"S1": (2, 2, 1, 0), "S2": (90_000, 178, 0, 0)}, 100_000)
+    r = _inverso(3, 90_000, e)
+    assert r["cambio_relativo"] == {"S1": pytest.approx(0.5), "S2": 0.0}
+    assert r["rango"]["T"] == pytest.approx([1 / 100_000, 1.5 / 100_000])
 
 
 # ── Etiquetas ─────────────────────────────────────────────────────────────────
@@ -143,6 +224,7 @@ def _muestra(n1=30, n2=40, casi=2):
              for i, e in enumerate(estratos)]
     filas = reglas.numerar_fichas(filas, config.CURACION_DUPLICADOS_SEMILLA)
     resumen = {"n_evaluables": 100_000, "n1": n1, "n2": n2, "lambda_s1": 0.05, "lambda_s2": 0.4,
+               "recuento_orden_inverso": {"n1": n1, "n2": n2},
                "muestra_sha256": reglas.huella_muestra(filas)}
     return filas, resumen
 
@@ -184,6 +266,8 @@ def test_muestra_que_no_es_la_preregistrada():
 @pytest.mark.parametrize("clave,valor", [
     ("n1", None), ("n1", True), ("n2", -1), ("n_evaluables", 0), ("n_evaluables", 5),
     ("lambda_s1", float("nan")), ("lambda_s2", "0"), ("muestra_sha256", "x"),
+    ("recuento_orden_inverso", None), ("recuento_orden_inverso", {"n1": 1}),
+    ("recuento_orden_inverso", {"n1": -1, "n2": 0}), ("recuento_orden_inverso", {"n1": 100_000, "n2": 1}),
 ])
 def test_resumen_no_valido(clave, valor):
     resumen = {**_muestra()[1], clave: valor}
@@ -360,6 +444,13 @@ def test_peso_en_kg(valor, unidad, esperado):
     assert revision.peso_kg(valor, unidad) == esperado
 
 
+@pytest.mark.parametrize("seq", ["²", "①"])
+def test_un_drug_seq_con_digitos_no_decimales_no_rompe_la_ficha(seq):
+    assert seq.isdigit() and not seq.isdecimal()
+    html = revision._farmacos([{"drug_seq": seq, "drugname": "x"}, {"drug_seq": "2", "drugname": "y"}], [], [])
+    assert html.index(">2 ·") < html.index(f">{seq} ·")  # los no numéricos, al final
+
+
 # ── validar y estimar ─────────────────────────────────────────────────────────
 
 def test_estimar_exige_etiquetas_commiteadas(entorno, capsys):
@@ -422,6 +513,46 @@ def test_validar_exige_todas_las_fichas(entorno):
     assert revision.main(["validar"]) == revision.SALIDA_DATOS
     assert revision.main(["validar", "--etiquetas", str(ruta.with_name("no.tsv"))]) == revision.SALIDA_DATOS
     assert not (entorno["raiz"] / revision.COPIA_ETIQUETAS).exists()
+
+
+def test_validar_con_ruta_guarda_las_etiquetas_en_la_revision(entorno, tmp_path):
+    guardadas = entorno["carpeta"] / revision.ETIQUETAS_TSV
+    exportado = tmp_path / "exportado.tsv"
+    exportado.write_bytes(_etiquetar(entorno).read_bytes().replace(b"\n", b"\r\n"))
+    guardadas.unlink()
+    assert revision.main(["validar", "--etiquetas", str(exportado)]) == 0
+    assert guardadas.read_bytes() == (entorno["raiz"] / revision.COPIA_ETIQUETAS).read_bytes()
+    assert (guardadas.stat().st_mode & 0o777) == 0o600
+
+
+def test_validar_con_ruta_no_valida_no_toca_las_etiquetas_guardadas(entorno, tmp_path):
+    antes = _etiquetar(entorno).read_bytes()
+    exportado = tmp_path / "exportado.tsv"
+    exportado.write_text(revision.tsv([("1", DUP, "a", entorno["sha"])]), encoding="utf-8")
+    assert revision.main(["validar", "--etiquetas", str(exportado)]) == revision.SALIDA_DATOS
+    assert (entorno["carpeta"] / revision.ETIQUETAS_TSV).read_bytes() == antes
+
+
+@pytest.mark.parametrize("orden", ["validar", "fichas"])
+def test_etiquetas_que_no_son_utf8(entorno, capsys, orden):
+    ruta = entorno["carpeta"] / revision.ETIQUETAS_TSV
+    ruta.write_bytes(b"ficha\tetiqueta\xff\n")
+    assert revision.main([orden]) == revision.SALIDA_DATOS
+    error = capsys.readouterr().err
+    assert "UTF-8" in error and "Traceback" not in error
+
+
+def test_un_fallo_de_lectura_sale_con_mensaje(entorno, monkeypatch, capsys):
+    ruta = _etiquetar(entorno)
+
+    def fallar(*_, **__):
+        raise PermissionError(13, "Permission denied", str(ruta))
+
+    monkeypatch.setattr(Path, "read_text", fallar)
+    assert revision.main(["validar"]) == revision.SALIDA_DATOS
+    error = capsys.readouterr().err
+    assert "Permission denied" in error and revision.ETIQUETAS_TSV in error
+    assert str(entorno["carpeta"]) not in error and "Traceback" not in error
 
 
 def test_sin_muestra_sellada_no_hay_fichas(tmp_path):

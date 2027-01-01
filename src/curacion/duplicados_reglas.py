@@ -33,7 +33,9 @@ exclusiones.
 """
 
 import hashlib
+import operator
 import re
+from functools import reduce
 from pathlib import Path
 
 from pyspark.sql import Window
@@ -54,6 +56,16 @@ COLUMNAS_PARES = ("caseid", "primaryid", "caseid_precedente", "primaryid_precede
 COLUMNAS_SOBRANTES = ("caseid", "primaryid", "caseid_precedente", "primaryid_precedente", "estrato")
 COLUMNAS_MUESTRA = ("ficha", "estrato", "caseid", "primaryid", "caseid_precedente",
                     "primaryid_precedente")
+
+# Ficheros de la revisión a mano, con los nombres de src/analisis/duplicados_revision.py.
+FICHAS_HTML = "fichas.html"
+ETIQUETAS_TSV = "etiquetas.tsv"
+COPIA_ETIQUETAS = "docs/ciencia/2026-12-29_1.7-anexo-etiquetas.tsv"
+
+# Casos afectados por los bloques (anexo A2): partir_ventana no cuenta para el tope
+# porque de 1 a 7 días un nulo sería el segundo fallo y no se pierde ningún par.
+GRUPOS_AFECTADOS = ("partir_dia", "partir_ventana", "excluir_dia", "excluir_ventana")
+GRUPOS_TOPE = ("partir_dia", "excluir_dia", "excluir_ventana")
 
 
 def comprobar_supuestos():
@@ -274,14 +286,26 @@ def marcar_bloques(larga, grandes, excluidos):
 
 
 def afectados(marcada):
-    """(por partir, por excluir): casos sin sexo o sin edad en un bloque partido, y
-    casos en un sub-bloque excluido. Sin repetidos dentro de cada uno."""
-    partir = marcada.where((F.col("partido_dia") | F.col("partido_ventana"))
-                           & (F.col("sexo").isNull() | F.col("meses").isNull())) \
-        .select("caso").distinct()
-    excluir = marcada.where(F.col("excluido_dia") | F.col("excluido_ventana")) \
-        .select("caso").distinct()
-    return partir, excluir
+    """Casos distintos afectados por los bloques (anexo A2 del dictamen): los cuatro
+    grupos (sin sexo o sin edad en un bloque partido, y en un sub-bloque excluido,
+    el mismo día o en la ventana), «partir» y «excluir» (día o ventana), la unión
+    de los cuatro y la unión que decide el tope."""
+    sin_dato = F.col("sexo").isNull() | F.col("meses").isNull()
+    filtros = {"partir_dia": F.col("partido_dia") & sin_dato,
+               "partir_ventana": F.col("partido_ventana") & sin_dato,
+               "excluir_dia": F.col("excluido_dia"),
+               "excluir_ventana": F.col("excluido_ventana")}
+    por_caso = marcada.where(reduce(operator.or_, filtros.values())).groupBy("caso") \
+        .agg(*[F.max(filtros[g]).alias(g) for g in GRUPOS_AFECTADOS])
+    uniones = {**{g: (g,) for g in GRUPOS_AFECTADOS},
+               "partir": ("partir_dia", "partir_ventana"),
+               "excluir": ("excluir_dia", "excluir_ventana"),
+               "union_cuatro": GRUPOS_AFECTADOS,
+               "union_tope": GRUPOS_TOPE}
+    fila = por_caso.agg(*[
+        F.count(F.when(reduce(operator.or_, (F.col(g) for g in grupos)), 1)).alias(nombre)
+        for nombre, grupos in uniones.items()]).first()
+    return fila.asDict()
 
 
 # ── Cruce ─────────────────────────────────────────────────────────────────────
@@ -522,11 +546,21 @@ def huella_orden(*partes):
     return hashlib.sha256(texto_orden(*partes).encode()).hexdigest()
 
 
+def cambios_orden_inverso(directo, inverso, maximo):
+    """Cambio relativo de N1 y de N2 al invertir el orden (anexo A3), a partir de dos
+    pares (n1, n2), y si hay que publicar el rango. Con N directo 0, cualquier N
+    inverso mayor que 0 lo activa y el cambio queda en None."""
+    cambios = {clave: abs(i - d) / d if d else (None if i else 0.0)
+               for clave, d, i in zip(("n1", "n2"), directo, inverso)}
+    publicar = any(c is None or c > maximo for c in cambios.values())
+    return {**cambios, "publicar_rango": publicar}
+
+
 def numerar_fichas(filas, semilla):
-    """Numera desde 1 por sha256(semilla|ficha|caseid), para que el orden no delate
-    el estrato. Devuelve filas nuevas, en el orden de la ficha."""
-    ordenadas = sorted(filas, key=lambda f: (huella_orden(semilla, "ficha", f["caseid"]),
-                                             f["caseid_precedente"]))
+    """Numera desde 1 por sha256(semilla|ficha|caseid|caseid_precedente), para que el
+    orden no delate el estrato. Devuelve filas nuevas, en el orden de la ficha."""
+    ordenadas = sorted(filas, key=lambda f: huella_orden(semilla, "ficha", f["caseid"],
+                                                         f["caseid_precedente"]))
     return [{"ficha": i, **{c: f[c] for c in COLUMNAS_MUESTRA if c != "ficha"}}
             for i, f in enumerate(ordenadas, 1)]
 
@@ -539,19 +573,21 @@ def huella_muestra(filas):
     return hashlib.sha256(texto.encode()).hexdigest()
 
 
-def hay_etiquetas(ruta):
-    """True si el TSV de etiquetas tiene alguna puesta. Sin una columna «etiqueta»
-    que mirar, cualquier línea con dos o más campos cuenta: ante la duda, no se
-    regenera la muestra."""
-    ruta = Path(ruta)
-    if not ruta.exists():
-        return False
-    lineas = [linea.split("\t") for linea in ruta.read_text(encoding="utf-8-sig").splitlines()
-              if linea.strip()]
-    if not lineas:
-        return False
-    cabecera = [c.strip().lower() for c in lineas[0]]
-    if "etiqueta" in cabecera:
-        i = cabecera.index("etiqueta")
-        return any(len(f) > i and f[i].strip() for f in lineas[1:])
-    return any(sum(bool(c.strip()) for c in f) > 1 for f in lineas)
+def preparar_carpeta(carpeta):
+    """Crea la carpeta de revisión y la deja en 0700, también si ya existía."""
+    carpeta = Path(carpeta)
+    carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
+    carpeta.chmod(0o700)
+
+
+def revision_empezada(carpeta, raiz):
+    """Ficheros por los que la muestra no se puede regenerar: la copia versionada de
+    las etiquetas, si existe, y fichas.html o etiquetas.tsv, si tienen contenido
+    (aunque sea sin etiquetas puestas)."""
+    copia = Path(raiz) / COPIA_ETIQUETAS
+    hechos = [copia] if copia.exists() else []
+    for nombre in (FICHAS_HTML, ETIQUETAS_TSV):
+        ruta = Path(carpeta) / nombre
+        if ruta.exists() and ruta.stat().st_size:
+            hechos.append(ruta)
+    return hechos

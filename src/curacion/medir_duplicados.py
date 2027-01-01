@@ -18,7 +18,9 @@ causalidad y una tasa de notificación no es una incidencia.
 
 Códigos de salida: 0 bien; 4 si los casos afectados por partir o excluir bloques
 pasan del tope del dictamen (solo se escribe el resumen con ese recuento); 5 si
-ya hay etiquetas y la muestra no se puede regenerar (no se escribe nada).
+la revisión ya ha empezado (copia versionada de las etiquetas, o fichas.html o
+etiquetas.tsv con contenido) y la muestra no se puede regenerar (no se escribe
+nada).
 """
 
 import json
@@ -38,7 +40,6 @@ from src.curacion import duplicados_reglas as reglas
 
 SALIDA_BLOQUES = 4
 SALIDA_ETIQUETAS = 5
-NOMBRE_ETIQUETAS = "etiquetas.tsv"
 PAIS_US = "US"
 
 
@@ -83,8 +84,7 @@ def preparar_bloques(casos_e, n_e):
     grandes = reglas.bloques_grandes(larga).persist(StorageLevel.MEMORY_AND_DISK)
     excluidos = reglas.subbloques_excluidos(larga, grandes).persist(StorageLevel.MEMORY_AND_DISK)
     marcada = reglas.marcar_bloques(larga, grandes, excluidos).persist(StorageLevel.DISK_ONLY)
-    partir, excluir = reglas.afectados(marcada)
-    n_afectados = partir.union(excluir).distinct().count()
+    casos = reglas.afectados(marcada)
 
     def cuantos(df, columna):
         return df.where(F.col(columna)).count()
@@ -95,10 +95,12 @@ def preparar_bloques(casos_e, n_e):
         "partidos_ventana": cuantos(grandes, "partido_ventana"),
         "subbloques_excluidos_dia": cuantos(excluidos, "excluido_dia"),
         "subbloques_excluidos_ventana": cuantos(excluidos, "excluido_ventana"),
-        "casos_afectados_partir": partir.count(),
-        "casos_afectados_excluir": excluir.count(),
-        "casos_afectados": n_afectados,
-        "afectados_prop": n_afectados / n_e if n_e else 0.0,
+        **{f"casos_afectados_{g}": casos[g]
+           for g in (*reglas.GRUPOS_AFECTADOS, "partir", "excluir", "union_cuatro")},
+        "afectados_union_cuatro_prop": casos["union_cuatro"] / n_e if n_e else 0.0,
+        # La unión que decide el tope: sin partir_ventana (anexo A2).
+        "casos_afectados": casos["union_tope"],
+        "afectados_prop": casos["union_tope"] / n_e if n_e else 0.0,
         "afectados_max_prop": config.CURACION_DUPLICADOS_BLOQUE_AFECTADOS_MAX_PROP,
     }
     return marcada, bloques
@@ -118,13 +120,15 @@ def contar_diferencias(pares_obs, marcada, casos_e):
     return m
 
 
-def buscar_casi(casos_e, marcada, n_e, cupo, semilla):
+def buscar_casi(casos_e, marcada, sobr, n_e, cupo, semilla):
     """Recorre E por el orden de la muestra, por lotes, hasta reunir «cupo» casos con
-    casi-candidato."""
+    casi-candidato. Ningún sobrante (S1 o S2) puede ser el caso posterior (anexo A1);
+    sí el precedente."""
     orden = F.sha2(F.concat_ws("|", F.lit(semilla), F.col("caseid")), 256)
     tamano = config.CURACION_DUPLICADOS_TECNICO_CASI_LOTE
     while True:
-        lote = casos_e.select("caso", "caseid", orden.alias("h")).orderBy("h").limit(tamano).persist()
+        lote = casos_e.select("caso", "caseid", orden.alias("h")).orderBy("h").limit(tamano) \
+            .join(sobr.select("caseid"), "caseid", "left_anti").persist()
         difundir = tamano <= config.CURACION_DUPLICADOS_TECNICO_CASI_LOTE
         encontrados = reglas.casi_candidatos(lote, marcada, casos_e, difundir) \
             .join(lote.select("caseid", "h"), "caseid") \
@@ -181,9 +185,11 @@ def main():
     # Sello de la ejecución (0.4): sin el lanzador, el script no escribe nada.
     ejecucion = sello.Ejecucion.desde_lanzador(__file__)
     revision = config.RUTAS_REVISION
-    if reglas.hay_etiquetas(Path(revision) / NOMBRE_ETIQUETAS):
-        print(f"Error: ya hay etiquetas en {revision}/{NOMBRE_ETIQUETAS}. La muestra etiquetada no "
-              "se regenera: no se escribe nada.", file=sys.stderr)
+    reglas.preparar_carpeta(revision)
+    hechos = reglas.revision_empezada(revision, config.RAIZ_REPO)
+    if hechos:
+        print(f"Error: la revisión ya ha empezado ({', '.join(str(r) for r in hechos)}). La muestra "
+              "no se regenera: no se escribe nada.", file=sys.stderr)
         return SALIDA_ETIQUETAS
     reglas.comprobar_supuestos()
     spark = crear_spark()
@@ -237,14 +243,14 @@ def main():
                                   config.CURACION_DUPLICADOS_MUESTRA_RELAJADA)
     filas = muestra_sobrantes(sobr, reglas.ESTRICTA, q1, semilla)
     filas += muestra_sobrantes(sobr, reglas.RELAJADA, q2, semilla)
-    filas += buscar_casi(casos_e, marcada, n_e, config.CURACION_DUPLICADOS_MUESTRA_CASI, semilla)
+    filas += buscar_casi(casos_e, marcada, sobr, n_e, config.CURACION_DUPLICADOS_MUESTRA_CASI, semilla)
     filas = reglas.numerar_fichas(filas, semilla)
     esquema = ("ficha int, estrato string, caseid string, primaryid string, "
                "caseid_precedente string, primaryid_precedente string")
     escribir(spark.createDataFrame(
         [tuple(f[c] for c in reglas.COLUMNAS_MUESTRA) for f in filas], esquema),
         "duplicados_muestra")
-    print(f"Muestra: {len(filas)} fichas", flush=True)
+    print("Muestra escrita", flush=True)
 
     por_pais = desglose(sobr, casos_e, "pais")
     lit = casos_e.where(F.col("con_lit_ref")).select("caseid")
@@ -255,6 +261,10 @@ def main():
         "n2": n2,
         "recuento_orden_inverso": {"n1": inverso.get(reglas.ESTRICTA, 0),
                                    "n2": inverso.get(reglas.RELAJADA, 0)},
+        "cambio_orden_inverso": reglas.cambios_orden_inverso(
+            (n1, n2), (inverso.get(reglas.ESTRICTA, 0), inverso.get(reglas.RELAJADA, 0)),
+            config.CURACION_DUPLICADOS_ORDEN_INVERSO_CAMBIO_MAX),
+        "pares_eu_eu": pares.where(F.col("marca_eu_eu")).count(),
         "pares_por_diferencia": {
             str(d): {r: m[r].get(d, 0) for r in (reglas.ESTRICTA, reglas.RELAJADA)}
             for d in reglas.diferencias_con_azar()},

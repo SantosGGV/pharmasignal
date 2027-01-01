@@ -13,7 +13,8 @@ distintos). Sin Spark: deltalake y pyarrow por lotes.
   No pisa etiquetas ya puestas.
 - validar: exige todas las fichas de la muestra etiquetadas y deja la copia
   versionable en docs/ciencia/ (ficha, etiqueta, motivo y sha256 de la muestra,
-  sin datos de casos).
+  sin datos de casos). Con --etiquetas, las guarda también en la carpeta de
+  revisión (etiquetas.tsv).
 - estimar: solo con la copia commiteada en HEAD.
 
 Las etiquetas son de Santos: nada de este módulo etiqueta, sugiere ni rellena.
@@ -30,6 +31,11 @@ Método (dictamen previo, docs/ciencia/2026-12-29_1.7-dictamen-previo.md, §5–
   1998;17(8):873-890; Zou GY, Donner A. Stat Med 2008;27(10):1693-1702). Con
   W_h = N_h / |E|: inferior = T − √Σ W_h²(p_h − l_h)²,
   superior = T + √Σ W_h²(u_h − p_h)². Un estrato revisado entero no aporta error.
+- Orden inverso (anexo A3 del 01/01/2027; decisión del dictamen, sin cita): en
+  cada estrato, cambio = |N_inverso − N_directo| / N_directo. Si alguno supera
+  orden_inverso_cambio_max (con N_directo = 0, cualquier N_inverso > 0) se
+  publica el rango de N1, N2 y T. T principal es la del orden directo; la del
+  inverso usa p_h, l_h y u_h de la muestra del directo, que es un supuesto.
 
 Señal no es causalidad, y una tasa de notificación no es una incidencia. Aquí
 se mide un defecto de la base, no un riesgo.
@@ -80,6 +86,8 @@ MOTIVOS = ("a", "b", "c", "d")
 
 RE_FICHA = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
 RE_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+SUPUESTO_INVERSO = ("La T del orden inverso usa las precisiones de la muestra del orden directo: es un supuesto. "
+                    "La T principal es la del orden directo.")
 
 # Tablas de plata de las fichas: demo, drug y reac tienen que estar en el sello
 # de la muestra; indi y ther se admiten si salen de la misma curación de demo.
@@ -121,7 +129,8 @@ def _es_entero(x):
 
 def validar_resumen(resumen):
     """Comprueba las claves y los tipos del resumen de la medición."""
-    for clave in ("n_evaluables", "n1", "n2", "lambda_s1", "lambda_s2", "muestra_sha256"):
+    for clave in ("n_evaluables", "n1", "n2", "lambda_s1", "lambda_s2", "muestra_sha256",
+                  "recuento_orden_inverso"):
         if clave not in resumen:
             raise DatosNoValidos(f"al resumen le falta «{clave}»")
     for clave in ("n_evaluables", "n1", "n2"):
@@ -129,6 +138,12 @@ def validar_resumen(resumen):
             raise DatosNoValidos(f"«{clave}» del resumen tiene que ser un entero no negativo")
     if resumen["n_evaluables"] == 0 or resumen["n1"] + resumen["n2"] > resumen["n_evaluables"]:
         raise DatosNoValidos("«n_evaluables» del resumen no encaja con «n1» y «n2»")
+    inverso = resumen["recuento_orden_inverso"]
+    if (not isinstance(inverso, dict)
+            or not all(_es_entero(inverso.get(c)) and inverso[c] >= 0 for c in ("n1", "n2"))
+            or inverso["n1"] + inverso["n2"] > resumen["n_evaluables"]):
+        raise DatosNoValidos("«recuento_orden_inverso» del resumen tiene que traer «n1» y «n2», enteros no "
+                             "negativos que quepan en «n_evaluables»")
     for clave in ("lambda_s1", "lambda_s2"):
         v = resumen[clave]
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
@@ -377,7 +392,7 @@ def _seq(fila, clave="drug_seq"):
 
 
 def _numero(texto):
-    return (0, int(texto), "") if texto.isdigit() else (1, 0, texto)
+    return (0, int(texto), "") if texto.isdecimal() else (1, 0, texto)
 
 
 def _terapia(t):
@@ -669,6 +684,8 @@ def validar(ruta_etiquetas=None, raiz=None):
     fijadas = _en_head(raiz, COPIA_ETIQUETAS)
     if fijadas is not None and fijadas != texto.encode("utf-8"):
         raise DatosNoValidos(f"{COPIA_ETIQUETAS} ya está commiteado con otras etiquetas y no se pisa")
+    if ruta_etiquetas is not None:
+        _escribir_privado(carpeta / ETIQUETAS_TSV, texto)
     destino = raiz / COPIA_ETIQUETAS
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(texto, encoding="utf-8", newline="\n")
@@ -711,7 +728,7 @@ def estimar_tasa(estratos, n_evaluables):
             if not entero:
                 partes[clave].append((w, p, l, u))
         por_estrato[nombre] = salida
-    return {"estratos": por_estrato,
+    return {"n_evaluables": n_evaluables, "estratos": por_estrato,
             **{k: {"T": totales[k], "ic95": _mover(totales[k], partes[k])} for k in totales}}
 
 
@@ -720,8 +737,57 @@ def _supera(valor, umbral):
     return round(valor - umbral, 12) > 0
 
 
-def falsacion(estimacion, lambdas, casi_duplicados):
-    """Reglas de falsación del dictamen previo (§7) con los umbrales de [curacion.duplicados]."""
+def _cambio_relativo(directo, inverso):
+    """|inverso − directo| / directo; None si directo es 0 y el inverso no (no hay cociente)."""
+    if directo:
+        return abs(inverso - directo) / directo
+    return None if inverso else 0.0
+
+
+def orden_inverso(estimacion, inverso):
+    """Anexo A3 del dictamen previo (01/01/2027): N1 y N2 por separado.
+
+    inverso: {"S1": N, "S2": N} con el orden inverso. Su T es Σ N_h·p_h / |E|, con
+    p_h y el intervalo de Wilson de la muestra del orden directo (un supuesto),
+    combinados con MOVER como en estimar_tasa: un estrato revisado entero sigue
+    sin aportar error. Sin p_h para un estrato con N_inverso > 0, no hay T.
+    """
+    estratos = estimacion["estratos"]
+    directo = {h: estratos[h]["N"] for h in ESTRATOS}
+    cambios = {h: _cambio_relativo(directo[h], inverso[h]) for h in ESTRATOS}
+    publicar = any(c is None or _supera(c, config.CURACION_DUPLICADOS_ORDEN_INVERSO_CAMBIO_MAX)
+                   for c in cambios.values())
+    total, partes, calculable = 0.0, [], True
+    for h in ESTRATOS:
+        if not inverso[h]:
+            continue
+        muestra = estratos[h]["confirmables"]
+        if muestra is None:
+            calculable = False
+            continue
+        w = inverso[h] / estimacion["n_evaluables"]
+        total += w * muestra["p"]
+        partes.append((w, muestra["p"], *muestra["ic95"]))
+    principal = estimacion["confirmables"]
+    t_inverso = total if calculable else None
+    rango = None
+    if publicar:
+        rango = {"N1": sorted((directo["S1"], inverso["S1"])), "N2": sorted((directo["S2"], inverso["S2"])),
+                 "T": sorted((principal["T"], t_inverso)) if calculable else None}
+    return {
+        "cambio_relativo": cambios,
+        "publicar_rango": publicar,
+        "rango": rango,
+        "directo": {"N1": directo["S1"], "N2": directo["S2"], "T": principal["T"], "ic95": principal["ic95"]},
+        "inverso": {"N1": inverso["S1"], "N2": inverso["S2"], "T": t_inverso,
+                    "ic95": _mover(total, partes) if calculable else None},
+        "supuesto": SUPUESTO_INVERSO,
+    }
+
+
+def falsacion(estimacion, lambdas, casi_duplicados, inverso):
+    """Reglas de falsación del dictamen previo (§7) con los umbrales de [curacion.duplicados],
+    y la de publicación del orden inverso (§2 y anexo A3)."""
     estratos = estimacion["estratos"]
     s1 = estratos["S1"]
     revisados = sum(e["n"] for e in estratos.values())
@@ -745,6 +811,7 @@ def falsacion(estimacion, lambdas, casi_duplicados):
         "casi_duplicados": casi_duplicados,
         "tasa_es_minimo": casi_duplicados >= config.CURACION_DUPLICADOS_CASI_DUPLICADOS_ALARMA,
         "contradiccion_revision_azar": contradiccion,
+        "orden_inverso": orden_inverso(estimacion, inverso),
     }
 
 
@@ -757,11 +824,11 @@ def calcular(filas, etiquetas, resumen):
                        del_estrato.count(NO_SE_SABE))
     casi = [etiquetas[f["ficha"]][0] for f in filas if f["estrato"] == CASI]
     salida = estimar_tasa(estratos, resumen["n_evaluables"])
-    salida["n_evaluables"] = resumen["n_evaluables"]
     salida["casi_candidatos"] = {"n": len(casi), "duplicados": casi.count(DUPLICADO),
                                  "no_se_sabe": casi.count(NO_SE_SABE)}
+    inverso = resumen["recuento_orden_inverso"]
     salida["falsacion"] = falsacion(salida, {"S1": resumen["lambda_s1"], "S2": resumen["lambda_s2"]},
-                                    casi.count(DUPLICADO))
+                                    casi.count(DUPLICADO), {"S1": inverso["n1"], "S2": inverso["n2"]})
     return salida
 
 
@@ -821,6 +888,16 @@ def main(argv=None):
     except TopeSuperado as e:
         print(f"Error: {e}", file=sys.stderr)
         return SALIDA_TOPE
+    except UnicodeDecodeError:
+        print("Error: un fichero de entrada no está en UTF-8. Si son las etiquetas, vuelve a exportarlas desde "
+              f"{FICHAS_HTML}.", file=sys.stderr)
+        return SALIDA_DATOS
+    except OSError as e:
+        # Solo el nombre del fichero: la ruta completa lleva la carpeta personal.
+        nombre = f" ({Path(e.filename).name})" if e.filename else ""
+        print(f"Error: no se puede leer o escribir un fichero{nombre}: {e.strerror or type(e).__name__}",
+              file=sys.stderr)
+        return SALIDA_DATOS
     return 0
 
 
